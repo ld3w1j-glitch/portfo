@@ -7,7 +7,8 @@ const Celular = (() => {
   const naCena = typeof Cena === 'object' && Cena.ativa;
   let guardado = {};
   try { guardado = JSON.parse(localStorage.getItem(GUARDA)) || {}; } catch (e){}
-  const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify(guardado)); } catch (e){} };
+  /* devolve true se o navegador guardou mesmo */
+  const guardar = () => { try { const texto = JSON.stringify(guardado); localStorage.setItem(GUARDA, texto); return localStorage.getItem(GUARDA) === texto; } catch (e){ return false; } };
   const preso = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* ---------------------------------------------------------------- o mapeamento
@@ -87,17 +88,33 @@ const Celular = (() => {
     camada.style.setProperty('--opaco', guardado.opacidade ?? .78);
   }
 
+  /* enquanto edita, as posições são um rascunho: só ficam guardadas no "Salvar" */
+  let rascunhoDe = null, escolhido = null;
+  function levarPara(id, clientX, clientY){
+    const caixa = camada.getBoundingClientRect(), orient = emPe() ? 'empe' : 'deitado';
+    ((guardado.lugares ||= {})[orient] ||= {})[id] = [preso((clientX - caixa.left) / caixa.width, .03, .97), preso((clientY - caixa.top) / caixa.height, .03, .97)];
+    posicionar(); situacaoDoEditor();
+  }
+  function escolher(id){
+    escolhido = id;
+    for (const k in nos) nos[k].classList.toggle('escolhido', k === id);
+    situacaoDoEditor();
+  }
+  const mudou = () => JSON.stringify(guardado.lugares || {}) !== rascunhoDe;
+  function situacaoDoEditor(){
+    const t = $('editorTexto'); if (!t) return;
+    const b = BOTOES.find(x => x.id === escolhido);
+    t.textContent = (b ? b.nome + ': arraste ou toque no lugar novo' : 'Arraste um botão, ou toque nele e depois no lugar novo') + (mudou() ? ' · ainda não salvo' : '');
+  }
   function arrastarNoEditor(el, b){
     el.addEventListener('pointerdown', ev => {
       if (!editando) return;
       ev.preventDefault(); ev.stopPropagation(); try { el.setPointerCapture(ev.pointerId); } catch (e){}
-      const caixa = camada.getBoundingClientRect();
-      const mover = m => {
-        const orient = emPe() ? 'empe' : 'deitado';
-        ((guardado.lugares ||= {})[orient] ||= {})[b.id] = [preso((m.clientX - caixa.left) / caixa.width, .03, .97), preso((m.clientY - caixa.top) / caixa.height, .03, .97)];
-        posicionar();
-      };
-      const fim = () => { el.removeEventListener('pointermove', mover); el.removeEventListener('pointerup', fim); el.removeEventListener('pointercancel', fim); guardar(); };
+      escolher(b.id);
+      /* só sai do lugar depois de um pequeno arrasto, para um toque servir só para escolher */
+      const comeco = [ev.clientX, ev.clientY]; let arrastando = false;
+      const mover = m => { arrastando = arrastando || Math.hypot(m.clientX - comeco[0], m.clientY - comeco[1]) > 6; if (arrastando) levarPara(b.id, m.clientX, m.clientY); };
+      const fim = () => { el.removeEventListener('pointermove', mover); el.removeEventListener('pointerup', fim); el.removeEventListener('pointercancel', fim); };
       el.addEventListener('pointermove', mover); el.addEventListener('pointerup', fim); el.addEventListener('pointercancel', fim);
     });
   }
@@ -146,7 +163,7 @@ const Celular = (() => {
     camada = document.createElement('div'); camada.id = 'toque';
     const olhar = document.createElement('div'); olhar.id = 'toqueOlhar'; camada.append(olhar);
     let dedo = null, ultimo = null;
-    olhar.addEventListener('pointerdown', ev => { if (editando || dedo !== null) return; ev.preventDefault(); dedo = ev.pointerId; ultimo = [ev.clientX, ev.clientY]; try { olhar.setPointerCapture(ev.pointerId); } catch (e){} });
+    olhar.addEventListener('pointerdown', ev => { if (editando){ ev.preventDefault(); if (escolhido) levarPara(escolhido, ev.clientX, ev.clientY); return; } if (dedo !== null) return; ev.preventDefault(); dedo = ev.pointerId; ultimo = [ev.clientX, ev.clientY]; try { olhar.setPointerCapture(ev.pointerId); } catch (e){} });
     olhar.addEventListener('pointermove', ev => { if (ev.pointerId !== dedo) return; girar(ev.clientX - ultimo[0], ev.clientY - ultimo[1]); ultimo = [ev.clientX, ev.clientY]; });
     const fimOlhar = ev => { if (ev.pointerId === dedo) dedo = null; };
     olhar.addEventListener('pointerup', fimOlhar); olhar.addEventListener('pointercancel', fimOlhar);
@@ -159,14 +176,32 @@ const Celular = (() => {
       nos[b.id] = el; camada.append(el);
     }
     const barra = document.createElement('div'); barra.id = 'barraEditor';
-    barra.innerHTML = '<span>Arraste os botões para onde quiser</span><button type="button" id="editorPadrao">Padrão</button><button type="button" id="editorPronto">Concluir</button>';
-    camada.append(barra);
+    barra.innerHTML = '<span id="editorTexto"></span><button type="button" id="editorTroca" aria-label="Levar esta barra para o outro lado">⇅</button><button type="button" id="editorPadrao">Padrão</button><button type="button" id="editorCancelar">Cancelar</button><button type="button" id="editorSalvar">Salvar</button>';
+    const recado = document.createElement('div'); recado.id = 'recadoToque'; recado.setAttribute('role', 'status');
+    camada.append(barra); document.body.append(recado);                  /* fora da camada, para não travar o toque no resto */
     document.querySelector('.tela').append(camada);
-    $('editorPronto').addEventListener('click', () => editar(false));
-    $('editorPadrao').addEventListener('click', () => { delete guardado.lugares; guardar(); posicionar(); });
+    $('editorSalvar').addEventListener('click', salvarLugares);
+    $('editorCancelar').addEventListener('click', () => { editar(false); recadoCurto('Nada foi mudado'); });
+    $('editorTroca').addEventListener('click', () => barra.classList.toggle('embaixo'));
+    /* o padrão vale para o jeito que o aparelho está agora (deitado ou em pé), e também precisa ser salvo */
+    $('editorPadrao').addEventListener('click', () => { if (guardado.lugares) delete guardado.lugares[emPe() ? 'empe' : 'deitado']; if (guardado.lugares && !Object.keys(guardado.lugares).length) delete guardado.lugares; posicionar(); situacaoDoEditor(); });
     new ResizeObserver(posicionar).observe(camada);
   }
-  function editar(sim){ editando = sim; document.body.classList.toggle('editando', sim); if (sim){ menu(false); soltarTudo(); } posicionar(); }
+  let recadoRelogio = 0;
+  function recadoCurto(texto){ const r = $('recadoToque'); if (!r) return; r.textContent = texto; r.classList.add('aparece'); clearTimeout(recadoRelogio); recadoRelogio = setTimeout(() => r.classList.remove('aparece'), 2600); }
+  /* sair do editor sem salvar desfaz o que foi mexido */
+  function editar(sim, qual = null){
+    if (sim === editando){ if (sim) escolher(qual); return; }
+    if (sim){ menu(false); soltarTudo(); rascunhoDe = JSON.stringify(guardado.lugares || {}); $('barraEditor').classList.remove('embaixo'); }
+    else if (rascunhoDe !== null){ if (mudou()){ const antes = JSON.parse(rascunhoDe); Object.keys(antes).length ? guardado.lugares = antes : delete guardado.lugares; } rascunhoDe = null; }
+    editando = sim; document.body.classList.toggle('editando', sim);
+    escolher(sim ? qual : null); posicionar(); atualizar();
+  }
+  function salvarLugares(){
+    const deuCerto = guardar();
+    rascunhoDe = null; editar(false);
+    recadoCurto(deuCerto ? 'Posições salvas neste aparelho (' + (emPe() ? 'celular em pé' : 'celular deitado') + ')' : 'Não consegui salvar: o navegador não deixa guardar (janela anônima?). Vale só até fechar a página');
+  }
   function soltarTudo(){ for (const k of [...segurando]) solta(k); abaixado = false; if (Estande.tela.mirar) naTela('mirarTela', 'pointerdown'); if (Estande.tela.atirar) naTela('atirarTela', 'pointerup'); }
 
   /* o que cada botão mostra agora */
@@ -214,7 +249,7 @@ const Celular = (() => {
   const mudados = [];
   function montarMenu(){
     gaveta = document.createElement('div'); gaveta.id = 'gaveta';
-    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
+    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="moverNoTopo">✥ Mover botões</button><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
     const nav = gaveta.querySelector('nav'), paginas = gaveta.querySelector('.paginas');
     /* primeiro acha tudo, depois move: assim os vizinhos ainda estão no lugar */
     const achados = ABAS.map(([id, nome, sels]) => [id, nome, sels.map(achar).filter(Boolean)]);
@@ -228,7 +263,7 @@ const Celular = (() => {
     const fundo = document.createElement('div'); fundo.id = 'fundoMenu';
     const sanduiche = document.createElement('button'); sanduiche.type = 'button'; sanduiche.id = 'sanduiche'; sanduiche.setAttribute('aria-label', 'Abrir o menu'); sanduiche.innerHTML = '<i></i><i></i><i></i>';
     document.body.append(fundo, gaveta, sanduiche);
-    sanduiche.addEventListener('click', () => menu(true)); fundo.addEventListener('click', () => menu(false)); $('fecharMenu').addEventListener('click', () => menu(false));
+    sanduiche.addEventListener('click', () => menu(true)); fundo.addEventListener('click', () => menu(false)); $('fecharMenu').addEventListener('click', () => menu(false)); $('moverNoTopo').addEventListener('click', () => editar(true));
     /* ações de teste fecham o menu, para voltar ao jogo; escolhas e ajustes deixam aberto */
     gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(soltar|tirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
     abrirAba(aba);
@@ -256,13 +291,14 @@ const Celular = (() => {
       + marca('ctVibrar', 'Vibrar ao tocar', guardado.vibrar !== false)
       + marca('ctLeve', 'Imagem mais leve (para aparelho fraco)', guardado.leve !== false)
       + '<button type="button" class="larga" id="ctCheia">⛶ Tela cheia</button>'
-      + '<span class="rotulo">Mapa dos controles</span><table><thead><tr><th>Botão</th><th>O que faz</th><th>No teclado</th></tr></thead><tbody>'
-      + BOTOES.map(b => `<tr><td>${b.nome}</td><td>${b.faz}</td><td>${b.tecla}</td></tr>`).join('') + '<tr><td>Arrastar na tela</td><td>Olhar em volta</td><td>Mouse</td></tr></tbody></table>'
+      + '<span class="rotulo">Mapa dos controles</span><table><thead><tr><th>Botão</th><th>O que faz</th><th>No teclado</th><th>Lugar</th></tr></thead><tbody>'
+      + BOTOES.map(b => `<tr><td>${b.nome}</td><td>${b.faz}</td><td>${b.tecla}</td><td><button type="button" class="moverUm" data-botao="${b.id}" aria-label="Mudar de lugar: ${b.nome}">Mover</button></td></tr>`).join('') + '<tr><td>Arrastar na tela</td><td>Olhar em volta</td><td>Mouse</td><td></td></tr></tbody></table>'
       + '<button type="button" class="larga" id="ctSair">Sair do modo celular</button>';
     const em = id => pg.querySelector('#' + id);
     em('ctEditar').addEventListener('click', () => editar(true));
+    for (const m of pg.querySelectorAll('.moverUm')) m.addEventListener('click', () => editar(true, m.dataset.botao));
     for (const [id, chave] of [['ctTamanho', 'tamanho'], ['ctOpacidade', 'opacidade'], ['ctToque', 'toque']]) em(id).addEventListener('input', () => { guardado[chave] = Number(em(id).value); guardar(); posicionar(); });
-    em('ctCanhoto').addEventListener('change', () => { guardado.canhoto = em('ctCanhoto').checked; delete guardado.lugares; guardar(); posicionar(); });
+    em('ctCanhoto').addEventListener('change', () => { guardado.canhoto = em('ctCanhoto').checked; for (const orient of Object.values(guardado.lugares || {})) for (const p of Object.values(orient)) p[0] = 1 - p[0]; guardar(); posicionar(); });
     em('ctVibrar').addEventListener('change', () => { guardado.vibrar = em('ctVibrar').checked; guardar(); });
     em('ctLeve').addEventListener('change', () => { guardado.leve = em('ctLeve').checked; guardar(); resolucao(); });
     em('ctCheia').addEventListener('click', () => { const d = document; const p = d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.(); p?.catch?.(() => {}); });
@@ -283,13 +319,12 @@ const Celular = (() => {
       if ($('fimDeNovo')?.textContent === 'Começar'){ textoAntes = $('fimTexto').textContent; $('fimTexto').textContent = AJUDA; }
       relogio = setInterval(atualizar, 120); requestAnimationFrame(() => { posicionar(); atualizar(); });
     } else {
-      soltarTudo(); editing(false); clearInterval(relogio); menu(false); desmontarMenu(); camada.hidden = true;
+      editar(false); soltarTudo(); clearInterval(relogio); menu(false); desmontarMenu(); camada.hidden = true;
       if (textoAntes && $('fimDeNovo')?.textContent === 'Começar') $('fimTexto').textContent = textoAntes;
     }
     if (!sim) window.WO_EM_PE = false;
     resolucao();
   }
-  const editing = sim => { editando = sim; document.body.classList.toggle('editando', sim); };
 
   const ESTILO = `
   #entrarCelular{background:var(--grafite);color:inherit;border:1px solid var(--linha);padding:10px 14px;font:700 14px Inter,system-ui,sans-serif;cursor:pointer}
@@ -313,7 +348,15 @@ const Celular = (() => {
   .tq.analogico span{position:absolute;bottom:6px;font-size:.7em;opacity:.7}
   .tq.analogico.correndo{border-color:#f16a32;box-shadow:0 0 0 4px rgba(241,106,50,.5)}
   #barraEditor{display:none;position:absolute;left:50%;top:8px;transform:translateX(-50%);gap:8px;align-items:center;background:#17171a;color:#fff;padding:8px 10px;font:700 13px Inter,system-ui,sans-serif;pointer-events:auto;z-index:2;width:max-content;max-width:96%;flex-wrap:wrap;justify-content:center}
-  #barraEditor button{background:#f16a32;color:#17171a;border:0;padding:9px 12px;font:800 13px Inter,system-ui,sans-serif}
+  #barraEditor button{background:#f16a32;color:#17171a;border:0;padding:9px 12px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}
+  #barraEditor.embaixo{top:auto;bottom:8px}#barraEditor span{flex:1 1 100%;text-align:center}
+  #barraEditor #editorPadrao,#barraEditor #editorCancelar,#barraEditor #editorTroca{background:#3a3a3e;color:#fff}
+  body.editando .tq.escolhido{border:3px solid #ffe27a;box-shadow:0 0 0 6px rgba(255,226,122,.45);background:#f16a32;color:#17171a}
+  body.editando #fim,body.editando #ativarSom,body.editando #mensagem,body.editando #agarrao{display:none!important}
+  #recadoToque{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:90%;background:#17171a;color:#fff;border-left:5px solid #2fbf55;padding:11px 14px;font:700 14px Inter,system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11}
+  #recadoToque.aparece{opacity:1}
+  #moverNoTopo{margin-left:auto;margin-right:8px;height:40px;background:#f16a32;color:#17171a;border:0;padding:0 12px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}
+  #gaveta .moverUm{background:var(--grafite);color:inherit;border:1px solid #f16a32;padding:9px 10px;font:700 12px Inter,system-ui,sans-serif;cursor:pointer}
   body.editando #barraEditor{display:flex}body.editando .tq{border:2px dashed #ffe27a;opacity:1;cursor:move}body.editando #toqueOlhar{background:rgba(0,0,0,.35)}body.editando #sanduiche{display:none}
   /* o que o jogo escreve por cima sai do caminho dos polegares */
   body.celular #estadoCaixa{left:8px!important;top:8px!important;font-size:11.5px!important;max-width:46%!important;padding:4px 8px}
