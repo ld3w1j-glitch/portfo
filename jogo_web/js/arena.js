@@ -117,7 +117,16 @@ const Arena = (() => {
   const nomeBaixo = z => z.rastejando || z.estado === 'caido' || z.estado === 'morto' || z.estado === 'morrendo' ? .1 : .06;
   const mais = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], tira = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], vez = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 
+  function desenharColegas(){
+    for (const c of multi?.colegas() || []){
+      const s = c.agora, md = meuModelo(s.arma, s.jeito, s.semPente, c), onde = new Map(md.pecas.map(p => [p.nome, p]));
+      for (const p of c.pecas){ const peca = onde.get(p.nome); if (peca) api.desenha(peca.malha, api.matriz(p.t, p.q)); }
+      /* arco, estilingue e lança são desenhados à parte: empresta o desenho do meu, um instante */
+      const [corda, haste] = [armaDeCorda, hasteNaMao]; armaDeCorda = s.corda; hasteNaMao = s.haste; desenharCorda3(); desenharHaste(); armaDeCorda = corda; hasteNaMao = haste;
+    }
+  }
   function desenharZumbis(){
+    desenharColegas();
     if (terceira()){ desenharCorda3(); desenharHaste(); desenharRecarga3(); }
     if (terceira()) for (const p of minhasPartes) api.desenha(p.peca.malha, api.matriz(p.t, p.q), danoTela > .55 ? [1.35, .85, .82] : [1, 1, 1]);
     for (const z of m.zumbis){
@@ -128,6 +137,15 @@ const Arena = (() => {
   }
   /* o raio dos golpes testa cada peça no lugar em que está */
   function raio(o, d, melhor){
+    for (const c of multi?.colegas() || []){
+      if (c.agora.morto) continue;
+      const md = meuModelo(c.agora.arma, c.agora.jeito, c.agora.semPente, c), onde = new Map(md.pecas.map(p => [p.nome, p]));
+      for (const p of c.pecas){
+        const peca = onde.get(p.nome); if (!peca) continue;
+        const inv = [-p.q[0], -p.q[1], -p.q[2], p.q[3]], r = api.raioCaixa(api.girar(inv, tira(o, p.t)), api.girar(inv, d), peca.caixa);
+        if (r && r.t < melhor.t) melhor = {t:r.t, tipo:'colega', colega:c, peca:p.nome, n:api.girar(p.q, r.n)};
+      }
+    }
     for (const z of m.zumbis){
       if (!z.partes || !Combate.vivo(z)) continue;
       for (const p of z.partes){
@@ -163,15 +181,19 @@ const Arena = (() => {
     const arma = id && !['nenhum', 'arco', 'estilingue', 'lanca', 'forcado'].includes(id) ? id : null, mods = meuModelo(id).mods;
     return {rot:Animacao.parado(arma, mods), arma, mods, livre:Animacao.parado(null, {})};
   }
-  function meuModelo(arma, jeito = 'andando', semPente = false){
-    const chave = arma + ':' + jeito + (semPente ? ':sem-pente' : '');
-    if (sobreviventes[chave]) return sobreviventes[chave];
-    const c = api.boneco(); c.arma = {...c.arma, estilo:arma}; c.modarma = {...c.modarma, mira:'nenhum', ponta:'nenhum', baixo:'nenhum', carregador:'nenhum'}; c.pose = jeito;
+  function meuModelo(arma, jeito = 'andando', semPente = false, dono = null){
+    const chave = arma + ':' + jeito + (semPente ? ':sem-pente' : ''), guardados = dono ? dono.modelos : sobreviventes;
+    if (guardados[chave]) return guardados[chave];
+    const c = dono ? structuredClone(dono.boneco) : api.boneco(); c.arma = {...c.arma, estilo:arma}; c.modarma = {...c.modarma, mira:'nenhum', ponta:'nenhum', baixo:'nenhum', carregador:'nenhum'}; c.pose = jeito;
     const mont = montandoParte(semPente ? false : null, () => montar(c)), pecas = [];
-    for (const p of mont.pecas){ const quads = Maos.quadsDaPeca(p, jeito); if (quads.length) pecas.push({nome:p.nome, malha:api.malha(quads), quads}); }
+    for (const p of mont.pecas){
+      const quads = Maos.quadsDaPeca(p, jeito); if (!quads.length) continue;
+      const k = [9, -9, 9, -9, 9, -9]; for (const f of quads) for (const v of f.v) for (let i = 0; i < 3; i++){ k[i*2] = Math.min(k[i*2], v[i]); k[i*2+1] = Math.max(k[i*2+1], v[i]); }
+      pecas.push({nome:p.nome, malha:api.malha(quads), quads, caixa:k});
+    }
     const g = Animacao.globais(Animacao.parado(null, {}));
     let sola = 9; for (const p of pecas) if (/^pe_/.test(p.nome)) for (const f of p.quads) for (const v of f.v) sola = Math.min(sola, girar(g[p.nome].q, v)[1] + g[p.nome].pos[1]);
-    return (sobreviventes[chave] = {pecas, sola:sola - Math.min(g.pe_d.pos[1], g.pe_e.pos[1]), mods:c.modarma});
+    return (guardados[chave] = {chave, pecas, sola:sola - Math.min(g.pe_d.pos[1], g.pe_e.pos[1]), mods:c.modarma});
   }
   const j_inteiro = () => !!(m.jog.agarrado || m.jog.morto || m.jog.levantando > 0);
   let armaDeCorda = null, hasteNaMao = null;
@@ -226,7 +248,7 @@ const Arena = (() => {
       if (a.naMao || puxado) api.cubo(puxado ? bolsa.map((v, i) => v + f[i] * .018) : H, null, [.035, .035, .035], '#8A8F96', 0);
     }
   }
-  let meuRag = null;
+  let meuRag = null, chaveDoMeuModelo = 'nenhum:andando';
   let minhasPartes = [], meuCorpo = null, maoDaArma = null, camMira = null, miraPeso = 0;
   /* a ponta do cano vista de fora: a partir da mão, para onde ele está olhando */
   function boca3(){
@@ -266,7 +288,7 @@ const Arena = (() => {
     if (deitado > .05){ let baixo = 9; for (const n of ['quadril', 'torax', 'cabeca', 'pe_d', 'pe_e', 'canela_d', 'canela_e']) baixo = Math.min(baixo, leva(g[n].pos)[1]); sobe = Math.max(0, .12 - baixo) * deitado; }
     const alturaPes = junto ? Cena.assentar(dt, junto, chaoPe) + (solto ? 0 : chaoPe) : 0;
     const meioCorpo = -Math.sin(tombo) * .82, base = [jog.x + Math.sin(rumo) * meioCorpo, sobe + alturaPes, jog.z + Math.cos(rumo) * meioCorpo];
-    minhasPartes = md.pecas.map(p => ({peca:p, t:mais(base, leva(g[p.nome].pos)), q:api.qm(q0, g[p.nome].q)}));
+    minhasPartes = md.pecas.map(p => ({peca:p, t:mais(base, leva(g[p.nome].pos)), q:api.qm(q0, g[p.nome].q)})); chaveDoMeuModelo = md.chave;
     meuCorpo = {quadril:mais(base, leva(g.quadril.pos)), torax:mais(base, leva(g.torax.pos)), cabeca:mais(base, leva(g.cabeca.pos))};
     maoDaArma = semArma || q.corda || q.haste ? null : mais(base, leva(g.mao_d.pos));
     armaDeCorda = null; hasteNaMao = null; penteSolto = null; cartuchoNaMao = null;
@@ -304,6 +326,8 @@ const Arena = (() => {
 
   /* ---------------------------------------------------------------- começar uma luta */
   function comecar(id = cenario, estado = $('estadoJogador').value){
+    if (multi?.mundo?.naSala()) return renascer(estado);
+    if (multi) setTimeout(() => multi.comecou(), 0);
     cenario = id; meuRag = null; minhasPartes = []; m = Combate.criar(); fim = 0; aguardando = false; Object.assign(corpo, Terceira.criar()); delete corpo.cam; $('fimDeNovo').textContent = 'Lutar de novo'; danoTela = 0; direcaoTempo = 0;
     Object.assign(m.jog, ESTADOS[estado].v);
     const lista = CENARIOS[id].zumbis;
@@ -338,6 +362,7 @@ const Arena = (() => {
   /* depois: golpes começados, acertos e o passo da luta */
   function depois(dt, c, eventos){
     const j = m.jog, est = api.estado(), jog = api.jog;
+    multi?.quadro(dt);
     if (aguardando){ for (const z of m.zumbis) posar(z, dt); posarSobrevivente(dt); return; }
     /* só arma de fogo chama os outros. Arco, besta, estilingue, lança e as demais armas feitas à mão são silenciosas */
     if (eventos.some(ev => ev.tipo === 'disparo') && fazBarulho(est.f)) Combate.barulho(m, jog, 45);
@@ -349,6 +374,8 @@ const Arena = (() => {
     if (foraDoChao()) j.esquiva = 0;                                  /* pulou no meio da esquiva: ela acaba ali */
     if (j.esquiva > 0) api.andar(j.esqDir[0] * Combate.J.esquivaAnda / Combate.J.esquivaDura * dt, j.esqDir[1] * Combate.J.esquivaAnda / Combate.J.esquivaDura * dt);
     m.eventos.length = 0;
+    correndoAgora = !!(c.correr && c.andando); andandoAgora = c.andando > 0;
+    multi?.mundo?.antesDoPasso(m, dt);
     const alto = naCena && (jog.y || 0) > .8;
     const p = {x:jog.x, z:jog.z, y:naCena ? Cena.estado()?.piso ?? Cena.estado()?.y ?? 0 : 0, alto, rumo:jog.rumo, defendendo:est.f.tipo === 'golpe' && est.bloqueio > .35, correndo:c.correr, andando:c.andando > 0};
     Combate.passo(m, p, dt, z => api.empurrar(z, .3));
@@ -357,6 +384,7 @@ const Arena = (() => {
     /* o barulho de correr e de lutar chama quem está por perto */
     if (c.correr && c.andando && Math.random() < dt * 2) Combate.barulho(m, jog, 9);
     tratarEventos(m.eventos);
+    multi?.mundo?.quadro(dt);
     efeitosDosCorpos();
     moverCamera(dt);
     if (terceira() && !j.agarrado && !j.morto && est.f.tipo !== 'tiro'){
@@ -375,9 +403,11 @@ const Arena = (() => {
   function atingir(r, dano, dir, golpe){
     const z = r.zumbi, est = api.estado(), jog = api.jog;
     const h = est.golpe, forte = !!h?.forte, deArmaDeFogo = est.f.tipo === 'tiro';
-    const res = Combate.acertar(m, z, r.peca, {arma:est.id, dano:dano / (forte && !deArmaDeFogo ? 1 : 1), forte, forca:fraco.forca, derruba:false,
-      deFrente:h ? (/_e|soco_e/.test(h.nome) ? -3.5 : 3.5) : 0, tiro:!golpe});
+    const batida = {arma:est.id, dano:dano / (forte && !deArmaDeFogo ? 1 : 1), forte, forca:fraco.forca, derruba:false,
+      deFrente:h ? (/_e|soco_e/.test(h.nome) ? -3.5 : 3.5) : 0, tiro:!golpe};
+    const res = Combate.acertar(m, z, r.peca, batida);
     if (!res) return;
+    multi?.mundo?.acerteiZumbi(z, r.peca, batida);                    /* na sala, quem confirma o dano é o anfitrião */
     api.tocar('carne', r.p, {cabeca:res.zona === 'cabeca', deTiro:!golpe, arma:est.id, forte});
     Efeitos.sangue(r.p, vez(dir, -1), (forte ? 1.7 : 1.1) * (res.zona === 'cabeca' ? 1.35 : 1) * (res.matou ? 1.3 : 1));
     /* um pouco do sangue segue o caminho da pancada */
@@ -420,6 +450,59 @@ const Arena = (() => {
     } else if (m.tempo - avisoBarreira > 7){ avisoBarreira = m.tempo; api.aviso('Eles batem, mas não conseguem arrebentar ' + nome, 1.6); }
   }
 
+  let multi = null, correndoAgora = false, andandoAgora = false;
+  /* um ataque de zumbi que o anfitrião mandou: quem resolve defesa, esquiva e agarrão sou eu */
+  function ataqueDeZumbi(z){ if (aguardando || m.jog.morto) return; m.eventos.length = 0; Combate.golpearJogador(m, z, posDoJogador()); tratarEventos(m.eventos); }
+  const contarEventos = lista => tratarEventos(lista);
+  const mostrarBarreira = (o, res) => naBarreira({z:{semente:.5}, o, res});
+  /* de volta à partida da sala: só o meu sobrevivente recomeça; o mundo continua */
+  function renascer(estado = $('estadoJogador').value){
+    meuRag = null; minhasPartes = []; Object.assign(corpo, Terceira.criar()); delete corpo.cam; fim = 0; aguardando = false; danoTela = 0; direcaoTempo = 0; $('fimDeNovo').textContent = 'Lutar de novo';
+    m.jog = Object.assign(Combate.criar().jog, ESTADOS[estado].v);
+    Object.assign(api.jog, {olha:-.06, tranco:0, alto:1.62, rola:0}); camera.alto = 1.62; camera.rola = 0; camera.tremor = 0;
+    api.limpar(); if (naCena){ api.jog.y = 0; Cena.reiniciar(api.jog, true); }
+    api.pecas(); api.montarArma(); ritmoBase = api.estado().f.ritmo || 1; carregado = $('arma').value;
+    $('fim').hidden = true; setTimeout(() => multi?.comecou(), 0); posarSobrevivente(1);
+  }
+  const ligarColegas = g => { multi = g; };
+  /* como estou agora, para os colegas desenharem igual */
+  const retrato = () => !minhasPartes.length ? null : {chave:chaveDoMeuModelo, pecas:minhasPartes.map(p => ({nome:p.peca.nome, t:p.t, q:p.q})), haste:hasteNaMao, corda:armaDeCorda, vida:m.jog.vida, morto:!!m.jog.morto,
+    pos:[api.jog.x, api.jog.z, api.jog.rumo, api.jog.y || 0, correndoAgora ? 1 : 0, andandoAgora ? 1 : 0, aguardando ? 0 : 1]};
+  const meuBoneco = () => api.boneco();
+  const liberarJogo = () => { if (aguardando){ api.parar(); liberar(); } };
+  const avisoNaTela = (t, d) => api.aviso(t, d);
+  function irPara(x, z, rumo){
+    const jog = api.jog; jog.x = x; jog.z = z; jog.rumo = rumo; jog.y = 0;
+    const e = naCena && Cena.estado(); if (e){ Object.assign(e, {x, z, y:0, piso:0, modo:'chao', acao:null}); e.rumo = e.loco.rumo = rumo; e.loco.vel = 0; }
+  }
+  /* meu golpe, tiro ou flecha pegou num colega */
+  function atingirColega(r, dano, dir, golpe){
+    Efeitos.sangue(r.p, vez(dir, -1), golpe ? 1.2 : .8);
+    api.tocar('carne', r.p, {cabeca:r.peca === 'cabeca', deTiro:!golpe, arma:api.estado().id});
+    api.acertou(r.peca === 'cabeca');
+    multi?.acertei(r.colega, dano, Combate.ZONA(r.peca), !golpe, api.jog);
+    api.aviso('Cuidado: você acertou ' + r.colega.nome, 1.2);
+  }
+  /* um colega me acertou: sou eu quem desconto a vida */
+  function levarDeColega({dano, deTiro, de, nome}){
+    const j = m.jog; if (j.morto || aguardando) return;
+    m.eventos.length = 0;
+    if (j.esquiva > 0){ api.aviso('Você escapou do golpe de ' + nome, 1); return; }
+    const jog = api.jog, abre = Math.abs(angulo(Math.atan2(de.x - jog.x, de.z - jog.z) - jog.rumo));
+    const defendeu = !deTiro && j.defendendo && abre < 1.25;
+    if (defendeu) j.folego = Math.max(0, j.folego - Combate.J.defesa);
+    Combate.ferir(m, defendeu ? dano * .25 : dano, de, {x:jog.x, z:jog.z, rumo:jog.rumo}, 'colega');
+    api.aviso(j.morto ? nome + ' te derrubou' : defendeu ? 'Você defendeu o golpe de ' + nome : nome + ' te acertou', 1.6);
+    tratarEventos(m.eventos);
+  }
+  /* o tiro de um colega: o barulho, o traço e os zumbis daqui que escutam */
+  function tiroDeColega(arma, de, ate){
+    const f = Primeira.ficha(arma); if (f.tipo !== 'tiro') return;
+    api.tocar('tiro', arma, f);
+    if (f.modo !== 'flecha' && f.modo !== 'besta'){ api.traco(de, ate); Combate.barulho(m, {x:de[0], z:de[2]}, 45); }
+  }
+  const meuTiro = (arma, de, ate) => multi?.atirei(arma, de, ate);
+
   /* a pancada na parede também gasta a arma */
   function bateuNaParede(){ if (Combate.desgastar(m, api.estado().id, 1)) quebrar(); }
   function quebrar(){
@@ -456,7 +539,8 @@ const Arena = (() => {
       if (e.tipo === 'ferido' || e.tipo === 'empurrao' || e.tipo === 'pisao') Terceira.avisar(corpo, e.tipo, e);
       if (e.tipo === 'ronco') api.tocar('zumbi', onde, 'ronco', !!e.z.t.bruto);
       else if (e.tipo === 'vaiAtacar') api.tocar('zumbi', onde, 'dor', !!e.z.t.bruto);
-      else if (e.tipo === 'barreira') naBarreira(e);
+      else if (e.tipo === 'barreira'){ naBarreira(e); multi?.mundo?.barreira(e); }
+      else if (e.tipo === 'ataqueRemoto') multi?.mundo?.ataqueRemoto(e);
       else if (e.tipo === 'esquivaCedo') api.aviso('Ainda não dá para esquivar de novo', .6);
       else if (e.tipo === 'ferido'){ if (e.motivo !== 'mordida' && terceira()) meuSangue(.55, .15); danoTela = Math.min(1, danoTela + .35 + e.dano / 60); direcaoDano = e.lado; direcaoTempo = .9; camera.tremor = 1.3; api.tocar('dor'); }
       else if (e.tipo === 'defendeu'){ faiscaDaDefesa(.5); api.tocar('material', onde, api.estado().id); camera.tremor = .8; if (Combate.desgastar(m, api.estado().id, 1)) quebrar(); }
@@ -508,6 +592,7 @@ const Arena = (() => {
     return false;
   }
   function naCasa(tipos){
+    if (multi?.mundo?.pedir('casa', tipos)) return;
     const casa = Cena.casas()[0], frente = casa.z + casa.d / 2;
     const lugares = [[-2.2, 2.4], [2.6, 3.0], [.3, 3.8], [-4.4, 2.2], [4.6, 2.0], [-.9, 5.0]];
     for (const [i, tipo] of tipos.entries()){
@@ -518,10 +603,11 @@ const Arena = (() => {
   }
 
   function soltar(tipos){
+    if (multi?.mundo?.pedir('soltar', tipos)) return;
     for (const [i, tipo] of tipos.entries()) m.zumbis.push(Combate.novoZumbi(tipo, 1.4 + (i % 3) * 1.6 + (Math.random() - .5) * .5, 15.2 + Math.floor(i / 3) * 1.7 + Math.random() * .6, Math.PI + (Math.random() - .5)));
     if (m.zumbis.length > 24) m.zumbis.splice(0, m.zumbis.length - 24);
   }
-  const tirarZumbis = () => { m.zumbis.length = 0; m.jog.agarrado = null; };
+  const tirarZumbis = () => { if (multi?.mundo?.pedir('tirar')) return; m.zumbis.length = 0; m.jog.agarrado = null; };
 
   /* quanto o sobrevivente consegue andar agora */
   function passoDoJogador(frente, lado){
@@ -571,19 +657,28 @@ const Arena = (() => {
   }
   function mostrarFim(){
     const j = m.jog;
+    if (j.morto && typeof Partida === 'object') Partida.soltar();          /* caiu: a barra do navegador volta */
     $('fimTitulo').textContent = j.morto ? 'Você caiu' : 'Área limpa';
     $('fimTexto').textContent = `${m.abatidos} de ${m.zumbis.length} zumbis · vida ${Math.round(j.vida)} · fôlego máximo ${Math.round(j.folegoMax)} · mordidas ${j.mordidas}${j.infectado ? ' · INFECTADO' : ''}`;
     $('fim').hidden = false;
   }
 
+  /* a tela de início, usada ao abrir e ao sair da partida */
+  function textoDeInicio(){
+    $('fimTitulo').textContent = 'Cena única';
+    $('fimTexto').textContent = typeof Celular === 'object' && Celular.ligado() ? Celular.AJUDA : 'WASD anda, Shift corre, C abaixa, Espaço pula ou agarra, G usa a corda. Clique ataca ou atira; botão direito defende ou mira. Q esquiva, F empurra, E usa porta e janela (ou pisa no caído), V troca a câmera.';
+    $('fimDeNovo').textContent = 'Começar';
+  }
+  function voltarAoInicio(){ comecar(); esperarClique(); if (naCena) textoDeInicio(); }
+
   /* ---------------------------------------------------------------- controles */
   const dirPedida = teclas => [(teclas.has('w') ? 1 : 0) - (teclas.has('s') ? 1 : 0), (teclas.has('d') ? 1 : 0) - (teclas.has('a') ? 1 : 0)];
   const posDoJogador = () => ({x:api.jog.x, z:api.jog.z, rumo:api.jog.rumo});
-  function empurrar(){ m.eventos.length = 0; Combate.empurrar(m, posDoJogador()); tratarEventos(m.eventos); }
+  function empurrar(){ m.eventos.length = 0; if (Combate.empurrar(m, posDoJogador())) multi?.mundo?.acao('zempurra'); tratarEventos(m.eventos); }
   /* a esquiva precisa dos pés no chão: pulando, escalando, na corda ou caído não dá */
   const foraDoChao = () => naCena && Cena.ocupado();
   function esquivar(teclas){ if (foraDoChao()) return; m.eventos.length = 0; const [f, d] = dirPedida(teclas || new Set()); Combate.esquivar(m, posDoJogador(), f, d); tratarEventos(m.eventos); }
-  function pisar(){ m.eventos.length = 0; if (!Combate.pisar(m, posDoJogador()) && !m.jog.agarrado) api.aviso('Ninguém no chão ao alcance', .8); tratarEventos(m.eventos); }
+  function pisar(){ m.eventos.length = 0; const pisou = Combate.pisar(m, posDoJogador()); if (pisou) multi?.mundo?.acao('zpisa'); if (!pisou && !m.jog.agarrado) api.aviso('Ninguém no chão ao alcance', .8); tratarEventos(m.eventos); }
   /* devolve true se a tecla era da luta */
   function tecla(k, teclas, repetida){
     if (naCena){
@@ -711,8 +806,8 @@ const Arena = (() => {
     comecar(qualCenario, qualEstado);
     aplicarCamera();
     esperarClique();
-    if (naCena){ $('fimTitulo').textContent = 'Cena única'; $('fimTexto').textContent = 'WASD anda, Shift corre, C abaixa, Espaço pula ou agarra, G usa a corda. Clique ataca ou atira; botão direito defende ou mira. Q esquiva, F empurra, E usa porta e janela (ou pisa no caído), V troca a câmera.'; $('fimDeNovo').textContent = 'Começar'; }
+    if (naCena) textoDeInicio();
   }
 
-  return {ativa, naCena, boca3, miraDaCamera:() => terceira() ? camMira : null, apontando:() => (corpo.apontar || 0) > .2, soltar, tirarZumbis, medidas:() => ({meu:meuCorpo, zumbi:m?.jog.agarrado?.z.juntas}), visao, emTerceira:() => terceira(), CENARIOS, ESTADOS, ligar, comecar, antes, depois, atingir, bateuNaParede, pancadaNoVidro, naCasa, irParaOAbrigo, raio, desenhar:desenharZumbis, maos, hud, tecla, demo, passoDoJogador, mundo:() => m};
+  return {ataqueDeZumbi, contarEventos, mostrarBarreira, renascer, voltarAoInicio, ativa, naCena, boca3, miraDaCamera:() => terceira() ? camMira : null, apontando:() => (corpo.apontar || 0) > .2, soltar, tirarZumbis, medidas:() => ({meu:meuCorpo, zumbi:m?.jog.agarrado?.z.juntas}), visao, emTerceira:() => terceira(), CENARIOS, ESTADOS, ligar, comecar, antes, depois, atingir, bateuNaParede, ligarColegas, retrato, meuBoneco, liberarJogo, avisoNaTela, irPara, atingirColega, levarDeColega, tiroDeColega, meuTiro, pancadaNoVidro, naCasa, irParaOAbrigo, raio, desenhar:desenharZumbis, maos, hud, tecla, demo, passoDoJogador, mundo:() => m};
 })();

@@ -230,6 +230,7 @@ const Celular = (() => {
 
   /* ---------------------------------------------------------------- o menu ☰ em abas */
   const ABAS = [
+    ['sala', 'Multiplayer', ['#blocoSala']],
     ['jogo', 'Jogo', ['#demo', 'label[for=camera]', '#camera', 'label[for=cenario]', '#cenario', 'label[for=estadoJogador]', '#estadoJogador', '#dormir', '#recomecar', '#outraCena', '#arrumarObjetos', '#avisoVisual^']],
     ['arma', 'Arma', ['label[for=arma]', '#arma', 'label[for=peca_mira]', '#peca_mira', 'label[for=peca_ponta]', '#peca_ponta', 'label[for=peca_baixo]', '#peca_baixo', 'label[for=peca_carregador]', '#peca_carregador', '#todas^']],
     ['zumbis', 'Zumbis', ['#soltarUm<']],
@@ -249,7 +250,7 @@ const Celular = (() => {
   const mudados = [];
   function montarMenu(){
     gaveta = document.createElement('div'); gaveta.id = 'gaveta';
-    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="moverNoTopo">✥ Mover botões</button><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
+    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="moverNoTopo">✥ Mover botões</button><button type="button" id="sairNoTopo">⏏ Sair</button><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
     const nav = gaveta.querySelector('nav'), paginas = gaveta.querySelector('.paginas');
     /* primeiro acha tudo, depois move: assim os vizinhos ainda estão no lugar */
     const achados = ABAS.map(([id, nome, sels]) => [id, nome, sels.map(achar).filter(Boolean)]);
@@ -264,6 +265,8 @@ const Celular = (() => {
     const sanduiche = document.createElement('button'); sanduiche.type = 'button'; sanduiche.id = 'sanduiche'; sanduiche.setAttribute('aria-label', 'Abrir o menu'); sanduiche.innerHTML = '<i></i><i></i><i></i>';
     document.body.append(fundo, gaveta, sanduiche);
     sanduiche.addEventListener('click', () => menu(true)); fundo.addEventListener('click', () => menu(false)); $('fecharMenu').addEventListener('click', () => menu(false)); $('moverNoTopo').addEventListener('click', () => editar(true));
+    $('sairNoTopo').hidden = typeof Partida !== 'object' && typeof Arena !== 'object';
+    $('sairNoTopo').addEventListener('click', () => { if (typeof Partida === 'object') Partida.sairDaPartida(); });
     /* ações de teste fecham o menu, para voltar ao jogo; escolhas e ajustes deixam aberto */
     gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(soltar|tirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
     abrirAba(aba);
@@ -355,6 +358,8 @@ const Celular = (() => {
   body.editando #fim,body.editando #ativarSom,body.editando #mensagem,body.editando #agarrao{display:none!important}
   #recadoToque{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:90%;background:#17171a;color:#fff;border-left:5px solid #2fbf55;padding:11px 14px;font:700 14px Inter,system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11}
   #recadoToque.aparece{opacity:1}
+  #sairNoTopo{margin-right:8px;height:40px;background:#8f2a20;color:#fff;border:0;padding:0 10px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}
+  #gaveta .topo b{display:none}
   #moverNoTopo{margin-left:auto;margin-right:8px;height:40px;background:#f16a32;color:#17171a;border:0;padding:0 12px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}
   #gaveta .moverUm{background:var(--grafite);color:inherit;border:1px solid #f16a32;padding:9px 10px;font:700 12px Inter,system-ui,sans-serif;cursor:pointer}
   body.editando #barraEditor{display:flex}body.editando .tq{border:2px dashed #ffe27a;opacity:1;cursor:move}body.editando #toqueOlhar{background:rgba(0,0,0,.35)}body.editando #sanduiche{display:none}
@@ -402,5 +407,5 @@ const Celular = (() => {
   }
   iniciar();
 
-  return {BOTOES, mudar, menu, editar, abrirAba, posicionar, atualizar, ligado:() => ligado};
+  return {AJUDA, BOTOES, mudar, menu, editar, abrirAba, posicionar, atualizar, ligado:() => ligado};
 })();

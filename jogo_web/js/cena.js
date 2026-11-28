@@ -195,10 +195,11 @@ const Cena = (() => {
   const apertou = new Set();
   let folga = 0, modoAntes = '', ultimoY = null, altQuadril = null, rotVista = null, rumoVisto = 0, yVisto = 0, anterior = null, quedaDosOlhos = 0;
 
-  function reiniciar(jog){
+  /* soEu: no multiplayer, quem renasce não mexe nas portas, tábuas e armadilhas de todos */
+  function reiniciar(jog, soEu = false){
     if (!jog) return;
     e = null; saida = null; apertou.clear(); folga = 0; ultimoY = null; rotVista = null; altQuadril = null; rumoVisto = jog.rumo; yVisto = 0; anterior = null; quedaDosOlhos = 0; jog.y = 0;
-    pregando = null; salto = null; pondo = null; jogando = 0; jogo = jog; if (abrigo) abrigo.zerar(); if (arm) Armadilhas.zerar(arm);
+    pregando = null; salto = null; pondo = null; jogando = 0; jogo = jog; if (!soEu){ if (abrigo) abrigo.zerar(); if (arm) Armadilhas.zerar(arm); }
     mochila = Object.assign(Rapel.criarMochila(40, true), {madeira:4, kit:1});
   }
   let pregando = null, salto = null, jogo = null, luta_ = null, tempo = 0;
@@ -253,8 +254,21 @@ const Cena = (() => {
   /* o que aconteceu com as armadilhas neste quadro: som, sangue, tremor e avisos */
   function passoDasArmadilhas(dt, m){
     if (!arm) return;
-    Armadilhas.passo(arm, dt, {m, p:{x:e.x, z:e.z}, CAIXAS, abrigo, meio:MEIO, chao:(x, z, y) => Parkour.chaoEm(CAIXAS, x, z, y)});
-    for (const ev of arm.eventos){
+    Armadilhas.passo(arm, dt, {m, espelho:!!m.espelho, p:{x:e.x, z:e.z}, CAIXAS, abrigo, meio:MEIO, chao:(x, z, y) => Parkour.chaoEm(CAIXAS, x, z, y)});
+    if (typeof MultiMundo === 'object') MultiMundo?.eventosDeArmadilha(arm.eventos);
+    efeitosDeArmadilha(arm.eventos, m);
+  }
+  /* um estouro que aconteceu no jogo do anfitrião: mostro o mesmo e vejo se me pegou */
+  function estouroDeFora(onde, y, m){
+    if (!arm || !e) return;
+    Armadilhas.mostrarEstouro(arm, onde.x, y, onde.z);
+    const A = Armadilhas.TIPOS.pregos, d = Math.hypot(e.x - onde.x, e.z - onde.z), lista = [{tipo:'explodiu', onde, pegos:0, mortos:0}];
+    if (d < A.raio && (d < .5 || !abrigo || abrigo.visao(onde, e, y + .5))) lista.push({tipo:'meAcertou', dano:Math.round(A.emMim * (1 - d / (A.raio + .5))), de:onde});
+    efeitosDeArmadilha(lista, m);
+  }
+  function efeitosDeArmadilha(lista, m){
+    if (!e) return;
+    for (const ev of lista){
       if (ev.tipo === 'toque') luta_?.tocar('toqueCelular', [ev.i.x, ev.i.y + .1, ev.i.z]);
       else if (ev.tipo === 'caiu') luta_?.tocar('material', [ev.i.x, ev.i.y, ev.i.z], 'cano');
       else if (ev.tipo === 'acabou') luta_?.aviso('A bateria da isca acabou', 1.2);
@@ -506,6 +520,6 @@ const Cena = (() => {
 
   function ligar(a){ api = a; }
 
-  return {armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
+  return {estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

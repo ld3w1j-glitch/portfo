@@ -93,7 +93,7 @@ const Armadilhas = (() => {
     }
     S.clarao = {p:[i.x, i.y + .35, i.z], t:.16};
     Combate.barulho(m, onde, A.barulho);
-    evento(S, 'explodiu', {onde, pegos, mortos});
+    evento(S, 'explodiu', {onde, y:i.y, pegos, mortos});
   }
 
   /* ------------------------------------------------------------ um passo de tempo
@@ -116,8 +116,8 @@ const Armadilhas = (() => {
         continue;
       }
       if (i.estado === 'armando'){ if (i.t >= A.arma){ i.estado = 'pronta'; i.t = 0; } continue; }
-      if (i.estado === 'emCadeia'){ if (i.t >= .16) estourar(S, i, w); continue; }
-      if (i.estado !== 'pronta') continue;
+      if (i.estado === 'emCadeia'){ if (!w.espelho && i.t >= .16) estourar(S, i, w); continue; }
+      if (i.estado !== 'pronta' || w.espelho) continue;                 /* no multiplayer, quem dispara é o anfitrião */
       for (const z of m.zumbis){
         if (!Combate.vivo(z) || z.estado === 'pulando' || i.y > .6) continue;
         const dx = z.x - i.x, dz = z.z - i.z, d = Math.hypot(dx, dz);
@@ -155,7 +155,7 @@ const Armadilhas = (() => {
       }
     }
     /* o combate precisa saber quais iscas estão tocando */
-    m.iscas = S.itens.filter(i => i.tipo === 'isca' && i.estado === 'tocando').map(i => (i.alvo || (i.alvo = {x:i.x, z:i.z, raio:TIPOS.isca.raio, item:i})));
+    if (!w.espelho) m.iscas = S.itens.filter(i => i.tipo === 'isca' && i.estado === 'tocando').map(i => (i.alvo || (i.alvo = {x:i.x, z:i.z, raio:TIPOS.isca.raio, item:i})));
   }
 
   /* ------------------------------------------------------------ desenho: tudo em blocos */
@@ -230,5 +230,11 @@ const Armadilhas = (() => {
     }
   }
 
-  return {TIPOS, ORDEM, criar, zerar, repor, trocar, colocar, arremessar, perto, recolher, cabeNoChao, passo, desenhar};
+  /* o clarão e os pregos voando de um estouro que aconteceu no jogo do anfitrião */
+  function mostrarEstouro(S, x, y, z){
+    for (let n = 0; n < 46; n++){ const a = n * 2.399, sobe = .06 + (n % 7) * .09, v = 9 + (n % 5) * 2; S.estilhacos.push({p:[x, y + .2, z], v:[Math.sin(a) * v, sobe * v * .55, Math.cos(a) * v], t:.2 + (n % 4) * .05}); }
+    S.clarao = {p:[x, y + .35, z], t:.16};
+  }
+
+  return {mostrarEstouro, TIPOS, ORDEM, criar, zerar, repor, trocar, colocar, arremessar, perto, recolher, cabeNoChao, passo, desenhar};
 })();

@@ -284,6 +284,7 @@ const Combate = (() => {
   }
   function golpearJogador(m, z, p){
     const j = m.jog;
+    if (j.remoto){ if (!j.morto) evento(m, 'ataqueRemoto', {z, quem:j.remoto}); return; }
     if (j.morto || p.alto || m.abrigo && !m.abrigo.visao(z, p) || dist(z, p) > z.t.alcance + .34 || Math.abs(angulo(rumoAte(z, p) - z.rumo)) > .85){ evento(m, 'errou', {z}); return; }
     if (j.esquiva > 0){ evento(m, 'esquivou', {z}); return; }
     if (j.agarrado){ const g = j.agarrado; g.forca = Math.max(0, g.forca - .14); ferir(m, z.t.dano * (g.noChao ? .85 : .6), z, p, 'cercado'); return; }
@@ -321,7 +322,7 @@ const Combate = (() => {
       const isca = iscaDe(m, z);
       if (isca && !(d < 2.4 && (!m.abrigo || m.abrigo.visao(z, p)))){ z.isca = isca; muda(z, 'atraido'); evento(m, 'ronco', {z, tipo2:'ronco'}); }
     }
-    const livre = () => m.zumbis.filter(o => o !== z && (o.estado === 'preparando' || o.estado === 'atacando' || o.estado === 'agarrando')).length < vagas(m, p);
+    const livre = () => m.zumbis.filter(o => o !== z && (!m.remotos || o.alvo === z.alvo) && (o.estado === 'preparando' || o.estado === 'atacando' || o.estado === 'agarrando')).length < vagas(m, p);
     switch (z.estado){
       case 'vagando':
         z.ronco -= dt;
@@ -412,6 +413,34 @@ const Combate = (() => {
     z.passo += dt * (z.rastejando ? 3.2 : 2 + z.vel * 3.2) * (z.vel > .05 ? 1 : .15);
   }
 
+  /* ---------------------------------------------------------------- vários sobreviventes (multiplayer)
+     m.remotos = [{id, p, jog}] são os colegas. No jogo do anfitrião, cada zumbi escolhe quem persegue e
+     a conta é feita como se aquele fosse o único sobrevivente. m.eu = meu número na sala. */
+  function comSobrevivente(m, jog, faz){ const meu = m.jog; m.jog = jog; try { return faz(); } finally { m.jog = meu; } }
+  function escolherAlvo(m, z, todos){
+    const atual = todos.find(a => a.id === z.alvo);
+    if (z.estado === 'agarrando' && atual) return atual;
+    let melhor = null, menor = 1e9;
+    for (const a of todos) if (!a.jog.morto){ const d = dist(z, a.p); if (d < menor){ menor = d; melhor = a; } }
+    if (!melhor) return todos[0];
+    /* não fica trocando de alvo a todo momento */
+    if (atual && !atual.jog.morto && dist(z, atual.p) < menor * 1.3 + .6) return atual;
+    return melhor;
+  }
+  /* no jogo de quem não é o anfitrião os zumbis vêm prontos: aqui só se anima entre um recado e outro */
+  function espelhar(m, z, p, dt){
+    z.tempo += dt; z.pisca = Math.max(0, z.pisca - dt);
+    const n = Math.max(1, Math.ceil(dt / .01)), h = dt / n, r = z.reacao;
+    for (let i = 0; i < n; i++){ r.vx += (-90 * r.x - 11 * r.vx) * h; r.x += r.vx * h; r.vy += (-90 * r.y - 11 * r.vy) * h; r.y += r.vy * h; }
+    r.x = preso(r.x, -.8, .8); r.y = preso(r.y, -.8, .8);
+    z.passo += dt * (z.rastejando ? 3.2 : 2 + z.vel * 3.2) * (z.vel > .05 ? 1 : .15);
+    if (z.chega && m.jog.agarrado?.z !== z){
+      const k = 1 - Math.exp(-14 * dt), longe = Math.hypot(z.chega.x - z.x, z.chega.z - z.z) > 2;
+      z.x = longe ? z.chega.x : z.x + (z.chega.x - z.x) * k; z.z = longe ? z.chega.z : z.z + (z.chega.z - z.z) * k;
+      z.rumo = angulo(z.rumo + angulo(z.chega.rumo - z.rumo) * k);
+    }
+  }
+
   /* adianta o tempo. p = {x, z, rumo, defendendo, correndo, andando} do sobrevivente.
      empurra(corpo, raio) tira um corpo de dentro das paredes */
   function passo(m, p, dt, empurra, acaso = Math.random){
@@ -423,17 +452,34 @@ const Combate = (() => {
     j.folego = Math.min(j.folego, j.folegoMax * (j.doenca >= 2 ? .72 : j.doenca === 1 ? .88 : 1));
     j.levantando = Math.max(0, j.levantando - dt);
     if (j.agarrado) disputar(m, p, dt, acaso);
-    for (const z of m.zumbis) if (z.estado !== 'morto') pensar(m, z, p, dt, acaso); else z.tempo += dt;
+    const eu = {id:m.eu ?? 0, p, jog:j}, todos = m.remotos ? [eu, ...m.remotos] : [eu];
+    for (const z of m.zumbis){
+      if (m.espelho){ espelhar(m, z, p, dt); continue; }
+      if (z.estado === 'morto'){ z.tempo += dt; continue; }
+      if (!m.remotos){ pensar(m, z, p, dt, acaso); continue; }
+      const a = escolherAlvo(m, z, todos); z.alvo = a.id;
+      comSobrevivente(m, a.jog, () => pensar(m, z, a.p, dt, acaso));
+    }
     /* ninguém ocupa o mesmo lugar */
     const vivos = m.zumbis.filter(z => vivo(z) && !z.rastejando && z.estado !== 'caido' && z.estado !== 'pulando');
     for (let i = 0; i < vivos.length; i++){
       const a = vivos[i];
-      for (let k = i + 1; k < vivos.length; k++){
+      for (let k = i + 1; !m.espelho && k < vivos.length; k++){
         const b = vivos[k]; if (a.estado === 'agarrando' || b.estado === 'agarrando') continue;
         const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .001, falta = .66 - d;
         if (falta > 0){ const ux = dx / d * falta / 2, uz = dz / d * falta / 2; a.x -= ux; a.z -= uz; b.x += ux; b.z += uz; }
       }
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz) || .001, min = a.estado === 'agarrando' ? .6 : .72 * a.t.escala;
+      const meuAgarrao = j.agarrado?.z === a;
+      if (m.remotos && !m.espelho){
+        if (a.estado === 'agarrando' && a.alvo !== eu.id){
+          const dono = m.remotos.find(o => o.id === a.alvo);
+          if (dono){ a.x = puxa(a.x, dono.p.x + Math.sin(dono.p.rumo) * .6, 20, dt); a.z = puxa(a.z, dono.p.z + Math.cos(dono.p.rumo) * .6, 20, dt); }
+          continue;
+        }
+        for (const o of m.remotos){ if (o.jog.morto || a.estado === 'agarrando') continue; const ox = a.x - o.p.x, oz = a.z - o.p.z, od = Math.hypot(ox, oz) || .001, om = .72 * a.t.escala; if (od < om){ a.x = o.p.x + ox / od * om; a.z = o.p.z + oz / od * om; } }
+      }
+      if (m.espelho && a.estado === 'agarrando' && !meuAgarrao) continue;
       if (a.estado === 'agarrando'){
         /* preso ao sobrevivente: vai junto, sempre à frente dele */
         const longe = j.agarrado?.noChao ? .5 : j.agarrado?.etapa >= 3 ? .5 : j.agarrado?.etapa === 2 ? .57 : .66;
@@ -442,7 +488,7 @@ const Combate = (() => {
         if (p.andando && j.agarrado && !j.agarrado.noChao) for (const b of vivos) if (b !== a && b.estado !== 'agarrando' && dist(a, b) < .7){ b.equilibrio -= 90 * dt; if (b.equilibrio <= 0){ b.equilibrio = b.t.equilibrio; muda(b, 'cambaleando', 1.0); const r = rumoAte(a, b); b.empurrado = {vx:Math.sin(r) * 2.4, vz:Math.cos(r) * 2.4, t:.25}; evento(m, 'trombou', {z:b}); } }
       } else if (d < min){ a.x = p.x + dx / d * min; a.z = p.z + dz / d * min; }
     }
-    if (empurra) for (const z of m.zumbis) if (vivo(z) && z.estado !== 'pulando') empurra(z, .3);
+    if (empurra && !m.espelho) for (const z of m.zumbis) if (vivo(z) && z.estado !== 'pulando') empurra(z, .3);
   }
 
   /* ---------------------------------------------------------------- poses
@@ -550,5 +596,5 @@ const Combate = (() => {
     return {rot:montarPose(o), tombo, pressa};
   }
 
-  return {J, G, CONDICOES, ETAPAS, condicao, dormir, vagas, ARMAS_PERTO, TIPOS, armaDePerto, criar, novoZumbi, passo, barulho, comecouGolpe, acertar, desgastar, resistencia, cansado, empurrar, esquivar, pisar, lutar, matar, derrubar, ferir, vivo, noChao, ZONA, pose, golpearJogador, muda};
+  return {J, G, CONDICOES, ETAPAS, condicao, dormir, vagas, ARMAS_PERTO, TIPOS, armaDePerto, criar, novoZumbi, passo, barulho, comecouGolpe, acertar, desgastar, resistencia, cansado, empurrar, esquivar, pisar, lutar, matar, derrubar, ferir, comSobrevivente, vivo, noChao, ZONA, pose, golpearJogador, muda};
 })();

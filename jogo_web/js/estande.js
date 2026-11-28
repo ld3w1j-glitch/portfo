@@ -494,6 +494,7 @@ const Estande = (() => {
   function aviso(texto, t = 1.4){ $('mensagem').textContent = texto; avisoTempo = t; }
   const placar = {tiros:0, acertos:0, cabeca:0, caidos:0};
   function atingir(r, dano, dir, golpe){
+    if (arena && r.tipo === 'colega'){ arena.atingirColega(r, dano, dir, golpe); placar.acertos++; return; }
     if (arena && r.tipo === 'zumbi'){ const res = arena.atingir(r, dano, dir, golpe); if (res){ placar.acertos++; if (res.zona === 'cabeca') placar.cabeca++; if (res.matou) placar.caidos++; } return; }
     if (arena && golpe && r.tipo === 'parede') arena.bateuNaParede();
     if (naCena && r.tipo === 'parede' && arena) arena.pancadaNoVidro(r.p);
@@ -546,6 +547,7 @@ const Estande = (() => {
         const quanto = (ev.balas > 1 ? 1.5 : 1) * (est.f.poucoClarao ? .5 : 1);
         Efeitos.fumaca(arena?.boca3() || bocaNoMundo(mm), direcao(), quanto, arena?.boca3() ? .9 : 1 - .6 * est.mira);
       }
+      if (arena?.naCena) arena.meuTiro(est.id, saida, raio(olho, direcao(), 60).p);
       if (ev.capsula){ soltarCapsula(mm); tocar('capsula'); }
     } else if (ev.tipo === 'ciclo'){ soltarCapsula(mm); tocar('ciclo', est.f.modo); tocar('capsula'); }
     else if (ev.tipo === 'recarregar') tocar('recarga', est.id, est.f, est.durRecarga / ritmo());
@@ -555,8 +557,9 @@ const Estande = (() => {
       const olho = olhoDe(), b = base(), jaFoi = new Set(); let parede = null;
       for (const lado of [0, -.14, .14, -.3, .3]) for (const alto of [0, -.2, -.4]){
         const dir = unit(mais(b.f, mais(vez(b.direita, lado), vez(b.cima, alto)))), r = raio(olho, dir, ev.alcance + .25);
-        if (r.tipo === 'zumbi' && !jaFoi.has(r.zumbi)){ jaFoi.add(r.zumbi); atingir(r, ev.dano, dir, true); jog.tranco += ev.forte ? .02 : .008; }
-        else if (!parede && lado === 0 && r.tipo && r.tipo !== 'zumbi') parede = [r, dir];
+        const quem = r.tipo === 'zumbi' ? r.zumbi : r.tipo === 'colega' ? r.colega : null;
+        if (quem && !jaFoi.has(quem)){ jaFoi.add(quem); atingir(r, ev.dano, dir, true); jog.tranco += ev.forte ? .02 : .008; }
+        else if (!parede && lado === 0 && r.tipo && !quem) parede = [r, dir];
       }
       if (!jaFoi.size && parede) atingir(parede[0], ev.dano, parede[1], true);
     }
@@ -594,7 +597,7 @@ const Estande = (() => {
       const passo = vez(f.v, dt), comp = Math.hypot(...passo), dir = unit(passo), r = raio(f.p, dir, comp);
       if (r.tipo){
         atingir(r, f.dano, dir, false); f.p = r.p; f.dir = dir; f.parado = true;
-        f.vida = f.tipo === 'sinal' ? 6 : f.tipo === 'flecha' && r.tipo !== 'zumbi' ? 8 : 0;
+        f.vida = f.tipo === 'sinal' ? 6 : f.tipo === 'flecha' && r.tipo !== 'zumbi' && r.tipo !== 'colega' ? 8 : 0;
       } else { f.p = mais(f.p, passo); f.dir = dir; if (f.tipo === 'sinal') clareia = Math.max(clareia, .35); }
       if (f.vida <= 0) voando.splice(i, 1);
     }
@@ -604,6 +607,15 @@ const Estande = (() => {
   /* ---------------------------------------------------------------- desenho */
   function cuboDeEfeito(p, q, s, cor, emite, alfa){ gl.uniform1f(U.alfa, alfa); desenha(cubo, matriz(p, q, s), tom(cor), emite); }
   const BASE_FOV = 62 * Math.PI / 180;
+  let ultimaVista = null;
+  /* de um ponto do mundo para a tela (para os nomes em cima dos colegas) */
+  function naTelaDoMundo(p){
+    const M = ultimaVista; if (!M) return null;
+    const em = i => M[i] * p[0] + M[4 + i] * p[1] + M[8 + i] * p[2] + M[12 + i], w = em(3);
+    if (w < .2) return null;
+    const x = em(0) / w, y = em(1) / w; if (Math.abs(x) > 1.05 || Math.abs(y) > 1.05) return null;
+    return {x:(x + 1) / 2 * canvas.clientWidth, y:(1 - y) / 2 * canvas.clientHeight, longe:w};
+  }
   let escondeArma = false;                       /* usado nos testes para medir quanto a arma tapa */
   let fovAtual = BASE_FOV, ultimoFovArma = 52 * Math.PI / 180, refazerLuneta = true;
   function desenhar(pos, mm){
@@ -620,7 +632,8 @@ const Estande = (() => {
     let lanterna = est.f.lanterna ? 1 : 0;
     if (lanterna && est.f.piscando) lanterna = Math.sin(est.tempo * 23) + Math.sin(est.tempo * 7.3) > -1.1 ? .75 : .08;
     const clarao = est.clarao > 0 ? (est.f.poucoClarao ? .35 : .85) : 0;
-    gl.uniformMatrix4fv(U.vp, false, visaoProj(olho, dir, fovAtual, asp, .08, 140, fora ? 0 : jog.rola || 0));
+    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, fora ? 0 : jog.rola || 0);
+    gl.uniformMatrix4fv(U.vp, false, ultimaVista);
     gl.uniform3fv(U.ceu, ceu); gl.uniform3fv(U.olho, olho); gl.uniform3fv(U.frente, dir);
     gl.uniform1f(U.noite, noite); gl.uniform1f(U.lanterna, lanterna * (noite ? 1 : .22)); gl.uniform1f(U.clarao, Math.max(clarao * .8, clareia)); gl.uniform1f(U.neblina, 1);
     gl.uniform1f(U.alfa, 1); gl.uniform1f(U.brilho, 0); gl.uniform1f(U.corte, 1e4);
@@ -837,6 +850,7 @@ const Estande = (() => {
   const USADAS = ['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'v', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ...(typeof Cena === 'object' && Cena.ativa ? ['c', 'g', 't', 'x', 'z'] : [])];
   addEventListener('keydown', e => {
     const k = e.key.toLowerCase(); if (!USADAS.includes(k) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target?.matches?.('input[type=text], textarea')) return;              /* escrevendo o nome ou o código */
     if (k !== 'shift') e.preventDefault();
     parar();
     if (arena && (naCena || !e.repeat) && arena.tecla(k, teclas, e.repeat)){ teclas.add(k === ' ' && !naCena ? 'esquiva' : k); return; }
@@ -992,7 +1006,7 @@ const Estande = (() => {
     if (naCena) Cena.ligar({corte:y => gl.uniform1f(U.corte, y ?? 1e4), malha, matriz, desenha, qm, qx, qy, qz, girar, bloco, risco,
       cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite),
       malhaCrua:d => { const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return {buf, n:d.length / 9}; }});
-    arena.ligar({bloco, solidos:() => solidos, jog, malha, matriz, desenha, risco, cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite), teclas:() => teclas, recarga:() => vm?.pente3 || (vm?.porta3 ? {porta:vm.porta3, c:[0, 0, 0], baixo:[0, -1, 0], h:[0, 0, 0]} : null), raioCaixa, qm, qx, qy, qz, girar, olho:() => olhoDe(), direcao, estado:() => est, aviso, acertou, tocar, pecas, montarArma, parar,
+    arena.ligar({traco:(a, b) => tracos.push({a, b, vida:.06}), bloco, solidos:() => solidos, jog, malha, matriz, desenha, risco, cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite), teclas:() => teclas, recarga:() => vm?.pente3 || (vm?.porta3 ? {porta:vm.porta3, c:[0, 0, 0], baixo:[0, -1, 0], h:[0, 0, 0]} : null), raioCaixa, qm, qx, qy, qz, girar, olho:() => olhoDe(), direcao, estado:() => est, aviso, acertou, tocar, pecas, montarArma, parar,
       andar:(dx, dz) => { jog.x += dx; jog.z += dz; empurrarDasParedes(jog, .28); },
       empurrar:empurrarDasParedes,
       limpar:() => { marcas.length = tracos.length = voando.length = capsulas.length = 0; Efeitos.limpar(); },
@@ -1004,7 +1018,7 @@ const Estande = (() => {
   mostrarSom();
   requestAnimationFrame(laco);
 
-  return {olhar:girarVisao, quadro, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
+  return {naTelaDoMundo, olhar:girarVisao, quadro, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
           estado:() => est, posicao:() => pos, maos:() => mm, boca:() => boca(mm),
           pausar:() => { parado = true; }, continuar:() => { if (parado){ parado = false; anterior = 0; requestAnimationFrame(laco); } }};
 })();
