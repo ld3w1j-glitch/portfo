@@ -446,8 +446,8 @@ const Eventos = (() => {
     const n = ev.n; ev.adiar = Math.max(0, (ev.adiar || 0) - dt);
     if (m.jog.morto) return falhar('distancia');
     if (!NPCs.vivo(n)) return falhar('morreu');
-    if (n.estado !== 'ferido' && n.estado !== 'cliente') return falhar('agressao');
-    if (ev.destino && (!NPCs.vivo(ev.destino) || ev.destino.estado !== 'cliente')) return falhar('agressao');
+    if (n.estado !== 'ferido' && n.estado !== 'cliente' && !n.voltaAoEvento) return falhar('agressao');
+    if (ev.destino && (!NPCs.vivo(ev.destino) || ev.destino.estado !== 'cliente' && !ev.destino.voltaAoEvento)) return falhar('agressao');
     if (ev.fase === 'chamando' && (ev.grito -= dt) <= 0){
       const ve = n.estado === 'ferido' || longeDe(n) < 20 && NPCCena.ateOnde(n, 1.5, {x:jog.x, z:jog.z}, 1.4) >= 1;
       ev.grito = 5 + Math.random() * 4; if (ve) n.balao = {texto:sorteia(ev.M.c), t:2.8};
@@ -487,10 +487,10 @@ const Eventos = (() => {
       defender:'Defenda · leva ' + ev.onda + ' de ' + (ev.M.ondas || 2) + ' · zumbis ' + zumbisDePe(), confronto:'Rivais de pé: ' + rivaisDePe().length}[ev.fase];
     aviso({seta, texto:aoLado ? (typeof Controles === 'object' ? Controles.tecla('usar') : 'E') + ': falar' : dica + ' · ' + Math.round(d) + ' m', perto:aoLado});
     /* chegando perto, a conversa começa sozinha (quando é para trazer algo, só apertando a tecla de usar) */
-    if (aoLado && d < N.conversa && !ev.adiar && ev.fase !== 'trazer' && !zumbiEmCima() && !m.jog.agarrado && !lenha()?.carregando()) comecarConversa();
+    if (aoLado && d < N.conversa && !ev.adiar && !alvo.voltaAoEvento && ev.fase !== 'trazer' && !zumbiEmCima() && !m.jog.agarrado && !lenha()?.carregando()) comecarConversa();
   }
   const FALAM = ['chamando', 'conversando', 'voltar', 'destino', 'trazer'];
-  const aoAlcance = () => ev && !conversa && FALAM.includes(ev.fase) && !lenha()?.carregando() && longeDe(ev.fase === 'destino' ? ev.destino : ev.n) < N.conversa + .2;
+  const aoAlcance = () => ev && !conversa && FALAM.includes(ev.fase) && !(ev.fase === 'destino' ? ev.destino : ev.n).voltaAoEvento && !lenha()?.carregando() && longeDe(ev.fase === 'destino' ? ev.destino : ev.n) < N.conversa + .2;
   /* as bandeiras dos pontos a conferir */
   function desenharMarcos(){
     if (!ev || ev.fase !== 'marcos') return;

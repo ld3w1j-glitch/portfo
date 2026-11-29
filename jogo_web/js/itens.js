@@ -77,6 +77,11 @@ const Itens = (() => {
     alarme:{nome:'Alarme com sensor', icone:'🚨', peso:1.2, t:[2, 2], junta:1, valor:30, monta:'alarme'},
     /* ---- outros */
     radio:{nome:'Rádio de mão', icone:'📻', peso:.8, t:[1, 3], junta:1, valor:20},
+    drone:{nome:'Drone FPV com controle', icone:'🚁', peso:1.4, t:[3, 3], junta:1, valor:90, drone:true, onde:'muito raro: na casa de armas'},
+    drone_longo:{nome:'Mini FPV de longo alcance', icone:'🚁', peso:.9, t:[3, 2], junta:1, valor:70, drone:true},
+    drone_corrida:{nome:'Mini FPV de corrida', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:55, drone:true},
+    drone_whoop:{nome:'Mini FPV protegido', icone:'🚁', peso:.5, t:[2, 2], junta:1, valor:45, drone:true},
+    drone_sucata:{nome:'Mini FPV de sucata', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:22, drone:true},
     galao:{nome:'Galão d’água cheio', icone:'🛢', peso:5, t:[3, 4], junta:1, valor:10},
     caixa:missao('Caixa lacrada', '📦', 2, [3, 3]), carta:missao('Carta', '✉', .02, [1, 1]), caderno:missao('Caderno de contas', '📓', .3, [2, 2]),
     mapa:missao('Mapa riscado', '🗺', .05, [1, 2]), gravador:missao('Gravador com fita', '📼', .4, [2, 2]),
@@ -167,6 +172,9 @@ const Itens = (() => {
     gerador:[[0, 0, 0, .55, .06, .36, '#26262A'], [-.1, .06, 0, .3, .26, .3, '#C9302C'], [.16, .06, 0, .18, .18, .26, '#6C7078'], [-.1, .32, 0, .2, .07, .2, '#8E9297'], [.2, .24, .05, .05, .2, .05, '#17171A']],
     lampada:[[0, 0, 0, .16, .04, .16, '#4D5661'], [0, .04, 0, .045, .5, .045, '#6C7078'], [0, .54, 0, .14, .11, .14, '#F5E7A0'], [0, .65, 0, .18, .03, .18, '#26262A']],
     alarme:[[0, 0, 0, .22, .12, .16, '#3a3d42'], [0, .12, 0, .1, .06, .1, '#E0453A'], [0, .03, .083, .1, .05, .006, '#17171A'], [.08, .12, -.04, .012, .18, .012, '#9AA0A8']],
+    drone:[[0, .02, 0, .13, .05, .17, '#20262D'], [0, .07, .01, .08, .018, .09, '#365CE6'], [0, .025, .095, .05, .04, .02, '#101216'],
+      ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]) => [[a * .09, .035, b * .1, .07, .022, .05, '#3A3D45'], [a * .14, .035, b * .15, .05, .045, .05, '#101216'], [a * .14, .081, b * .15, .15, .008, .026, '#9AA0A8']]),
+      [.25, 0, 0, .15, .045, .1, '#2B3038'], [.25, .046, .02, .07, .008, .04, '#28B8F2']],
     radio:[[0, 0, 0, .09, .18, .05, '#2F3A2A'], [.025, .18, 0, .012, .09, .012, '#17171A'], [0, .02, .027, .065, .065, .004, '#17171A'], [-.015, .115, .027, .04, .035, .004, '#8FD06A']],
     peca:[[0, 0, 0, .3, .12, .22, '#4D5661'], [-.08, .12, 0, .09, .08, .09, '#6C7078'], [.08, .12, 0, .09, .08, .09, '#6C7078'], [0, .04, .13, .12, .06, .04, '#8A4A24']],
     galao:[[0, 0, 0, .28, .38, .16, '#3A6EA5'], [-.07, .38, 0, .09, .04, .09, '#2F5A88'], [.06, .38, 0, .1, .05, .04, '#2F5A88']],
@@ -177,6 +185,11 @@ const Itens = (() => {
     gravador:[[0, 0, 0, .2, .06, .13, '#26262A'], [-.045, .06, 0, .05, .008, .05, '#9AA0A8'], [.045, .06, 0, .05, .008, .05, '#9AA0A8'], [0, .06, .048, .12, .006, .016, '#B8352C']],
     livro:[[0, 0, 0, .18, .016, .24, '#8E2F28'], [.005, .016, 0, .165, .04, .225, '#E7E0C8'], [0, .056, 0, .18, .016, .24, '#A23A31'], [0, .072, -.04, .11, .005, .05, '#E8B81E']],
   };
+  /* os mini drones no chão: o corpo, quatro braços com hélice e o controle ao lado */
+  const miniDrone = (corpo, helice) => [[0, .012, 0, .05, .03, .075, corpo], [0, .043, -.005, .035, .018, .045, '#3A3D45'], [0, .018, .044, .026, .02, .012, '#67D5FF'],
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]) => [[a * .048, .018, b * .028, .044, .012, .016, '#1E2228'], [a * .082, .016, b * .034, .022, .032, .022, '#101216'], [a * .082, .049, b * .034, .06, .006, .014, helice]]),
+    [.21, 0, 0, .12, .035, .08, '#2B3038'], [.21, .036, .015, .055, .008, .032, '#28B8F2']];
+  Object.assign(FORMAS, {drone_longo:miniDrone('#3C424C', '#E8ECF0'), drone_corrida:miniDrone('#26282E', '#F16A32'), drone_whoop:miniDrone('#365CE6', '#E8ECF0'), drone_sucata:miniDrone('#949A9E', '#E63A2C')});
   const formaDe = i => i.tipo === 'peca' ? Pecas.forma(i) : FORMAS[i.tipo] || FORMAS.caixa;
 
   /* ---------------------------------------------------------------- objetos no chão */

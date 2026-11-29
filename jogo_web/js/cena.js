@@ -113,9 +113,11 @@ const Cena = (() => {
     const barra = (o, r, y1, mais = {}) => { for (const [x0, x1, z0, z1] of BAIRRO.caixasDe(o, r)) caixa(x0, x1, y1, z0, z1, 'predio', {invisivel:true, liso:true, ...mais}); };
     const parede = {agarra:false, motivo:'é parede de casa', semCorda:'é parte de uma casa: não dá para usar a corda'};
     const enfeite = o => { const chave = Math.floor(o.x / 24) + ',' + Math.floor(o.z / 24) + (o.id === 'capim' || o.id === 'flores' ? ',miudo' : ''); if (!blocosDeEnfeite.has(chave)) blocosDeEnfeite.set(chave, {x:(Math.floor(o.x / 24) + .5) * 24, z:(Math.floor(o.z / 24) + .5) * 24, miudo:chave.endsWith('miudo'), coisas:[], malha:null}); blocosDeEnfeite.get(chave).coisas.push(o); };
+    const planta = typeof FortesPlanta === 'object' ? FortesPlanta : null;      /* onde há forte não há casa, lixo nem árvore */
     let k = 0;
     for (const o of BAIRRO.objetos){
       k++;
+      if (planta?.dentro(o.x, o.z, o.cat === 'casa' ? Math.hypot(Casas.PLANTAS[o.planta]?.w || 6, Casas.PLANTAS[o.planta]?.d || 6) / 2 : o.id === 'carro' || o.id === 'muro' || o.id === 'garagem' ? Math.hypot(o.w || 2, o.d || 2) / 2 : .6)) continue;
       if (o.cat === 'casa'){
         const P_ = Casas.PLANTAS[o.planta]; if (!P_) continue;
         casas.push({tipo:o.id, planta:o.planta, x:o.x, z:o.z, rot:o.rot, w:P_.w, d:P_.d, cor:o.cor, velha:o.velha});
@@ -139,6 +141,11 @@ const Cena = (() => {
       else if (o.id === 'poste') barra(o, {x0:-.15, x1:.15, z0:-.15, z1:.15}, 4, {agarra:false, motivo:'é um poste'});
       else if (o.id === 'barricada') barra(o, {x0:-1.3, x1:1.3, z0:-.35, z1:.35}, .85, {motivo:'é uma barricada'});
     }
+    /* os muros e o que há dentro dos fortes. O desenho deles é feito em fortes.js; o portão da masmorra pode abrir */
+    for (const f of planta?.fortes || []){
+      for (const m of f.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda no forte'});
+      if (f.portao){ const g = f.portao.caixa; f.portao.solido = caixa(g.x0, g.x1, g.y1, g.z0, g.z1, 'predio', {invisivel:true, liso:true, agarra:false, derrubavel:true, motivo:g.motivo, semCorda:'não dá para usar a corda no portão'}); }
+    }
     /* onde começa: o ponto de rua livre mais perto do meio */
     const livre_ = p => !CAIXAS.some(q => q.y1 > .3 && p.x > q.x0 - .6 && p.x < q.x1 + .6 && p.z > q.z0 - .6 && p.z < q.z1 + .6);
     saidaDoBairro = BAIRRO.pontosDeRua.filter(livre_).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0] || {x:0, z:0, rumo:0};
@@ -146,7 +153,7 @@ const Cena = (() => {
     let postas = 0;
     for (let t = 0; t < 120 && postas < 3; t++){
       const a = t * 2.4, d = 6 + (t % 7), p = {x:saidaDoBairro.x + Math.sin(a) * d, z:saidaDoBairro.z + Math.cos(a) * d};
-      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
+      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || planta?.dentro(p.x, p.z, 2) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
       plantarArvore(['arvore@0', 'ipe_amarelo@1', 'mangueira@2'][postas], p.x, p.z, a, postas === 1 ? .6 : 1); postas++;
     }
   }

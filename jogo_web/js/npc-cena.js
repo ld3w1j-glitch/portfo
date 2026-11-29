@@ -14,7 +14,7 @@ const NPCCena = (() => {
   const giro = g => mul(eixo(1, g[1] || 0), mul(eixo(0, g[0] || 0), eixo(2, g[2] || 0)));
   const em = (rot, parcial, peso) => peso <= 0 ? rot : Animacao.misturar(rot, {...rot, ...Object.fromEntries(Object.entries(parcial).map(([n, g]) => [n, giro(g)]))}, Math.min(1, peso));
 
-  let S = NPCs.criar(), f = null, ultimaPos = null;          /* f = o que a arena empresta: {api, meuModelo, tratarEventos, mundo} */
+  let S = NPCs.criar(), f = null, ultimaPos = null, controleMalha = null; /* f = o que a arena empresta: {api, meuModelo, tratarEventos, mundo} */
   const naSala = () => typeof Multijogador === 'object' && Multijogador.estado().eu !== null;
   const mundo = () => f.mundo();
 
@@ -49,8 +49,14 @@ const NPCCena = (() => {
     return lista => { x = Math.imul(x ^ (x >>> 13), 1274126177) >>> 0; return lista[(x >>> 7) % lista.length]; };
   }
   function dono(n){
+    const base = donoComum(n);
+    if (!n.reforco || typeof Protecao !== 'object') return base;
+    const chave = base.chave + '|' + n.fac + '|' + n.reforco;
+    return donos[chave] || (donos[chave] = {boneco:Protecao.vestir(base.boneco, n.fac, n.reforco), modelos:{}});
+  }
+  function donoComum(n){
     const jeito = Math.floor(n.semente * VARIANTES) % VARIANTES, civil = !!n.civil, fardado = !civil && n.fac === 'mantiqueira';       /* unidade especial: continua de farda */
-    const manda = !civil && n.papel === 'chefe', chave = (civil ? 'civil' : fardado ? n.kit : n.fac + (manda ? ':chefe' : '')) + '#' + jeito;
+    const elite = !civil && !!n.elite, manda = !civil && (n.papel === 'chefe' || elite), chave = (civil ? 'civil' : fardado ? n.kit : n.fac + (elite ? ':elite' : manda ? ':chefe' : '')) + '#' + jeito;
     if (donos[chave]) return donos[chave];
     const um = sorteio(chave), c = structuredClone(PADRAO_WASHINGTON);
     if (civil){
@@ -59,7 +65,7 @@ const NPCCena = (() => {
       c.facial = {...c.facial, estilo:'nenhum'}; c.ombreiras = {...c.ombreiras, usa:false}; c.broquel = {...c.broquel, usa:false}; c.emblema = {estilo:'nenhum'};
     }
     else if (fardado) aplicarKit(c, n.kit);
-    else if (manda){ aplicarKit(c, 'nada'); tatico(c, n.fac, um); }
+    else if (manda){ aplicarKit(c, 'nada'); tatico(c, n.fac, elite ? sorteio(n.fac + ':elite') : um); }      /* a roupa de elite é um uniforme: igual para todos eles */
     else {
       aplicarKit(c, 'nada');
       c.roupa = um(PECAS); c.cores = {...c.cores, [c.roupa]:{camisa:um(DE_CIMA), calca:um(CALCAS), calcado:um(CALCADOS), detalhe:um(DE_CIMA)}};
@@ -71,7 +77,23 @@ const NPCCena = (() => {
     }
     c.pele = um(PELES); c.cabelo = {estilo:um(CORTES), cor:um(FIOS)}; c.barba = {estilo:um(BARBAS_), cor:c.cabelo.cor};
     c.oculos = {...c.oculos, estilo:'nenhum'}; c.lapis = {...c.lapis, usa:false};
-    return (donos[chave] = {boneco:c, modelos:{}});
+    return (donos[chave] = {boneco:c, modelos:{}, chave});
+  }
+
+  /* ---------------------------------------------------------------- o andar de quem desconfia: joelhos dobrados, passo alto e
+     devagar, tronco à frente, a arma erguida e a cabeça varrendo os lados. Parado, escuta com a mão perto do ouvido */
+  function passoCauteloso(n, parado, tempo, arma, mods){
+    const s = Math.sin(n.fase), c = Math.cos(n.fase);
+    const perna = (lado, vai, sobe) => { const coxa = -.46 + vai * .42, canela = .82 + Math.max(0, sobe) * .72; return {['coxa_' + lado]:[coxa, 0, lado === 'd' ? -.07 : .07], ['canela_' + lado]:[canela], ['pe_' + lado]:[-(coxa + canela) + Math.max(0, sobe) * .3]}; };
+    const o = {...perna('d', s, c), ...perna('e', -s, -c), torax:[.38, s * .09], cabeca:[-.34, Math.sin(tempo * 1.25) * .72]};
+    if (arma !== 'pistola') Object.assign(o, {braco_d:[-.68 + s * .07, 0, -.24], antebraco_d:[-1.3], braco_e:[-1.02 - s * .07, 0, .24], antebraco_e:[-1.05], mao_e:[-.35]});
+    let rot = em(parado, o, 1);
+    if (arma === 'pistola'){ const mira = Animacao.mirar(arma, 'mirando', mods), misto = Animacao.misturar(rot, {...rot, ...mira}, .62); rot = {...misto, coxa_d:rot.coxa_d, canela_d:rot.canela_d, pe_d:rot.pe_d, coxa_e:rot.coxa_e, canela_e:rot.canela_e, pe_e:rot.pe_e}; }
+    return rot;
+  }
+  function escutando(rot, tempo){
+    return em(rot, {torax:[.2, Math.sin(tempo * .9) * .22], cabeca:[.04, Math.sin(tempo * 1.3) * .6, .24], braco_e:[-1.18, .25, .62], antebraco_e:[-2.15], mao_e:[-.2, 0, .3], braco_d:[-.18, 0, -.2], antebraco_d:[-.5], mao_d:[0],
+      coxa_d:[-.3, 0, -.09], canela_d:[.56], pe_d:[-.26], coxa_e:[-.14, 0, .1], canela_e:[.38], pe_e:[-.24]}, 1);
   }
 
   /* ---------------------------------------------------------------- a pose de cada um */
@@ -81,9 +103,22 @@ const NPCCena = (() => {
     const parado = Animacao.parado(arma, mods), mexe = preso(n.vel / 1.3, 0, 1), corre = preso((n.vel - 2.4) / 1.6, 0, 1);
     let rot = mexe > .02 ? Animacao.misturar(parado, Animacao.passada(n.fase, corre, arma, mods), mexe) : {...parado}, jeito = 'andando', pressa = 14;
     const respira = Math.sin(tempo * 2.1);
+    const cuidado = NPCs.cauteloso(n) && !n.reacaoE && !['operando'].includes(gesto);
+    if (cuidado && mexe > .02) rot = Animacao.misturar(rot, passoCauteloso(n, parado, tempo, arma, mods), preso(mexe * 1.8, 0, 1));
+    if (cuidado && n.escutando && mexe < .5){ return {rot:escutando(Animacao.misturar(rot, parado, .5), tempo), jeito:'andando', pressa:9}; }
+    if (gesto === 'operando'){
+      const segurando = ControleDrone.pose(Animacao.parado('nenhum', {}), {tempo});
+      n.controle = segurando.ctrl;
+      return {rot:segurando.rot, jeito:'andando', pressa:12};
+    }
+    if (gesto === 'arremessando'){
+      const u = preso(t / Math.max(.01, n.dura), 0, 1), golpe = u < .5 ? suave(u * 2) : suave((u - .5) * 2);
+      rot = em(rot, {torax:[.12, -.18], cabeca:[-.08, -.12], braco_d:[-1.6 - golpe * .7, 0, -.48 + golpe * .55], antebraco_d:[-1.7 + golpe * 1.65], mao_d:[-.15, 0, .12], braco_e:[-.72, 0, .28], antebraco_e:[-1.15]}, 1);
+      return {rot, jeito:'andando', pressa:28};
+    }
     if (gesto === 'rotina') rot = em(rot, {cabeca:[0, Math.sin(tempo * .7) * .35]}, .8);
-    if (gesto === 'curioso' || gesto === 'investigando' && mexe < .2) rot = em(rot, {cabeca:[-.08, Math.sin(tempo * 1.9) * .4], torax:[.08, Math.sin(tempo * 1.9) * .12]}, 1);
-    if (gesto === 'procurando') rot = em(rot, {cabeca:[0, Math.sin(tempo * 3.1) * .75], torax:[.14, Math.sin(tempo * 3.1) * .2]}, .9);
+    if (gesto === 'curioso' && mexe < .2 || gesto === 'investigando' && mexe < .2) rot = em(rot, {cabeca:[-.08, Math.sin(tempo * 1.9) * .4], torax:[.08, Math.sin(tempo * 1.9) * .12]}, 1);
+    if (gesto === 'procurando' && mexe < .2) rot = em(rot, {cabeca:[0, Math.sin(tempo * 3.1) * .75], torax:[.14, Math.sin(tempo * 3.1) * .2]}, .9);
     /* mão esquerda aberta para a frente: "parado aí" */
     if (gesto === 'desconfiado') rot = em(rot, {torax:[.04, -.2], braco_e:[-1.45, 0, .1], antebraco_e:[-.25], mao_e:[-1.1]}, suave(t / .3));
     if (gesto === 'susto') rot = em(rot, {torax:[-.34, 0], cabeca:[-.28, 0], braco_d:[-1.7, 0, -.85], antebraco_d:[-1.2], braco_e:[-1.7, 0, .85], antebraco_e:[-1.2], coxa_d:[.3], canela_d:[.5], coxa_e:[-.25], canela_e:[.55]}, suave(t / .14)), pressa = 28;
@@ -150,7 +185,7 @@ const NPCCena = (() => {
     if (resta.length === (n.restava ?? n.vestia.length)) return;
     n.restava = resta.length;
     if (n.vestia.some(p => (p.slot === 'camisa' || p.slot === 'calca') && !resta.includes(p))) n.despido = true;       /* é isso que os dele estranham */
-    const outro = {boneco:Pecas.corpoDespido(dono(n).boneco, Object.fromEntries(resta.map(p => [p.slot, p]))), modelos:{}};
+    const outro = {boneco:Pecas.corpoDespido(donoComum(n).boneco, Object.fromEntries(resta.map(p => [p.slot, p]))), modelos:{}};
     const arma = n.saque.some(i => i.tipo === 'arma') ? n.arma : 'nenhum';
     const novas = new Map(f.meuModelo(arma, 'andando', false, outro).pecas.map(p => [p.nome, p])), troca = p => novas.get(p.nome) || p;
     n.pecasDoCorpo = n.pecasDoCorpo.map(troca);
@@ -171,7 +206,7 @@ const NPCCena = (() => {
       if (n.vestia && n.pecasDoCorpo) vestirCorpo(n);
       return;
     }
-    const p = pose(n), md = f.meuModelo(n.estado === 'ferido' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
+    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) ? 'nenhum' : n.arma, p.jeito, false, dono(n));
     const k = 1 - Math.exp(-p.pressa * dt);
     n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
     const g = Animacao.globais(n.rot), chao = n.estado === 'ferido' ? g.quadril.pos[1] - .17 : Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
@@ -210,7 +245,8 @@ const NPCCena = (() => {
     const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
     const w = {
       temBrasao:fac => typeof Eventos === 'object' && !!Eventos && Eventos.nivelDe(fac) >= 1,
-      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:true},
+      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
+      drone:() => typeof DroneFPV === 'object' && DroneFPV?.posicao?.() || null,
       zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
       armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => i.tipo !== 'isca' && i.estado === 'pronta'),
       iscas:() => m.iscas || [],
@@ -228,6 +264,8 @@ const NPCCena = (() => {
         if (m.jog.esquiva > 0){ f.api.aviso('Você escapou do tiro', 1); return; }
         m.eventos.length = 0; Combate.ferir(m, dano, n, ultimaPos, 'golpe'); f.tratarEventos(m.eventos);
       },
+      tiroNoDrone(n, a){ DroneFPV?.receberTiro?.(n, a); },
+      arremessarNoDrone(n, a, tipo){ DroneFPV?.arremessar?.(n, a, tipo); },
       golpearZumbi(n, z){ acertarZumbi(n, z, {arma:n.arma, dano:n.t.dano, forte:false, forca:.9}); },
       tiroNoZumbi(n, z){ acertarZumbi(n, z, {arma:n.arma, dano:30, tiro:true}); },
     };
@@ -252,6 +290,7 @@ const NPCCena = (() => {
     f.tratarEventos(m.eventos);
   }
 
+  let ultimaProtecao = -99;
   /* o que acabou de acontecer entre eles */
   function contar(){
     for (const e of S.eventos.splice(0)){
@@ -265,12 +304,17 @@ const NPCCena = (() => {
       } else if (e.tipo === 'morreu'){
         f.api.tocar('zumbi', [e.n.x, 1.4, e.n.z], 'morte', false);
       } else if (e.tipo === 'bloqueou') f.api.tocar('material', [e.n.x, 1.3, e.n.z], e.n.arma);
+      else if (e.tipo === 'protegido'){
+        f.api.tocar('material', [e.n.x, 1.3, e.n.z], 'taco_pregos');
+        if (S.tempo - ultimaProtecao > 4 || S.tempo < ultimaProtecao){ ultimaProtecao = S.tempo; f.api.aviso('🛡 A proteção segurou parte do golpe' + (e.zona === 'perna' || e.zona === 'braco' ? '' : ': mire onde não há armadura'), 2); }
+      }
       else if (e.tipo === 'chamando') f.api.aviso('📻 Estão chamando reforço! Derrube quem está no rádio antes de terminar', 3);
       else if (e.tipo === 'semRadio') f.api.aviso('Acharam o corpo, mas ninguém por perto tinha rádio', 2.6);
       else if (e.tipo === 'reforcoPedido') f.api.aviso('📻 ' + NPCs.nomeDaFaccao(e.fac) + ': reforço a caminho, chega em 2 minutos', 3.2);
       else if (e.tipo === 'reforco') chegarReforco(e.fac, e.onde);
       else if (e.tipo === 'droneViu') f.api.aviso('🛸 O drone te viu! Entre numa casa ou fique embaixo de uma árvore', 3);
       else if (e.tipo === 'droneFoi') f.api.aviso('🛸 O drone ficou sem bateria e foi embora', 2.6);
+      else if (e.tipo === 'droneSemOperador') f.api.aviso('🛸 O drone perdeu o operador e saiu de cena', 2.6);
       else if (e.tipo === 'relacao'){
         f.api.aviso(NPCs.nomeDaFaccao(e.fac) + ' agora é hostil com você' + (e.motivo === 'agressao' ? ' (você agrediu)' : ''), 2.6);
         atualizarPainel();
@@ -294,9 +338,10 @@ const NPCCena = (() => {
     const q = entrada(onde), quantos = Math.max(0, Math.min(3, 14 - S.lista.filter(NPCs.vivo).length));
     const pontos = []; for (let i = 0; i < quantos; i++) pontos.push(lugar(q.x + [0, -2, 2][i], q.z + [0, 1.5, 1.5][i]));
     if (!pontos.length) return;
-    NPCs.patrulha(S, fac, pontos, onde, $('npcArmas')?.value || 'padrao');
+    const patrulheiros = NPCs.patrulha(S, fac, pontos, onde, $('npcArmas')?.value || 'padrao');
     for (const n of S.lista) if (!n.partes) posar(n, 1);
-    const drone = NPCs.soltarDrone(S, fac, pontos[0], onde);
+    const operador = patrulheiros.at(-1);
+    const drone = NPCs.soltarDrone(S, fac, operador, onde, operador);
     f.api.aviso('📻 Chegou uma patrulha de busca: ' + NPCs.nomeDaFaccao(fac) + (drone ? ' (com drone)' : ''), 3.4);
   }
   /* telhado ou copa em cima: o drone não enxerga */
@@ -325,6 +370,7 @@ const NPCCena = (() => {
       }
     }
   }
+  const desenharControle = n => ControleDrone.desenhar(f.api, controleMalha, n.partes, n.controle);
   /* o relógio do reforço e a bateria do drone, no alto da tela */
   let faixa = null, textoDaFaixa = '';
   const relogioDe = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -353,7 +399,7 @@ const NPCCena = (() => {
   /* ---------------------------------------------------------------- ligação com a arena */
   const gancho = {
     /* antes do combate: o multiplayer não pode herdar as sombras dos NPCs */
-    antes(m){ if (m.remotosDeNPC){ m.remotos = null; m.remotosDeNPC = false; } if (naSala() && S.lista.length){ S.lista.length = 0; S.recados.length = 0; } },
+    antes(m){ if (m.remotosDeNPC){ m.remotos = null; m.remotosDeNPC = false; } if (naSala() && S.lista.length){ S.lista.length = 0; S.recados.length = 0; S.drones.length = 0; S.reforcos.length = 0; } },
     /* os zumbis tratam cada NPC de pé como mais um sobrevivente */
     sombras(m){
       if (naSala()) return;
@@ -423,6 +469,7 @@ const NPCCena = (() => {
         if (!n.partes) continue;
         const tinta = n.pisca > 0 ? [1.7, .75, .7] : $('avisoVisual').checked && n.estado === 'preparando' && Math.sin(S.tempo * 22) > 0 ? [1.45, 1.2, .75] : [1, 1, 1];
         for (const p of n.partes) f.api.desenha(p.peca.malha, f.api.matriz(p.t, p.q), tinta);
+        if (n.estado === 'operando') desenharControle(n);
       }
       if ($('npcVisao')?.checked) desenharVisao();
       if ($('npcPensa')?.checked) desenharUltimoVisto();
@@ -497,12 +544,13 @@ const NPCCena = (() => {
       if (!pensa) continue;
       /* de longe, só o essencial: senão um letreiro tapa o outro */
       const longe = ponto.longe > 10; nome.hidden = longe;
-      const titulo = n.civil ? 'Sobrevivente sem lado' : NPCs.nomeDaFaccao(n.fac) + ' · ' + (n.apurado ? 'reforço, ' : '') + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '');
+      const cargo = n.operandoDroneId ? 'operador de drone' : n.titulo || (n.apurado ? 'reforço, ' : '') + NPCs.NOME_PAPEL[n.papel];
+      const titulo = n.civil ? 'Sobrevivente sem lado' : (n.daComunidade ? '🚩 Sua comunidade' : NPCs.nomeDaFaccao(n.fac)) + ' · ' + cargo + (n.radio && !n.operandoDroneId ? ' 📻' : '');
       if (nome.textContent !== titulo){ nome.textContent = titulo; nome.style.color = corDaFaccao(n.fac); }
       const alerta = NPCs.emAlerta(n), nivel = alerta ? 1 : n.nivel;
       barra.firstChild.style.width = Math.round(preso(nivel, 0, 1) * 100) + '%'; barra.firstChild.style.background = corDe(n);
-      const marca = alerta ? '❗ ' : nivel >= NPCs.N.curioso ? '❓ ' : '';
-      const diz = longe ? marca + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '') : marca + NPCs.TEXTOS[n.estado] + ' · vida ' + Math.round(n.vida) + (n.arma === 'pistola' ? ' · balas ' + n.municao : '') + (S.relacao[n.fac] !== 'hostil' ? ' · ' + S.relacao[n.fac] : '');
+      const marca = (n.reforco ? '🛡' + n.forcaAplicada + ' ' : '') + (alerta ? '❗ ' : n.escutando ? '👂 ' : nivel >= NPCs.N.curioso ? '❓ ' : '');
+      const diz = longe ? n.operandoDroneId ? '🛸 operador de drone' : marca + (n.titulo || NPCs.NOME_PAPEL[n.papel]) + (n.radio ? ' 📻' : '') : marca + NPCs.TEXTOS[n.estado] + ' · vida ' + Math.round(n.vida) + (n.arma === 'pistola' && !n.operandoDroneId ? ' · balas ' + n.municao : '') + (S.relacao[n.fac] !== 'hostil' ? ' · ' + S.relacao[n.fac] : '');
       if (texto.textContent !== diz) texto.textContent = diz;
     }
     for (const [id, el] of rotulos) if (!vivos.has(id)){ el.remove(); rotulos.delete(id); }
@@ -609,11 +657,15 @@ const NPCCena = (() => {
         const jog = f.api.jog;
         if (!postas){
           postas = true;
-          if ($('npcPatrulhas')?.checked !== false && typeof MapaBairro === 'object'){
+          if (typeof Guerra === 'object' && Guerra?.ativa){
+            for (const fac of MapaBairro.DONOS) if (S.relacao[fac] !== 'amiga') S.relacao[fac] = 'desconfiada';
+            atualizarPainel();
+          } else if ($('npcPatrulhas')?.checked !== false && typeof MapaBairro === 'object'){
             const saida = Cena.saida();
             for (const fac of MapaBairro.DONOS){
               if (S.relacao[fac] !== 'amiga') S.relacao[fac] = 'desconfiada';
-              const onde = MapaBairro.pontosDeRua.filter(q => { const d = Math.hypot(q.x - saida.x, q.z - saida.z); return d > 26 && d < 80 && Cena.territorioEm(q.x, q.z) === fac && livre(q.x, q.z); });
+              if (S.dono?.fac === fac) continue;                                  /* a sua comunidade patrulha pelas suas regras (fortes.js) */
+              const onde = MapaBairro.pontosDeRua.filter(q => { const d = Math.hypot(q.x - saida.x, q.z - saida.z); return d > 26 && d < 80 && Cena.territorioEm(q.x, q.z) === fac && livre(q.x, q.z) && !(typeof FortesPlanta === 'object' && FortesPlanta.dentro(q.x, q.z, 2)); });
               if (onde.length){ const q = onde[Math.floor(Math.random() * onde.length)]; grupo(fac, 2, [q.x, q.z]); }
             }
             atualizarPainel();
@@ -638,7 +690,8 @@ const NPCCena = (() => {
   document.head.append(estilo);
 
   f = Arena.ligarNPCs(gancho);
+  ControleDrone.carregar(f.api, 'modelos/controle-drone.vox?v=2911c').then(malha => { controleMalha = malha; }).catch(erro => console.error(erro));
   montarPainel(); requestAnimationFrame(laco);
   const responderBrasao = (n, qual) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}})); contar(); };
-  return {responderBrasao, aparencia:n => dono(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
+  return {responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
 })();

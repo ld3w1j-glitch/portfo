@@ -273,7 +273,7 @@ const Inventario = (() => {
     if (sorte(.08)) s.push({tipo:'remedio', n:1});
     if (sorte(.45)) s.push({tipo:um(['pano', 'sucata', 'pregos', 'fita', 'linha', 'pilha']), n:1 + Math.floor(Math.random() * 2)});
     /* tudo o que ele veste dá para levar: o que se vê no corpo é o que está na lista. O npc-cena.js usa n.vestia para despir o corpo */
-    n.vestia = Pecas.doBoneco(NPCCena.aparencia(n), {fac:n.civil ? null : n.fac, chefe:n.papel === 'chefe'});
+    n.vestia = Pecas.doBoneco(NPCCena.aparencia(n), {fac:n.civil ? null : n.fac, chefe:n.papel === 'chefe' || !!n.elite});
     s.push(...n.vestia);
     return (n.saque = s);
   }
@@ -523,7 +523,7 @@ const Inventario = (() => {
   function colunaPerto(){
     const partes_ = [];
     if (corpo){
-      partes_.push(el('h4', '', 'No corpo: ' + NPCs.nomeDaFaccao(corpo.n.fac) + ', ' + NPCs.NOME_PAPEL[corpo.n.papel]));
+      partes_.push(el('h4', '', 'No corpo: ' + NPCs.nomeDaFaccao(corpo.n.fac) + ', ' + (corpo.n.titulo || NPCs.NOME_PAPEL[corpo.n.papel])));
       for (const i of corpo.saque) partes_.push(linha(i));
       partes_.push(corpo.saque.length ? botao('Pegar o que couber', () => { for (const i of [...corpo.saque]) if (!porQueNaoCabe(i)) pegar(i); }) : el('p', 'nota', 'Nada mais aqui.'));
     }
@@ -612,6 +612,7 @@ const Inventario = (() => {
       if (d.usa || d.tratamento) a.push([d.tratamento ? 'Tomar' : d.comida ? 'Comer ou beber' : 'Usar', () => tomar(i)]);
       if (i.tipo === 'livro') a.push(['Ler', () => ler(i)]);
       if (d.monta) a.push(['Montar aqui', () => montarNoChao(i)]);
+      if (d.drone && typeof DroneFPV === 'object' && DroneFPV) a.push(['Usar o drone', () => { abrir(false); DroneFPV.ligar(i.tipo); }]);
     }
     if (typeof Materiais === 'object' && Materiais?.podeDesmontar(i) && !deFora(l)) a.push([i.tipo === 'peca' ? 'Rasgar / desmontar' : 'Desmontar', () => Materiais.desmontar(i)]);
     if (l.tipo === 'grade') a.push(['Girar', () => girar(i)]);
@@ -635,6 +636,7 @@ const Inventario = (() => {
     if (i.pct !== undefined) info.push('estado ' + Math.round(i.pct) + '% (' + Itens.estadoDe(i.pct)[0] + ')' + (i.pct < N.comidaSegura ? ' · pode fazer mal' : ''));
     if (d.usa) info.push(Object.entries(d.usa).map(([k, v]) => (v > 0 ? '+' : '') + Math.round(v * (d.comida && v > 0 && k !== 'vida' ? .25 + .75 * (i.pct ?? 100) / 100 : 1)) + ' ' + ({fome:'fome', sede:'sede', sono:'sono', vida:'vida'}[k] || k)).join(', '));
     if (d.tratamento) info.push('cura a doença em cerca de ' + Math.round(d.tratamento / 60) + ' min');
+    if (d.drone && typeof DroneFPV === 'object' && DroneFPV) info.push(DroneFPV.ficha(i.tipo));
     texto.append(el('span', '', info.join(' · ')));
     if (d.material && d.onde) texto.append(el('span', 'nota', 'Onde achar: ' + d.onde));
     const acoes = el('div', 'acoes'); for (const [t, faz] of acoesDe(i)) acoes.append(botao(t, faz));
@@ -783,7 +785,7 @@ const Inventario = (() => {
       if (aperta && (k === 'escape' || k === 'e')) abrir(false);
       return;
     }
-    if (k === 'e' && aperta){ const c = corpoPerto(); if (c && !zumbiEm(1.8)){ e.stopImmediatePropagation(); abrir(true, c); } }
+    if (k === 'e' && aperta && !(typeof Fortes === 'object' && Fortes?.temAcao()) && !(typeof Guerra === 'object' && Guerra?.temAcao())){ const c = corpoPerto(); if (c && !zumbiEm(1.8)){ e.stopImmediatePropagation(); abrir(true, c); } }
   }, true);
 
   const estilo = document.createElement('style');
@@ -832,6 +834,8 @@ const Inventario = (() => {
     eq = {};
     /* nos dois modos ele começa de roupa casual: camiseta, jeans e tênis */
     for (const p of Pecas.casual(original)) eq[p.slot] = p;
+    /* no criativo, o drone já vem na mochila. Na sobrevivência, é preciso montar ou achar */
+    if (criativo()) guardar(Itens.novo('drone'));
     /* nos dois modos começa sem arma nenhuma */
     if ($('arma').value !== 'nenhum') trocarNaMao('nenhum');
     aparenciaAntes = Pecas.disfarce(eq);

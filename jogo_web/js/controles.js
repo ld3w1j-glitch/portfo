@@ -15,6 +15,7 @@ const Controles = (() => {
     {id:'corda', nome:'Corda', interna:'g'}, {id:'tratar', nome:'Tratar ferimento', interna:'t'},
     {id:'armadilha', nome:'Usar armadilha', interna:'x'}, {id:'trocarArmadilha', nome:'Trocar de armadilha', interna:'z'},
     {id:'camera', nome:'Trocar a câmera', interna:'v'}, {id:'ombro', nome:'Trocar o ombro da câmera', interna:'b'},
+    {id:'territorio', nome:'Mapa da guerra por território', interna:'j'},
   ];
   const PADRAO = Object.fromEntries(ACOES.map(a => [a.id, a.interna]));
   /* Q e E inclinam, como nos jogos táticos; o que usava Q e E muda de lugar */

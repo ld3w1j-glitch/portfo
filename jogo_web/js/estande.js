@@ -617,6 +617,7 @@ const Estande = (() => {
     return {x:(x + 1) / 2 * canvas.clientWidth, y:(1 - y) / 2 * canvas.clientHeight, longe:w};
   }
   let escondeArma = false;                       /* usado nos testes para medir quanto a arma tapa */
+  let cameraOverride = null;                    /* câmera externa, usada pelo drone FPV */
   let fovAtual = BASE_FOV, ultimoFovArma = 52 * Math.PI / 180, refazerLuneta = true;
   function desenhar(pos, mm){
     /* no modo celular a imagem pode ser desenhada mais leve */
@@ -628,11 +629,12 @@ const Estande = (() => {
     const zoom = 1 + (est.f.tipo === 'tiro' ? (est.f.zoom - 1) * Math.pow(est.mira, 2) : 0) - est.correr * .06;
     fovAtual = 2 * Math.atan(Math.tan(BASE_FOV / 2) / zoom);
     const fora = arena ? arena.visao(ultimoDt) : null;                      /* 3ª pessoa */
-    const olho = fora ? fora.olho : olhoDe(), dir = fora ? fora.dir : direcao();
+    const cameraView = cameraOverride ? cameraOverride() : fora;
+    const olho = cameraView ? cameraView.olho : olhoDe(), dir = cameraView ? cameraView.dir : direcao();
     let lanterna = est.f.lanterna ? 1 : 0;
     if (lanterna && est.f.piscando) lanterna = Math.sin(est.tempo * 23) + Math.sin(est.tempo * 7.3) > -1.1 ? .75 : .08;
     const clarao = est.clarao > 0 ? (est.f.poucoClarao ? .35 : .85) : 0;
-    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, fora ? 0 : (jog.rola || 0) - (jog.incl || 0) * .11);
+    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, cameraView ? (cameraView.rola || 0) : (jog.rola || 0) - (jog.incl || 0) * .11);
     gl.uniformMatrix4fv(U.vp, false, ultimaVista);
     gl.uniform3fv(U.ceu, ceu); gl.uniform3fv(U.olho, olho); gl.uniform3fv(U.frente, dir);
     gl.uniform1f(U.noite, noite); gl.uniform1f(U.lanterna, lanterna * (noite ? 1 : .22)); gl.uniform1f(U.clarao, Math.max(clarao * .8, clareia)); gl.uniform1f(U.neblina, 1);
@@ -652,7 +654,7 @@ const Estande = (() => {
     }
     if (est.f.laser && est.recarga <= 0 && est.correr < .3){ const p = raio(olho, dir).p, s = .018 + Math.hypot(...tira(p, olho)) * .0022; desenha(cubo, matriz(tira(p, vez(dir, .02)), UM, [s, s, s]), tom('#FF2A20'), 1); }
     /* o clarão visto de fora */
-    const pontaDeFora = fora && est.clarao > 0 ? arena.boca3() : null;
+    const pontaDeFora = cameraView && est.clarao > 0 ? arena.boca3() : null;
     if (pontaDeFora){
       const d = direcao(), giro = deAte([0, 0, 1], d), k = est.f.poucoClarao ? .55 : est.f.balas > 1 ? 1.5 : 1, g = Math.random() * 3;
       for (const [ang, comp, cor] of [[g, .24, '#FF9A2A'], [g + 1.57, .2, '#FF9A2A'], [g + .8, .14, '#FFD23A']]) desenha(cubo, matriz(pontaDeFora, qm(giro, qz(ang)), [comp * k, .035 * k, .035 * k]), tom(cor), 1);
@@ -665,7 +667,7 @@ const Estande = (() => {
     gl.uniform1f(U.alfa, 1); gl.depthMask(true); gl.disable(gl.BLEND);
 
     /* a arma e os braços: desenhados por cima, para não atravessarem as paredes */
-    if (!pos.lunetaCheia && !escondeArma && !fora && !(naCena && Cena.maosOcupadas())){
+    if (!pos.lunetaCheia && !escondeArma && !cameraView && !(naCena && Cena.maosOcupadas())){
       gl.clear(gl.DEPTH_BUFFER_BIT);
       /* encostando o olho: o campo da arma fecha um pouco, como quem foca na mira */
       const fovArma = 2 * Math.atan(Math.tan((26 - 2.6 * Math.max(0, est.olho)) * Math.PI / 180) * Math.max(1, 1.25 / asp));
@@ -858,6 +860,7 @@ const Estande = (() => {
   canvas.addEventListener('wheel', e => { e.preventDefault(); parar(); trocarArma(e.deltaY > 0 ? 1 : -1); }, {passive:false});
   const USADAS = ['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'v', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ...(typeof Cena === 'object' && Cena.ativa ? ['c', 'g', 't', 'x', 'z'] : [])];
   addEventListener('keydown', e => {
+    if (typeof DroneFPV === 'object' && DroneFPV?.ativo()) return;               /* pilotando o drone, o corpo não obedece ao teclado */
     const k = e.key.toLowerCase(); if (!USADAS.includes(k) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target?.matches?.('input[type=text], textarea')) return;              /* escrevendo o nome ou o código */
     if (k !== 'shift') e.preventDefault();
@@ -951,6 +954,7 @@ const Estande = (() => {
   let pos = null, mm = null, ultimoDt = 1 / 60;
   function quadro(dt, desenharTambem = true){
     ultimoDt = dt;
+    if (typeof DroneFPV === 'object' && DroneFPV) DroneFPV.quadro(dt);
     const c = demo ? (arena ? arena.demo(dt) : comandoDaDemo(dt)) : comandoDoJogador(dt);
     if (arena) arena.antes(dt, c);
     c.olhar = [olharX, olharY]; olharX = olharY = 0;
@@ -1042,7 +1046,7 @@ const Estande = (() => {
   const travarMouse = () => { if (!travado()){ semTrava = false; parar(); canvas.focus(); pedirTrava(); } };
   const soltarMouse = () => { if (travado()) document.exitPointerLock(); };
 
-  return {vestir, travarMouse, soltarMouse, naTelaDoMundo, olhar:girarVisao, quadro, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
+  return {vestir, travarMouse, soltarMouse, naTelaDoMundo, olhar:girarVisao, quadro, cameraOverride:f => { cameraOverride = typeof f === 'function' ? f : null; }, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
           estado:() => est, posicao:() => pos, maos:() => mm, boca:() => boca(mm),
           pausar:() => { parado = true; }, continuar:() => { if (parado){ parado = false; anterior = 0; requestAnimationFrame(laco); } }};
 })();

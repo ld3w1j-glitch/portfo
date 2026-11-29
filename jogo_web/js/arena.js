@@ -128,8 +128,11 @@ const Arena = (() => {
   function desenharZumbis(){
     desenharColegas();
     npcs?.desenhar();
+    if (typeof DroneFPV === 'object' && DroneFPV?.desenhar) DroneFPV.desenhar(api);
     if (terceira()){ desenharCorda3(); desenharHaste(); desenharRecarga3(); }
-    if (terceira() || npcs?.eventos?.conversando() || npcs?.vida?.animando()) for (const p of minhasPartes) api.desenha(p.peca.malha, api.matriz(p.t, p.q), danoTela > .55 ? [1.35, .85, .82] : [1, 1, 1]);
+    const droneAtivo = typeof DroneFPV === 'object' && DroneFPV?.ativo?.();
+    if (droneAtivo || terceira() || npcs?.eventos?.conversando() || npcs?.vida?.animando()) for (const p of minhasPartes) api.desenha(p.peca.malha, api.matriz(p.t, p.q), danoTela > .55 ? [1.35, .85, .82] : [1, 1, 1]);
+    if (droneAtivo && DroneFPV?.desenharOperador) DroneFPV.desenharOperador(api, minhasPartes, Estande.jog.rumo);
     for (const z of m.zumbis){
       if (!z.partes || z.estado === 'morto' && z.tempo > 25) continue;
       const tinta = z.pisca > 0 ? [1.7, .75, .7] : $('avisoVisual').checked && z.estado === 'preparando' && Math.sin(m.tempo * 22) > 0 ? [1.45, 1.2, .75] : [1, 1, 1];
@@ -276,6 +279,12 @@ const Arena = (() => {
     /* conversando, o corpo segue a animação da conversa */
     const falando = npcs?.eventos?.poseDoJogador(junto ? junto.rot : q.rot, Math.min(dt, .1)) || (naCena ? npcs?.vida?.pose(junto ? junto.rot : q.rot) || npcs?.lenha?.pose(junto ? junto.rot : q.rot) : null);
     if (falando){ if (junto) junto.rot = falando; else q.rot = falando; }
+    const poseDrone = typeof DroneFPV === 'object' && DroneFPV?.pose?.(junto ? junto.rot : q.rot);
+    if (poseDrone){
+      q.corda = q.haste = q.recarga = null;
+      if (junto){ junto.rot = poseDrone.rot; junto.semArma = true; junto.tombo = 0; }
+      else { q.rot = poseDrone.rot; q.semArma = true; q.tombo = 0; }
+    }
     if (naCena && npcs?.cobertura && !falando && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo))){
       const r = npcs.cobertura.pose(junto ? junto.rot : q.rot, est, q.recarga?.peso || 0); if (junto) junto.rot = r; else q.rot = r;
     }
@@ -363,6 +372,12 @@ const Arena = (() => {
   /* ---------------------------------------------------------------- antes de o braço se mexer: o que o jogador PODE fazer */
   function antes(dt, c){
     const j = m.jog, est = api.estado();
+    if (typeof DroneFPV === 'object' && DroneFPV?.ativo?.()){
+      c.atirar = c.apertou = c.mirar = c.bater = c.correr = c.recarregar = false;
+      c.andando = 0; est.golpe = null; est.segurando = false;
+      api.jog.incl = 0;
+      return;
+    }
     if (npcs?.eventos?.conversando() || npcs?.vida?.ocupado() || naCena && npcs?.telaAberta?.()){
       /* na conversa ele não anda nem ataca */
       c.atirar = c.apertou = c.mirar = c.bater = c.correr = c.recarregar = false; c.andando = 0; est.golpe = null; est.segurando = false;

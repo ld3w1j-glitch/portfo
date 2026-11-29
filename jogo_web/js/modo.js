@@ -48,7 +48,7 @@ const Modo = (() => {
 
   /* botões que só fazem sentido para testar */
   const SO_NO_CRIATIVO = ['soltarUm', 'soltarTres', 'soltarHorda', 'tirarZumbis', 'arrumarObjetos', 'madeiraTeste', 'irAbrigo', 'cercarCasa', 'grandaoNaCasa', 'reporArmadilhas',
-    'npcSoltar', 'npcSoltarUm', 'npcRivais', 'npcTirar', 'npcCorpo', 'npcReforco','evtAgora', 'evtZerar', 'invTeste', 'demo', 'soltar', 'tirar'];
+    'npcSoltar', 'npcSoltarUm', 'npcRivais', 'npcTirar', 'npcCorpo', 'npcReforco', 'fortIr', 'fortLimpar', 'fortTres', 'fortZerar', 'grdChefe', 'grdNivel', 'evtAgora', 'evtZerar', 'invTeste', 'demo', 'soltar', 'tirar'];
   const ARMA_NO_PAINEL = ['arma', 'peca_mira', 'peca_ponta', 'peca_baixo', 'peca_carregador'];
   function arrumarPagina(){
     const $ = id => document.getElementById(id);

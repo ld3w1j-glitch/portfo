@@ -55,6 +55,38 @@
   #ativarSom{position:absolute;right:12px;top:52px;z-index:3;background:var(--laranja);color:var(--grafite);border:0;padding:10px 16px;font:800 15px Inter,system-ui,sans-serif;cursor:pointer}
   .so-arena{display:none}
   .arena .so-arena{display:block}
+  #droneFpv{background:#365ce6;color:#f5f5ef;border-color:#6c8cff}
+  #droneFpv.ativo{background:#ff3b2f;color:#fff;border-color:#ff3b2f}
+  #droneHud{position:absolute;inset:0;z-index:5;pointer-events:none;color:#e8f7ff;font:700 12px/1.35 Inter,system-ui,sans-serif;text-shadow:0 1px 3px #000}
+  #droneHud[hidden]{display:none}
+  #droneHud .drone-top{position:absolute;left:14px;right:14px;top:12px;display:flex;justify-content:space-between;gap:12px;letter-spacing:.08em}
+  #droneHud .drone-badge{background:rgba(5,15,22,.78);border-left:4px solid #36b9ff;padding:6px 9px}
+  #droneHud .drone-badge.alert{border-left-color:#ffb020}
+  #droneHud .drone-cross{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;border:1px solid rgba(166,235,255,.9);border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+  #droneHud .drone-cross:before,#droneHud .drone-cross:after{content:"";position:absolute;background:#a6ebff;opacity:.9}
+  #droneHud .drone-cross:before{left:16px;top:-10px;width:1px;height:54px}
+  #droneHud .drone-cross:after{top:16px;left:-10px;width:54px;height:1px}
+  #droneHud .drone-bottom{position:absolute;left:50%;transform:translateX(-50%);bottom:60px;max-width:min(620px,70%);text-align:center;background:rgba(5,15,22,.78);padding:6px 9px;color:#b9d7e4}
+  #droneHud:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(166,235,255,.035) 0 1px,transparent 1px 4px);mix-blend-mode:screen;opacity:.7;animation:droneScan 1.8s linear infinite}
+  #droneHud .drone-cross{transition:transform .12s ease-out}
+  #droneHud[data-phase=decolando] .drone-cross{animation:droneLaunch 1.35s ease-out infinite}
+  #droneHud[data-phase=aterrissando] .drone-cross{animation:droneLanding .9s ease-in-out infinite}
+  @keyframes droneScan{from{background-position:0 0}to{background-position:0 24px}}
+  @keyframes droneLaunch{0%,100%{transform:translate(-50%,-50%) scale(.82);opacity:.55}50%{transform:translate(-50%,-50%) scale(1.16);opacity:1}}
+  @keyframes droneLanding{0%,100%{transform:translate(-50%,-50%) rotate(-4deg)}50%{transform:translate(-50%,-50%) rotate(4deg)}}
+  #droneMarkers{position:absolute;inset:0}
+  .drone-marker{position:absolute;transform:translate(-50%,-100%);min-width:60px;text-align:center;color:#ff5f4c;font-size:11px;letter-spacing:.04em}
+  .drone-marker i{display:block;width:12px;height:12px;margin:0 auto 2px;border:2px solid #ff5f4c;background:rgba(255,42,32,.42);transform:rotate(45deg)}
+  .drone-marker.zumbi{color:#ffb020}.drone-marker.zumbi i{border-color:#ffb020;background:rgba(255,176,32,.42);border-radius:50%}
+  .drone-marker.operador{color:#70e1ff}.drone-marker.operador i{border-color:#70e1ff;background:rgba(54,185,255,.5);transform:rotate(45deg) scale(.8)}
+  #droneFpvInput{position:absolute;inset:0;z-index:6;display:none;cursor:crosshair;touch-action:none}
+  body.drone-fpv #droneFpvInput{display:block}
+  body.drone-fpv #convite{display:none}
+  /* pilotando: some o que ficaria por baixo do visor (as barras de vida continuam) */
+  /* fora do voo não há mira nem varredura, e o aviso do drone desce para não cobrir a caixa de vida */
+  body:not(.drone-fpv) #droneHud .drone-cross,body:not(.drone-fpv) #droneHud:before{display:none}
+  body:not(.drone-fpv) #droneHud .drone-top{top:auto;bottom:96px;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap}
+  body.drone-fpv #estadoCaixa,body.drone-fpv #leituraCena,body.drone-fpv #quadroDosFortes,body.drone-fpv #ativarSom{display:none!important}
   .arena .so-estande,.arena #peca_mira,.arena #peca_ponta,.arena #peca_baixo,.arena #peca_carregador,.arena label[for^="peca_"],.arena #recarregarTela,.arena #placar,.arena #canto{display:none}
   .arena #ativarSom{top:12px}
   #danoTela{inset:0;opacity:0;background:radial-gradient(ellipse at 50% 50%,transparent 38%,rgba(150,12,6,.55) 76%,rgba(110,0,0,.9) 100%)}
@@ -143,6 +175,8 @@
       <div class="sobre caixa" id="placar"></div>
       <div class="sobre caixa" id="canto"><span id="nomeArma"></span><span id="municao"></span></div>
       <button type="button" id="ativarSom">🔊 Ligar o som</button>
+      <div id="droneHud" hidden aria-live="polite"><div class="drone-top"><span class="drone-badge" id="droneStatus">FPV // MAPEANDO</span><span class="drone-badge" id="droneTimer">LINK 01:00</span></div><div id="droneMarkers"></div><div class="drone-cross"></div><div class="drone-bottom" id="droneHint">WASD mover · ↑↓ altitude · ←→ direção · arraste para olhar · O sair</div></div>
+      <div id="droneFpvInput" aria-hidden="true"></div>
       <div class="sobre caixa" id="convite">Clique na tela para controlar. Esc solta o mouse.</div>
     </div>
     <footer><p id="aviso" role="status"></p><p id="ajuda" class="nota" style="margin:0"></p></footer>
@@ -151,6 +185,7 @@
     <div id="conteudo">
       <button type="button" class="larga" id="demo">▶ Demonstração automática</button>
       <div class="so-arena">
+        <button type="button" class="larga so-cena" id="droneFpv">🚁 Operar drone FPV (O)</button>
         <div class="so-cena">
           <label class="rotulo" for="modoJogo">Modo de jogo (a página recarrega)</label>
           <select id="modoJogo"><option value="sobrevivencia">Sobrevivência: começa sem nada</option><option value="criativo">Criativo: tudo liberado, sem dano</option></select>
@@ -183,6 +218,18 @@
             <button type="button" id="reporArmadilhas">Repor (teste)</button>
           </div>
           <p class="nota"><b>Z</b> troca de armadilha e <b>X</b> usa. A isca é arremessada para onde você olha; as outras são postas no chão à sua frente (andar cancela). <b>E</b> perto recolhe. Só inimigo dispara, mas o <b>estouro da lata machuca você</b> se estiver perto, quebra vidros e faz muito barulho.</p>
+          <span class="rotulo">Fortes dos Donos do Asfalto (no mapa do bairro)</span>
+          <p class="nota">São três postos (acampamento, povoado e vilarejo) e a <b>masmorra</b>, o Reduto de Graxa, com o portão trancado até os três serem seus. Para tomar um forte: derrube <b>todos os defensores</b> e hasteie a sua bandeira no mastro (<b>E</b>). Tomando a masmorra, a comunidade é sua e você escolhe as <b>regras</b>. Escolha o mapa <b>Bairro, 180 m</b>.</p>
+          <div class="botoes so-cena">
+            <button type="button" id="fortIr">Ir até o próximo forte (teste)</button><button type="button" id="fortLimpar">Derrubar defensores (teste)</button>
+            <button type="button" id="fortTres">Tomar os três postos (teste)</button><button type="button" id="fortZerar">Zerar fortes (teste)</button>
+          </div>
+          <span class="rotulo">Guerra por território (no mapa do bairro)</span>
+          <p class="nota">As seis facções brigam o tempo todo por <b>12 pontos de bandeira</b>. Perto de você, os dois lados aparecem de verdade; longe, vira notícia. Para tomar um ponto: derrube quem guarda a bandeira e aperte <b>E</b> no mastro. <b>Quanto mais pontos a facção tem, mais forte é o chefe dela</b>, que ganha armadura com a cara da facção. Abra o mapa com <b>J</b>.</p>
+          <div class="botoes so-cena"><button type="button" id="grdAbrir">🗺 Território (J)</button></div>
+          <label class="rotulo" for="grdNivel">Nível do chefe de teste (fora do bairro)</label>
+          <select id="grdNivel"><option value="1">1 · sem reforço</option><option value="2">2 · colete reforçado</option><option value="3">3 · colete, capacete e ombreiras</option><option value="4">4 · armadura completa</option></select>
+          <div class="botoes so-cena"><button type="button" id="grdChefe">Soltar um chefe da facção escolhida (teste)</button></div>
           <div id="blocoNpcs">
             <span class="rotulo">Facções e NPCs (teste)</span>
             <label class="rotulo" for="npcFaccao">Facção</label>
@@ -198,7 +245,7 @@
               <button type="button" id="npcRivais">Rivais: Asfalto × Serra</button><button type="button" id="npcTirar">Tirar NPCs</button>
               <button type="button" id="npcCorpo">Corpo sem roupa (teste)</button><button type="button" id="npcReforco">Reforço chega já (teste)</button>
             </div>
-            <p class="nota">Levando a <b>blusa ou a calça</b> de um corpo, ele fica de roupa de banho. Se alguém da facção dele vir, chama reforço <b>pelo rádio</b> (leva uns segundos: derrubando quem fala, ninguém vem). Em <b>2 minutos</b> chega uma patrulha que enxerga mais e procura por mais tempo. <b>Força Mantiqueira</b> e <b>Donos do Asfalto</b> ainda mandam <b>drone</b>: ele não vê debaixo de telhado ou de árvore, não reconhece quem veste a roupa deles e vai embora quando a bateria acaba.</p>
+            <p class="nota">Levando a <b>blusa ou a calça</b> de um corpo, ele fica de roupa de banho. Se alguém da facção dele vir, chama reforço <b>pelo rádio</b> (leva uns segundos: derrubando quem fala, ninguém vem). Em <b>2 minutos</b> chega uma patrulha que enxerga mais e procura por mais tempo. <b>Força Mantiqueira</b> e <b>Donos do Asfalto</b> ainda mandam <b>drone</b>, operado por um NPC da patrulha com controle nas mãos: ele não vê debaixo de telhado ou de árvore, não reconhece quem veste a roupa deles e vai embora quando a bateria acaba ou quando o operador deixa de controlá-lo.</p>
             <label class="marcar"><input id="npcVisao" type="checkbox"> Mostrar o raio de visão dos NPCs</label>
             <label class="marcar"><input id="npcPensa" type="checkbox" checked> Mostrar o que eles pensam</label>
             <p class="nota">Eles aparecem de costas e longe. A barra em cima enche quando te veem: <b>abaixado</b> enche mais devagar. Visto <b>de longe</b>, avisam o grupo e cercam o último lugar visto; <b>de perto e de repente</b>, levam um susto, fogem e pedem reforço. No raio de visão, <b>verde</b> é calmo, <b>amarelo</b> desconfiado e <b>vermelho</b> alerta; o arco tracejado é a distância do susto.</p>
@@ -281,75 +328,81 @@
     </div>
   </aside>
 </main>
-<script src="js/erros.js?v=2911b"></script>
-<script src="js/controles.js?v=2911b"></script>
-<script src="js/modo.js?v=2911b"></script>
-<script src="js/dados.js?v=2911b"></script>
-<script src="js/opcoes.js?v=2911b"></script>
-<script src="js/rosto.js?v=2911b"></script>
-<script src="js/roupas.js?v=2911b"></script>
-<script src="js/equipamentos.js?v=2911b"></script>
-<script src="js/variacoes.js?v=2911b"></script>
-<script src="js/conjuntos.js?v=2911b"></script>
-<script src="js/faccoes.js?v=2911b"></script>
-<script src="js/pesados.js?v=2911b"></script>
-<script src="js/policia.js?v=2911b"></script>
-<script src="js/quimicos.js?v=2911b"></script>
-<script src="js/armas.js?v=2911b"></script>
-<script src="js/armas-fogo.js?v=2911b"></script>
-<script src="js/armas-detalhes.js?v=2911b"></script>
-<script src="js/armas-extras.js?v=2911b"></script>
-<script src="js/armas-mods.js?v=2911b"></script>
-<script src="js/modelo.js?v=2911b"></script>
-<script src="js/animacao.js?v=2911b"></script>
-<script src="js/maos.js?v=2911b"></script>
-<script src="js/locomocao.js?v=2911b"></script>
-<script src="js/zumbi.js?v=2911b"></script>
-<script src="js/validar.js?v=2911b"></script>
-<script src="js/primeira.js?v=2911b"></script>
-<script src="js/miras.js?v=2911b"></script>
-<script src="js/bracos.js?v=2911b"></script>
-<script src="js/som.js?v=2911b"></script>
-<script src="js/combate.js?v=2911b"></script>
-<script src="js/npcs.js?v=2911b"></script>
-<script src="js/terceira.js?v=2911b"></script>
-<script src="js/parkour.js?v=2911b"></script>
-<script src="js/rapel.js?v=2911b"></script>
-<script src="js/saude.js?v=2911b"></script>
+<script src="js/erros.js?v=2912i"></script>
+<script src="js/controles.js?v=2912i"></script>
+<script src="js/modo.js?v=2912i"></script>
+<script src="js/dados.js?v=2912i"></script>
+<script src="js/opcoes.js?v=2912i"></script>
+<script src="js/rosto.js?v=2912i"></script>
+<script src="js/roupas.js?v=2912i"></script>
+<script src="js/equipamentos.js?v=2912i"></script>
+<script src="js/variacoes.js?v=2912i"></script>
+<script src="js/conjuntos.js?v=2912i"></script>
+<script src="js/faccoes.js?v=2912i"></script>
+<script src="js/pesados.js?v=2912i"></script>
+<script src="js/policia.js?v=2912i"></script>
+<script src="js/quimicos.js?v=2912i"></script>
+<script src="js/armas.js?v=2912i"></script>
+<script src="js/armas-fogo.js?v=2912i"></script>
+<script src="js/armas-detalhes.js?v=2912i"></script>
+<script src="js/armas-extras.js?v=2912i"></script>
+<script src="js/armas-mods.js?v=2912i"></script>
+<script src="js/modelo.js?v=2912i"></script>
+<script src="js/protecao.js?v=2912i"></script>
+<script src="js/animacao.js?v=2912i"></script>
+<script src="js/maos.js?v=2912i"></script>
+<script src="js/locomocao.js?v=2912i"></script>
+<script src="js/zumbi.js?v=2912i"></script>
+<script src="js/validar.js?v=2912i"></script>
+<script src="js/primeira.js?v=2912i"></script>
+<script src="js/miras.js?v=2912i"></script>
+<script src="js/bracos.js?v=2912i"></script>
+<script src="js/som.js?v=2912i"></script>
+<script src="js/combate.js?v=2912i"></script>
+<script src="js/npcs.js?v=2912i"></script>
+<script src="js/terceira.js?v=2912i"></script>
+<script src="js/parkour.js?v=2912i"></script>
+<script src="js/rapel.js?v=2912i"></script>
+<script src="js/saude.js?v=2912i"></script>
 <!-- o relevo e as ruas do bairro só são carregados quando o mapa é o do bairro -->
 <script>if (/[?&]mapa=bairro\b/.test(location.search)) document.write('<script src="dados-mundo/relevo-bairro.js"><\/script><script src="dados-mundo/ruas-bairro.js"><\/script>');</script>
-<script src="js/mundo-nucleo.js?v=2911b"></script>
-<script src="js/mundo-carros.js?v=2911b"></script>
-<script src="js/mundo-casas.js?v=2911b"></script>
-<script src="js/mundo-objetos.js?v=2911b"></script>
-<script src="js/mapa-bairro.js?v=2911b"></script>
-<script src="js/fisica.js?v=2911b"></script>
-<script src="js/abrigo.js?v=2911b"></script>
-<script src="js/armadilhas.js?v=2911b"></script>
-<script src="js/cena.js?v=2911b"></script>
-<script src="js/ragdoll.js?v=2911b"></script>
-<script src="js/arena.js?v=2911b"></script>
-<script src="js/efeitos.js?v=2911b"></script>
-<script src="js/estande.js?v=2911b"></script>
-<script src="js/multijogador.js?v=2911b"></script>
-<script src="js/multi-mundo.js?v=2911b"></script>
-<script src="js/vozes-dados.js?v=2911b"></script>
-<script src="js/vozes.js?v=2911b"></script>
-<script src="js/npc-cena.js?v=2911b"></script>
-<script src="js/eventos-falas.js?v=2911b"></script>
-<script src="js/situacoes.js?v=2911b"></script>
-<script src="js/eventos.js?v=2911b"></script>
-<script src="js/pecas.js?v=2911b"></script>
-<script src="js/itens.js?v=2911b"></script>
-<script src="js/inventario.js?v=2911b"></script>
-<script src="js/materiais.js?v=2911b"></script>
-<script src="js/caca.js?v=2911b"></script>
-<script src="js/energia.js?v=2911b"></script>
-<script src="js/lenha.js?v=2911b"></script>
-<script src="js/progressao.js?v=2911b"></script>
-<script src="js/comunidade.js?v=2911b"></script>
-<script src="js/cobertura.js?v=2911b"></script>
-<script src="js/celular.js?v=2911b"></script>
-<script src="js/partida.js?v=2911b"></script>
+<script src="js/mundo-nucleo.js?v=2912i"></script>
+<script src="js/mundo-carros.js?v=2912i"></script>
+<script src="js/mundo-casas.js?v=2912i"></script>
+<script src="js/mundo-objetos.js?v=2912i"></script>
+<script src="js/mapa-bairro.js?v=2912i"></script>
+<script src="js/fortes-planta.js?v=2912i"></script>
+<script src="js/fisica.js?v=2912i"></script>
+<script src="js/abrigo.js?v=2912i"></script>
+<script src="js/armadilhas.js?v=2912i"></script>
+<script src="js/cena.js?v=2912i"></script>
+<script src="js/ragdoll.js?v=2912i"></script>
+<script src="js/arena.js?v=2912i"></script>
+<script src="js/efeitos.js?v=2912i"></script>
+<script src="js/estande.js?v=2912i"></script>
+<script src="js/multijogador.js?v=2912i"></script>
+<script src="js/multi-mundo.js?v=2912i"></script>
+<script src="js/vozes-dados.js?v=2912i"></script>
+<script src="js/vozes.js?v=2912i"></script>
+<script src="js/controle-drone.js?v=2912i"></script>
+<script src="js/npc-cena.js?v=2912i"></script>
+<script src="js/drone-fpv.js?v=2912i"></script>
+<script src="js/eventos-falas.js?v=2912i"></script>
+<script src="js/situacoes.js?v=2912i"></script>
+<script src="js/eventos.js?v=2912i"></script>
+<script src="js/pecas.js?v=2912i"></script>
+<script src="js/itens.js?v=2912i"></script>
+<script src="js/inventario.js?v=2912i"></script>
+<script src="js/materiais.js?v=2912i"></script>
+<script src="js/caca.js?v=2912i"></script>
+<script src="js/energia.js?v=2912i"></script>
+<script src="js/lenha.js?v=2912i"></script>
+<script src="js/progressao.js?v=2912i"></script>
+<script src="js/comunidade.js?v=2912i"></script>
+<script src="js/fortes.js?v=2912i"></script>
+<script src="js/guerra.js?v=2912i"></script>
+<script src="js/cobertura.js?v=2912i"></script>
+<script src="js/celular.js?v=2912i"></script>
+<script src="js/partida.js?v=2912i"></script>
 </body>
 </html>

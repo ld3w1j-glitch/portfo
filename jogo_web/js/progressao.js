@@ -8,7 +8,7 @@ const Progressao = (() => {
   const preso = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* quanta experiência cada coisa dá */
-  const XP = {caca:20, tarefa:60, historia:100, arvore:15, fabricar:8, zumbi:6, recruta:80, comunidade:120, livro:25, pista:30};
+  const XP = {caca:20, tarefa:60, historia:100, arvore:15, fabricar:8, zumbi:6, recruta:80, comunidade:120, livro:25, pista:30, forte:150, territorio:60};
   /* do nível n para o n+1 */
   const paraSubir = n => 100 + 40 * (n - 1);
 
@@ -39,6 +39,8 @@ const Progressao = (() => {
     armadilheiro:{ramo:'Ofícios', nome:'Armadilheiro', custo:2, desc:'Libera: tábua com pregos e fio com latas.'},
     energia:{ramo:'Tecnologia', nome:'Energia improvisada', custo:3, pede:'ferramentas', nivel:3, desc:'Libera o gerador e a lâmpada. O combustível sai da gordura, na fogueira.'},
     automacao:{ramo:'Tecnologia', nome:'Automação de segurança', custo:3, pede:'energia', nivel:5, desc:'Libera o alarme com sensor.'},
+    drones:{ramo:'Tecnologia', nome:'Montagem de drones', custo:2, pede:'ferramentas', nivel:3, desc:'Libera montar os mini drones FPV de sucata, o protegido e o de corrida.'},
+    drones2:{ramo:'Tecnologia', nome:'Drones de longo alcance', custo:3, pede:'drones', nivel:6, desc:'Libera o mini FPV de longo alcance e o drone FPV grande.'},
     medicina:{ramo:'Raras', nome:'Medicina de campo', custo:3, rara:'medico', desc:'Libera o kit de socorro. Curativos +40% e o remédio cura 30% mais rápido.', efeito:{curativo:.4, medicina:.3}},
     engenharia:{ramo:'Raras', nome:'Engenharia de abrigo', custo:3, rara:'engenheiro', desc:'Tapar e consertar janelas e portas gasta 1 tábua a menos.', efeito:{obra:1}},
     mecanica:{ramo:'Raras', nome:'Mecânica', custo:3, rara:'mecanico', desc:'Suas armas de mão se gastam 40% mais devagar.', efeito:{durabilidade:.4}},
@@ -77,6 +79,12 @@ const Progressao = (() => {
     gerador:{nome:'Gerador improvisado', pede:'energia', custo:{peca:1, sucata:6, eletronico:2, corda:1}, faz:dar('gerador')},
     lampada:{nome:'Lâmpada com poste', pede:'energia', custo:{sucata:2, eletronico:1, plastico:1, pilha:1}, faz:dar('lampada')},
     alarme:{nome:'Alarme com sensor', pede:'automacao', custo:{eletronico:3, pilha:2, plastico:2, sucata:1}, faz:dar('alarme')},
+    /* os drones saem com o controle. O que cada um faz está em drone-fpv.js (MODELOS) */
+    droneSucata:{nome:'Mini FPV de sucata', pede:'drones', custo:{eletronico:1, pilha:1, lata_vazia:1, galho:2, fita:1}, desc:'O mais barato: voa pouco e perde o sinal perto.', faz:dar('drone_sucata')},
+    droneWhoop:{nome:'Mini FPV protegido', pede:'drones', custo:{eletronico:2, pilha:1, plastico:3, fita:1}, desc:'O menorzinho: lento, difícil de acertar e aguenta batida.', faz:dar('drone_whoop')},
+    droneCorrida:{nome:'Mini FPV de corrida', pede:'drones', custo:{eletronico:3, pilha:2, plastico:2, sucata:2, fita:1}, desc:'O mais rápido, mas a bateria é curta e ele é frágil.', faz:dar('drone_corrida')},
+    droneLongo:{nome:'Mini FPV de longo alcance', pede:'drones2', custo:{eletronico:4, pilha:4, plastico:3, sucata:3, borracha:1}, desc:'Voa quase o dobro do tempo e vai mais longe.', faz:dar('drone_longo')},
+    droneGrande:{nome:'Drone FPV com controle', pede:'drones2', custo:{eletronico:6, pilha:3, plastico:4, sucata:5, borracha:2, corda:1}, desc:'O grande: o mais resistente.', faz:dar('drone')},
     kit:{nome:'Kit de socorro', pede:'medicina', custo:{bandagem:3, remedio:1, pano:2}, faz:dar('kit')},
     radio:{nome:'Rádio de mão', pede:'eletronica', custo:{eletronico:3, pilha:1, plastico:2}, faz:dar('radio')},
     isca:{nome:'Isca de barulho (celular velho)', pede:'eletronica', custo:{radio:1, pilha:1, fita:1}, faz:armadilha('isca')},
