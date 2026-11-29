@@ -184,7 +184,37 @@ const Inventario = (() => {
   }
 
   /* ---------------------------------------------------------------- a arma na mão */
-  function trocarNaMao(id){ const sel = $('arma'); sel.value = id; sel.dispatchEvent(new Event('change')); }
+  function trocarNaMao(id){ const sel = $('arma'); sel.value = id; sel.dispatchEvent(new Event('change')); aplicarMods(naMao && naMao.arma === id ? naMao.mods : null); }
+  /* as quatro peças da arma na mão são as que estão guardadas nela */
+  const PECAS_DA_ARMA = ['mira', 'ponta', 'baixo', 'carregador'];
+  function aplicarMods(mods){
+    let mudou = null;
+    for (const slot of PECAS_DA_ARMA){
+      const s = $('peca_' + slot); if (!s) continue;
+      const quer = mods?.[slot] || 'nenhum', antes = s.value;
+      s.value = quer; if (s.value !== quer) s.value = 'nenhum';
+      if (s.value !== antes) mudou = s;
+    }
+    mudou?.dispatchEvent(new Event('change'));
+  }
+  const cabeNa = (arma, i) => typeof modServe === 'function' && modServe(arma, i.slot, i.mod);
+  function instalar(i){
+    const item = itemDaMao();
+    if (!item){ aviso('Ponha na mão a arma onde quer instalar', 2.2); return false; }
+    if (!cabeNa(naMao.arma, i)){ aviso('Não encaixa em: ' + nomeDaArma(naMao.arma), 2.2); return false; }
+    const velha = naMao.mods?.[i.slot];
+    naMao.mods = {...(naMao.mods || {}), [i.slot]:i.mod};
+    remover(i, 1);
+    if (velha) receber({tipo:'acessorio', slot:i.slot, mod:velha, n:1});
+    aplicarMods(naMao.mods);
+    aviso('Instalado na ' + nomeDaArma(naMao.arma) + ': ' + Itens.nome(i), 2.4); return true;
+  }
+  /* tira tudo o que está preso na arma e guarda */
+  function tirarPecas(i){
+    const mods = i.mods || {}; delete i.mods;
+    if (naMao && i.arma === naMao.arma && !lugarDe(i)){ delete naMao.mods; aplicarMods(null); }
+    for (const [slot, mod] of Object.entries(mods)) receber({tipo:'acessorio', slot, mod, n:1});
+  }
   function itemDaMao(){ return naMao && $('arma').value === naMao.arma ? {...naMao, balas:naMao.balas !== undefined ? f().api.estado().municao : undefined} : null; }
   function equiparArma(i){
     const sel = $('arma'); if (![...sel.options].some(o => o.value === i.arma)){ aviso('Essa arma não dá para equipar'); return; }
@@ -535,7 +565,7 @@ const Inventario = (() => {
   }
   function catalogo(){
     const itensDe = filtro => Object.keys(ITENS).filter(t => filtro(ITENS[t], t)).map(t => Itens.novo(t, {n:Math.min(Itens.junta({tipo:t}), t === 'municao' ? 10 : 5)}));
-    const FORA = ['montao', 'arma', 'peca_de_roupa'];
+    const FORA = ['montao', 'arma', 'peca_de_roupa', 'acessorio'];
     const roupas = () => {
       const lista = [], cores = id => Object.fromEntries(Object.entries(ROUPAS[id].cores).map(([k, v]) => [k, v[1]]));
       for (const [tabela, slot] of [[CHAPEUS, 'cabeca'], [COLETES, 'colete'], [MOCHILAS, 'mochila']]) for (const id of Object.keys(tabela)) if (id !== 'nenhum') lista.push(Pecas.nova(slot, {dados:{estilo:id, cor:slot === 'mochila' ? '#6F6A4C' : '#4B5340', camo:false, visao:true, fones:false, goggles:false}}));
@@ -549,6 +579,7 @@ const Inventario = (() => {
     const CATEGORIAS = {
       'Comida':() => itensDe(d => d.comida), 'Materiais':() => itensDe(d => d.material), 'Remédios':() => itensDe((d, t) => d.tratamento || t === 'bandagem' || t === 'kit'),
       'Armas':() => Object.keys(ARMAS).map(a => ({tipo:'arma', arma:a, n:1, ...(a === 'pistola' ? {balas:8} : {})})),
+      'Acessórios':() => ['mira', 'ponta', 'baixo', 'carregador'].flatMap(slot => Object.keys(MODS_ARMA?.[slot] || {}).map(mod => ({tipo:'acessorio', slot, mod, n:1}))),
       'Roupas':roupas, 'Montar':() => itensDe(d => d.monta), 'Outros':() => itensDe((d, t) => !d.comida && !d.material && !d.tratamento && !d.monta && !d.missao && !FORA.includes(t) && t !== 'bandagem' && t !== 'kit' && t !== 'livro'),
     };
     const topo = el('div', 'categorias');
@@ -607,12 +638,13 @@ const Inventario = (() => {
     if (!l) return a;
     if (deFora(l)) a.push(['Pegar', () => pegar(i)]);
     if (i.tipo === 'peca'){ if (l.tipo === 'slot') a.push(['Tirar', () => tirar(l.slot)]); else a.push(['Vestir', () => vestir(i)]); }
-    else if (i.tipo === 'arma') a.push(['Pôr na mão', () => equiparArma(i)]);
+    else if (i.tipo === 'arma'){ a.push(['Pôr na mão', () => equiparArma(i)]); if (i.mods && Object.keys(i.mods).length) a.push(['Tirar os acessórios', () => tirarPecas(i)]); }
     else if (!deFora(l)){
       if (d.usa || d.tratamento) a.push([d.tratamento ? 'Tomar' : d.comida ? 'Comer ou beber' : 'Usar', () => tomar(i)]);
       if (i.tipo === 'livro') a.push(['Ler', () => ler(i)]);
       if (d.monta) a.push(['Montar aqui', () => montarNoChao(i)]);
       if (d.drone && typeof DroneFPV === 'object' && DroneFPV) a.push(['Usar o drone', () => { abrir(false); DroneFPV.ligar(i.tipo); }]);
+      if (d.acessorio) a.push(['Instalar na arma da mão', () => instalar(i)]);
     }
     if (typeof Materiais === 'object' && Materiais?.podeDesmontar(i) && !deFora(l)) a.push([i.tipo === 'peca' ? 'Rasgar / desmontar' : 'Desmontar', () => Materiais.desmontar(i)]);
     if (l.tipo === 'grade') a.push(['Girar', () => girar(i)]);
@@ -637,6 +669,8 @@ const Inventario = (() => {
     if (d.usa) info.push(Object.entries(d.usa).map(([k, v]) => (v > 0 ? '+' : '') + Math.round(v * (d.comida && v > 0 && k !== 'vida' ? .25 + .75 * (i.pct ?? 100) / 100 : 1)) + ' ' + ({fome:'fome', sede:'sede', sono:'sono', vida:'vida'}[k] || k)).join(', '));
     if (d.tratamento) info.push('cura a doença em cerca de ' + Math.round(d.tratamento / 60) + ' min');
     if (d.drone && typeof DroneFPV === 'object' && DroneFPV) info.push(DroneFPV.ficha(i.tipo));
+    if (d.acessorio && typeof MODS_ARMA === 'object'){ const m = MODS_ARMA[i.slot]?.[i.mod]; if (m?.ideia) info.push(m.ideia); const mao = itemDaMao(); info.push(mao ? (cabeNa(mao.arma, i) ? 'encaixa na arma da mão' : 'não encaixa na arma da mão') : 'serve em armas de tiro e bestas'); }
+    if (i.tipo === 'arma' && i.mods) info.push('com: ' + Object.entries(i.mods).map(([s, m]) => MODS_ARMA?.[s]?.[m]?.nome || m).join(', '));
     texto.append(el('span', '', info.join(' · ')));
     if (d.material && d.onde) texto.append(el('span', 'nota', 'Onde achar: ' + d.onde));
     const acoes = el('div', 'acoes'); for (const [t, faz] of acoesDe(i)) acoes.append(botao(t, faz));
@@ -785,7 +819,7 @@ const Inventario = (() => {
       if (aperta && (k === 'escape' || k === 'e')) abrir(false);
       return;
     }
-    if (k === 'e' && aperta && !(typeof Fortes === 'object' && Fortes?.temAcao()) && !(typeof Guerra === 'object' && Guerra?.temAcao())){ const c = corpoPerto(); if (c && !zumbiEm(1.8)){ e.stopImmediatePropagation(); abrir(true, c); } }
+    if (k === 'e' && aperta && !(typeof Fortes === 'object' && Fortes?.temAcao()) && !(typeof Guerra === 'object' && Guerra?.temAcao()) && !(typeof Baus === 'object' && Baus?.temAcao())){ const c = corpoPerto(); if (c && !zumbiEm(1.8)){ e.stopImmediatePropagation(); abrir(true, c); } }
   }, true);
 
   const estilo = document.createElement('style');

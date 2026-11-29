@@ -77,6 +77,8 @@ const Itens = (() => {
     alarme:{nome:'Alarme com sensor', icone:'🚨', peso:1.2, t:[2, 2], junta:1, valor:30, monta:'alarme'},
     /* ---- outros */
     radio:{nome:'Rádio de mão', icone:'📻', peso:.8, t:[1, 3], junta:1, valor:20},
+    /* qual é vem no próprio item: {slot, mod}, as peças de armas-mods.js */
+    acessorio:{nome:'Acessório de arma', icone:'🔭', peso:.35, t:[2, 1], junta:1, valor:60, acessorio:true, onde:'bem raro: nos cofres das casas de armas'},
     drone:{nome:'Drone FPV com controle', icone:'🚁', peso:1.4, t:[3, 3], junta:1, valor:90, drone:true, onde:'muito raro: na casa de armas'},
     drone_longo:{nome:'Mini FPV de longo alcance', icone:'🚁', peso:.9, t:[3, 2], junta:1, valor:70, drone:true},
     drone_corrida:{nome:'Mini FPV de corrida', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:55, drone:true},
@@ -109,7 +111,7 @@ const Itens = (() => {
   }
   const junta = i => i.tipo === 'arma' || i.tipo === 'peca' || i.tipo === 'livro' ? 1 : def(i).junta;
   const nome = i => i.tipo === 'arma' ? (ARMAS[i.arma]?.nome || i.arma) + (i.balas !== undefined ? ' (' + i.balas + ' balas)' : '')
-    : i.tipo === 'peca' ? Pecas.nome(i) : i.tipo === 'livro' ? 'Livro: ' + (i.titulo || 'sem capa') : i.rotulo || def(i).nome;
+    : i.tipo === 'peca' ? Pecas.nome(i) : i.tipo === 'livro' ? 'Livro: ' + (i.titulo || 'sem capa') : i.tipo === 'acessorio' && typeof MODS_ARMA === 'object' && MODS_ARMA?.[i.slot]?.[i.mod] ? MODS_ARMA[i.slot][i.mod].nome : i.rotulo || def(i).nome;
   const pesoUm = i => i.tipo === 'arma' ? pesoDaArma(i.arma) : i.tipo === 'peca' ? Pecas.peso(i) : i.peso ?? def(i).peso;
   /* o peso conta o que está dentro */
   const peso = i => pesoUm(i) * (i.n || 1) + (i.carga || []).reduce((s, x) => s + peso(x), 0);
@@ -183,6 +185,7 @@ const Itens = (() => {
     caderno:[[0, 0, 0, .17, .014, .23, '#5E3A22'], [.004, .014, 0, .155, .022, .215, '#E7E0C8'], [0, .036, 0, .17, .014, .23, '#6E4628'], [.045, .05, 0, .025, .005, .232, '#26262A']],
     mapa:[[0, 0, 0, .26, .006, .19, '#DCCB9C'], [-.03, .006, .01, .12, .003, .012, '#B8352C'], [.05, .006, -.03, .012, .003, .08, '#3A6EA5']],
     gravador:[[0, 0, 0, .2, .06, .13, '#26262A'], [-.045, .06, 0, .05, .008, .05, '#9AA0A8'], [.045, .06, 0, .05, .008, .05, '#9AA0A8'], [0, .06, .048, .12, .006, .016, '#B8352C']],
+    acessorio:[[0, 0, 0, .22, .012, .1, '#4C3626'], [-.045, .012, 0, .07, .028, .05, '#26282D'], [-.045, .04, 0, .045, .035, .042, '#17181A'], [.05, .012, 0, .09, .035, .036, '#3A3D45'], [.1, .016, 0, .012, .028, .03, '#2B3A42']],
     livro:[[0, 0, 0, .18, .016, .24, '#8E2F28'], [.005, .016, 0, .165, .04, .225, '#E7E0C8'], [0, .056, 0, .18, .016, .24, '#A23A31'], [0, .072, -.04, .11, .005, .05, '#E8B81E']],
   };
   /* os mini drones no chão: o corpo, quatro braços com hélice e o controle ao lado */

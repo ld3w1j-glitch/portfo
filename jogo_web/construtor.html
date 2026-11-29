@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WO · Construtor de casas</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  html,body{margin:0;height:100%;background:#1b1c20;color:#eceee8;font:14px Inter,system-ui,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
+  header b{font-size:16px;margin-right:6px}
+  header select,header button,header a,header label{background:#2a2c31;color:#fff;border:1px solid rgba(255,255,255,.25);padding:7px 11px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none}
+  header button:hover{background:#f16a32;color:#17171a}
+  #ficha{padding:0 14px 8px;color:#c6c8c0;font-size:12.5px;line-height:1.4}
+  canvas{display:block;width:100%;height:calc(100vh - 110px);background:#d9dde3}
+</style>
+</head>
+<body>
+<header>
+  <b>Construtor de casas</b>
+  <select id="tipo" aria-label="Tipo de construção"></select>
+  <button type="button" id="outra">🎲 Outra planta</button>
+  <label><input type="checkbox" id="teto"> com telhado</label>
+  <select id="andar" aria-label="Andar"><option value="todos">todos os andares</option><option value="base">só o térreo</option></select>
+  <button type="button" id="variedade">Ver variedade</button>
+  <button type="button" id="girar">⟳ Girar</button>
+  <a href="inicio.html">← Ferramentas</a>
+</header>
+<div id="ficha"></div>
+<canvas id="tela"></canvas>
+<script src="js/construcoes.js?v=2912j"></script>
+<script>
+/* desenho em vista de cima e de lado (isométrica), do fundo para a frente */
+const $ = id => document.getElementById(id), tela = $('tela'), g = tela.getContext('2d');
+let semente = 1, volta = 0, modo = 'uma';
+for (const [id, t] of Object.entries(Construcoes.TIPOS)) $('tipo').add(new Option(t.nome, id));
+const tom = (hex, k) => 'rgb(' + [1, 3, 5].map(i => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).join(',') + ')';
+/* divide caixas grandes em pedaços para a ordem de desenho acertar */
+function fatiar(b){
+  const [x0, x1, y0, y1, z0, z1, cor] = b, saida = [], M = .55;
+  const nx = Math.max(1, Math.ceil((x1 - x0) / M)), nz = Math.max(1, Math.ceil((z1 - z0) / M)), ny = Math.max(1, Math.ceil((y1 - y0) / .9));
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++)
+    saida.push([x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx, y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny, z0 + (z1 - z0) * k / nz, z0 + (z1 - z0) * (k + 1) / nz, cor]);
+  return saida;
+}
+function caixasDe(B, comTeto, soTerreo, cortar){
+  const caixas = [];
+  for (const b of B.blocos){
+    if (b[7] === 'teto' && !comTeto || b[7] === 'cima' && soTerreo) continue;
+    let [x0, x1, y0, y1, z0, z1, cor] = b;
+    if (cortar !== null){ if (y0 >= cortar) continue; y1 = Math.min(y1, cortar); }
+    caixas.push([x0, x1, y0, y1, z0, z1, cor]);
+  }
+  /* as portas e janelas */
+  for (const v of B.vaos){
+    if (soTerreo && v.y > 1) continue;
+    const ini = v.inicio || {}, ya = v.y + v.sill, yb = cortar !== null ? Math.min(cortar, v.y + (v.tipo === 'porta' ? 2.14 : v.sill + v.h)) : v.y + (v.tipo === 'porta' ? 2.14 : v.sill + v.h);
+    if (yb <= ya) continue;
+    const peca = (a, b, p, q, cor, f = .03) => caixas.push(v.eixo === 'x' ? [v.c + a, v.c + b, p, q, v.linha - f, v.linha + f, cor] : [v.linha - f, v.linha + f, p, q, v.c + a, v.c + b, cor]);
+    if (v.tipo === 'porta'){ if (!ini.quebrada && !ini.aberta) peca(-v.l / 2 + .03, v.l / 2 - .03, ya + .03, yb, '#6A472C'); else if (ini.aberta) peca(v.l / 2 - .12, v.l / 2 - .03, ya + .03, yb, '#6A472C', .3); }
+    else if (ini.tabuas) for (let i = 0; i < 3; i++){ const p = ya + (yb - ya) * (i + .2) / 3; peca(-v.l / 2 - .1, v.l / 2 + .1, p, p + .18, ['#9A6F44', '#86603A', '#AA7E50'][i], .12); }
+    else if (ini.vidro !== 0){ peca(-v.l / 2, v.l / 2, ya, yb, '#9FC4D8', .02); peca(-.025, .025, ya, yb, '#EDE9DD', .04); }
+  }
+  return caixas;
+}
+function desenharUma(B, cx, cy, E, giro, comTeto, soTerreo, cortar){
+  const c = Math.cos(giro), s = Math.sin(giro), R = (x, z) => [x * c - z * s, x * s + z * c];
+  /* quem olha está a sudoeste e em cima: a frente da construção (-z) fica virada para a tela */
+  const P = (x, y, z) => { const [a, b] = R(x, z); return [cx + (a - b) * .866 * E, cy - ((a + b) * .5 + y * 1.0) * E]; };
+  const faces = [];
+  for (const caixa of caixasDe(B, comTeto, soTerreo, cortar)) for (const [x0, x1, y0, y1, z0, z1, cor] of fatiar(caixa)){
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = (y0 + y1) / 2, [a, b] = R(mx, mz), fundo = a + b - my * 1.15;
+    const lados = [[[0, 1, 0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 1.12], [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], .0], [[1, 0, 0], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], 0], [[0, 0, -1], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], 0], [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 0]];
+    const fs = [];
+    for (const [n, pts, luz] of lados){
+      if (n[1]){ fs.push({pts, cor:tom(cor, luz)}); continue; }
+      const [na, nb] = R(n[0], n[2]); if (na + nb > -.01) continue;
+      fs.push({pts, cor:tom(cor, na < nb ? .72 : .9)});
+    }
+    faces.push({fundo, fs});
+  }
+  faces.sort((a, b) => b.fundo - a.fundo);
+  for (const {fs} of faces) for (const f of fs){
+    g.beginPath(); f.pts.forEach((p, i) => { const q = P(...p); g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath();
+    g.fillStyle = f.cor; g.strokeStyle = f.cor; g.lineWidth = .6; g.fill(); g.stroke();
+  }
+  return P;
+}
+function rotulos(B, P, cortar){
+  g.textAlign = 'center'; g.font = '700 12px Inter,system-ui,sans-serif';
+  for (const s of B.salas){
+    if (s.andar && cortar !== null) continue;
+    const y = s.andar ? Construcoes.PISO2 + .1 : .1;
+    if (B.andares === 2 && $('andar').value === 'todos' && !s.andar) continue;
+    const [x, z] = P((s.x0 + s.x1) / 2, y, (s.z0 + s.z1) / 2), t = Construcoes.NOME_DO_COMODO[s.tipo] || s.tipo, w = g.measureText(t).width + 10;
+    g.fillStyle = 'rgba(15,16,20,.78)'; g.fillRect(x - w / 2, z - 9, w, 18); g.fillStyle = '#fff'; g.fillText(t, x, z + 4);
+  }
+}
+function desenhar(){
+  const W = tela.width = tela.clientWidth * (window.devicePixelRatio || 1), H = tela.height = tela.clientHeight * (window.devicePixelRatio || 1);
+  g.fillStyle = '#d9dde3'; g.fillRect(0, 0, W, H);
+  const teto = $('teto').checked, soTerreo = $('andar').value === 'base';
+  if (modo === 'variedade'){
+    const lista = [['casa', 3], ['casa', 12], ['alojamento', 4], ['cozinha', 2], ['enfermaria', 5], ['armas', 7], ['oficina', 3], ['sobrado', 9], ['predio', 4], ['comando', 2], ['abandonada', 6], ['tenda', 1]];
+    const col = 4, lin = 3, cw = W / col, ch = H / lin;
+    lista.forEach(([tipo, s], i) => {
+      const B = Construcoes.gerar(tipo, {semente:s + semente - 1}), cx = cw * (i % col + .5), cy = ch * (Math.floor(i / col) + .5);
+      const alto = teto ? (B.andares === 2 ? 6.4 : 4) : B.andares === 2 && !soTerreo ? 4.6 : 2.2;
+      const E = Math.min(cw * .92 / ((B.w + B.d) * .866), (ch - 28) / ((B.w + B.d) * .5 + alto));
+      desenharUma(B, cx, cy + (alto * E) / 2 - 8, E, volta, teto, soTerreo, teto ? null : B.andares === 2 && !soTerreo ? Construcoes.PISO2 + 1.1 : 1.35);
+      g.fillStyle = '#14171c'; g.textAlign = 'center'; g.font = '800 ' + Math.round(ch / 24) + 'px Inter,system-ui,sans-serif';
+      g.fillText(B.nome + ' · ' + B.salas.length + (B.salas.length > 1 ? ' cômodos' : ' cômodo'), cx, ch * (Math.floor(i / col) + 1) - 8);
+    });
+    $('ficha').textContent = 'Doze construções. "Outra planta" sorteia outras; "com telhado" mostra como ficam por fora.';
+    return;
+  }
+  const B = Construcoes.gerar($('tipo').value, {semente});
+  const alto = teto ? (B.andares === 2 ? 6.4 : 4) : B.andares === 2 && !soTerreo ? 4.6 : 2.2;
+  const E = Math.min(W * .9 / ((B.w + B.d) * .866), H * .88 / ((B.w + B.d) * .5 + alto));
+  const cortar = teto ? null : B.andares === 2 && !soTerreo ? Construcoes.PISO2 + 1.1 : 1.35;
+  const P = desenharUma(B, W / 2, H / 2 + alto * E / 2, E, volta, teto, soTerreo, cortar);
+  if (!teto) rotulos(B, P, B.andares === 2 && !soTerreo ? null : cortar);
+  const conta = {}; for (const p of B.pontos) conta[p.tipo] = (conta[p.tipo] || 0) + 1;
+  $('ficha').textContent = B.nome + ' · planta ' + semente + ' · ' + B.w.toFixed(1).replace('.', ',') + ' x ' + B.d.toFixed(1).replace('.', ',') + ' m · estilo ' + B.estilo.replace('_', ' ') +
+    ' · ' + B.vaos.filter(v => v.tipo === 'porta').length + ' portas e ' + B.vaos.filter(v => v.tipo === 'janela').length + ' janelas · lugares de uso: ' + (Object.entries(conta).map(([k, v]) => k + ' ' + v).join(', ') || 'nenhum') + ' · baús: ' + B.baus.length;
+}
+$('tipo').addEventListener('change', () => { modo = 'uma'; desenhar(); });
+$('outra').addEventListener('click', () => { semente += modo === 'variedade' ? 13 : 1; desenhar(); });
+$('teto').addEventListener('change', desenhar); $('andar').addEventListener('change', desenhar);
+$('variedade').addEventListener('click', () => { modo = modo === 'variedade' ? 'uma' : 'variedade'; desenhar(); });
+$('girar').addEventListener('click', () => { volta += Math.PI / 2; desenhar(); });
+addEventListener('resize', desenhar);
+desenhar();
+</script>
+</body>
+</html>

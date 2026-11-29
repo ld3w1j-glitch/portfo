@@ -186,9 +186,10 @@ const Arena = (() => {
     return {rot:Animacao.parado(arma, mods), arma, mods, livre:Animacao.parado(null, {})};
   }
   function meuModelo(arma, jeito = 'andando', semPente = false, dono = null){
-    const chave = arma + ':' + jeito + (semPente ? ':sem-pente' : ''), guardados = dono ? dono.modelos : sobreviventes;
+    const minhas = dono ? '' : ':' + ['mira', 'ponta', 'baixo', 'carregador'].map(s => api.boneco().modarma?.[s] || 'nenhum').join(',');
+    const chave = arma + ':' + jeito + (semPente ? ':sem-pente' : '') + minhas, guardados = dono ? dono.modelos : sobreviventes;
     if (guardados[chave]) return guardados[chave];
-    const c = dono ? structuredClone(dono.boneco) : api.boneco(); c.arma = {...c.arma, estilo:arma}; c.modarma = {...c.modarma, mira:'nenhum', ponta:'nenhum', baixo:'nenhum', carregador:'nenhum'}; c.pose = jeito;
+    const c = dono ? structuredClone(dono.boneco) : api.boneco(); c.arma = {...c.arma, estilo:arma}; if (dono) c.modarma = {...c.modarma, mira:'nenhum', ponta:'nenhum', baixo:'nenhum', carregador:'nenhum'}; c.pose = jeito;
     const mont = montandoParte(semPente ? false : null, () => montar(c)), pecas = [];
     for (const p of mont.pecas){
       const quads = Maos.quadsDaPeca(p, jeito); if (!quads.length) continue;
@@ -403,7 +404,7 @@ const Arena = (() => {
     multi?.quadro(dt);
     if (aguardando){ for (const z of m.zumbis) posar(z, dt); npcs?.posar(dt); posarSobrevivente(dt); return; }
     /* só arma de fogo chama os outros. Arco, besta, estilingue, lança e as demais armas feitas à mão são silenciosas */
-    if (eventos.some(ev => ev.tipo === 'disparo') && fazBarulho(est.f)){ Combate.barulho(m, jog, 45); npcs?.tiroOuvido(jog); }
+    if (eventos.some(ev => ev.tipo === 'disparo') && fazBarulho(est.f)){ const abafado = api.boneco().modarma?.ponta === 'silenciador'; Combate.barulho(m, jog, abafado ? 14 : 45); npcs?.tiroOuvido(jog, abafado ? .3 : 1); }
     for (const ev of eventos) if (ev.tipo === 'golpe'){
       fraco = Combate.comecouGolpe(m, est.id, !!est.golpe?.forte);
       est.f.ritmo = ritmoBase * fraco.ritmo;
@@ -474,13 +475,24 @@ const Arena = (() => {
   function pancadaNoVidro(p){
     /* machadinha no tronco derruba a árvore */
     if (naCena && npcs?.lenha?.golpe(p)) return;
-    const o = Cena.abrigo()?.acertarVidro(p); if (!o) return;
-    estilhacar(o); Combate.barulho(m, api.jog, 12);
+    const abrigo = Cena.abrigo(); if (!abrigo) return;
+    const o = abrigo.acertarVidro(p);
+    if (o){ estilhacar(o); Combate.barulho(m, api.jog, 12); return; }
+    /* a porta fechada (ou as tábuas): arrombar faz barulho */
+    const f = api.estado().f, id = api.estado().id, forca = abrigo.NUM.golpeNaPorta;
+    const r = abrigo.acertarPorta(p, f.tipo === 'tiro' ? forca.tiro : /machad/.test(id) ? forca.machado : /marreta|pe_de_cabra/.test(id) ? forca.pesada : id === 'nenhum' ? forca.mao : forca.outra);
+    if (!r) return;
+    const onde = [r.o.x, (r.o.y || 0) + 1.2, r.o.z];
+    api.tocar('material', onde, r.caiu ? 'marreta' : 'taco_pregos');
+    Efeitos.impacto([p[0], p[1], p[2]], [-(p[0] - api.jog.x), 0, -(p[2] - api.jog.z)], '#9A6F44', r.caiu ? 1.6 : .8);
+    Combate.barulho(m, api.jog, r.caiu ? 18 : 9);
+    api.aviso(r.caiu ? (r.tabuas ? 'As tábuas caíram' : 'A porta foi arrombada') : (r.tabuas ? 'Tábuas: ' : 'Porta: ') + r.resta + '/' + abrigo.NUM[r.tabuas ? 'tabuas' : 'porta'], 1.1);
   }
   function estilhacar(o){
     const normal = [o.nx, 0, o.nz];
-    for (const [a, y] of [[-.3, .7], [.05, .45], [.3, .62], [-.1, .3]]) Efeitos.impacto([o.x + (o.eixo === 'x' ? a * o.l : 0), o.sill + o.h * y, o.z + (o.eixo === 'z' ? a * o.l : 0)], normal, '#BFE0F0', .9);
-    api.tocar('material', [o.x, o.sill + o.h / 2, o.z], 'frigideira'); api.aviso('O vidro quebrou', 1.1);
+    const base = o.y || 0;
+    for (const [a, y] of [[-.3, .7], [.05, .45], [.3, .62], [-.1, .3]]) Efeitos.impacto([o.x + (o.eixo === 'x' ? a * o.l : 0), base + o.sill + o.h * y, o.z + (o.eixo === 'z' ? a * o.l : 0)], normal, '#BFE0F0', .9);
+    api.tocar('material', [o.x, base + o.sill + o.h / 2, o.z], 'frigideira'); api.aviso('O vidro quebrou', 1.1);
   }
   /* o zumbi batendo na porta ou na janela */
   let avisoBarreira = 0;

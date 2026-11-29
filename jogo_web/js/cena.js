@@ -64,7 +64,9 @@ const Cena = (() => {
   const arm = ativa && typeof Armadilhas === 'object' ? Armadilhas.criar() : null;
   let pondo = null, jogando = 0;
   /* portas, vidros, tábuas e madeira */
-  const abrigo = ativa && !BAIRRO && typeof Abrigo === 'object' ? Abrigo.criar({CAIXAS, MEIO}) : null;
+  /* no bairro, portas e janelas só nas comunidades dos fortes: o caminho é calculado área por área */
+  const comunidades = BAIRRO && typeof FortesPlanta === 'object' && FortesPlanta.ativa ? FortesPlanta.fortes : [];
+  const abrigo = ativa && typeof Abrigo === 'object' && (!BAIRRO || comunidades.length) ? Abrigo.criar({CAIXAS, MEIO, areas:BAIRRO ? comunidades.map(f => ({x:f.x, z:f.z, meio:f.meio + 3.5})) : null}) : null;
   const TIPOS_DE_CASA = ['casa_telha', 'casa_laje', 'quatro_aguas', 'comercio'];
   /* a colisão sai da mesma planta do desenho. As paredes de fora vêm do abrigo, com portas e janelas à parte */
   function erguerCasa(x, z, indice){
@@ -143,7 +145,8 @@ const Cena = (() => {
     }
     /* os muros e o que há dentro dos fortes. O desenho deles é feito em fortes.js; o portão da masmorra pode abrir */
     for (const f of planta?.fortes || []){
-      for (const m of f.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda no forte'});
+      for (const m of f.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda no forte', y0:m.y0 || 0});
+      if (abrigo) for (const b of f.edificios || []) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda no forte'});
       if (f.portao){ const g = f.portao.caixa; f.portao.solido = caixa(g.x0, g.x1, g.y1, g.z0, g.z1, 'predio', {invisivel:true, liso:true, agarra:false, derrubavel:true, motivo:g.motivo, semCorda:'não dá para usar a corda no portão'}); }
     }
     /* onde começa: o ponto de rua livre mais perto do meio */
@@ -158,6 +161,7 @@ const Cena = (() => {
     }
   }
   if (ativa) BAIRRO ? povoarBairro() : povoar();
+  if (BAIRRO && abrigo) abrigo.zerar();
   /* os enfeites do bairro, em blocos de 24 m: só se desenha o que está por perto */
   function desenharBairro(){
     const px = e?.x ?? saidaDoBairro.x, pz = e?.z ?? saidaDoBairro.z;
@@ -262,7 +266,10 @@ const Cena = (() => {
       api.desenha(casco, api.matriz([0, 0, 0])); api.desenha(dentro, api.matriz([0, 0, 0]));
       if (aberta) api.corte(null); else api.desenha(teto, api.matriz([0, 0, 0]));
     }
-    if (abrigo) Abrigo.desenhar(abrigo, api, aqui, tempo);
+    if (abrigo){
+      const dentro = e && vendoDeFora && BAIRRO && typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(e.x, e.z) : null;
+      Abrigo.desenhar(abrigo, api, dentro || aqui, tempo, BAIRRO && e ? {x:e.x, z:e.z, longe:60} : null, dentro ? alturaDoCorte(e.y) : 1.31);
+    }
     if (arm) Armadilhas.desenhar(arm, api, tempo);
     desenharObjetos();
     desenharCorda();
@@ -298,7 +305,13 @@ const Cena = (() => {
     }
     return [...plantasParadas, ...arvores.filter(a => a.estado === 'de pe' && a.id.startsWith('mangueira')).map(a => ({tipo:'mangueira', x:a.x, z:a.z, chave:a}))];
   }
-  function desenharVidros(cubo){ if (abrigo) Abrigo.vidros(abrigo, cubo, e && vendoDeFora ? casaEm(e.x, e.z) : null); }
+  /* dentro de uma construção de comunidade, corta um pouco acima de onde você está (térreo ou 2º andar) */
+  const alturaDoCorte = y => (y > 2 ? 2.78 : 0) + 1.31;
+  function desenharVidros(cubo){
+    if (!abrigo) return;
+    const dentro = e && vendoDeFora && BAIRRO && typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(e.x, e.z) : null;
+    Abrigo.vidros(abrigo, cubo, dentro ? null : e && vendoDeFora ? casaEm(e.x, e.z) : null, BAIRRO && e ? {x:e.x, z:e.z, longe:48} : null);
+  }
   function desenharCorda(){
     if (!e || typeof Rapel !== 'object') return;
     for (const c of Rapel.desenho(e, altQuadril !== null ? e.y + altQuadril : null)){
@@ -341,7 +354,7 @@ const Cena = (() => {
     const item = arm && Armadilhas.perto(arm, e.x, e.z, .95);
     if (item) return {tipo:'recolher', item, pode:true, texto:item.estado === 'gasta' ? 'E: tirar a tábua gasta do chão' : 'E: recolher ' + Armadilhas.TIPOS[item.tipo].curto + (item.estado === 'pronta' ? ' (está armada)' : '')};
     for (const fn of ofertasExtras){ try { const o = fn(e, jogo); if (o) return o; } catch (erro){ console.error(erro); } }
-    return abrigo ? abrigo.ofertar(e.x, e.z, jogo.rumo, mochila.madeira) : null;
+    return abrigo ? abrigo.ofertar(e.x, e.z, jogo.rumo, mochila.madeira, e.y) : null;
   }
   /* devolve true se a tecla E foi usada aqui (senão ela serve para pisar) */
   function interagir(m){
@@ -488,7 +501,7 @@ const Cena = (() => {
     jogando = Math.max(0, jogando - dt);
     if (pondo) colocando(dt, m, ['w', 'a', 's', 'd', ' '].some(k => tem(k) || deu(k)));
     /* Espaço de frente para uma janela quebrada: pula por ela */
-    if (abrigo && !salto && !pregando && e.modo === 'chao' && deu(' ') && !travado && !preso_){
+    if (abrigo && !salto && !pregando && e.modo === 'chao' && e.y < .5 && deu(' ') && !travado && !preso_){
       const s_ = abrigo.pularEm(e.x, e.z, jog.rumo);
       if (s_){ salto = {t:0, de:{x:e.x, z:e.z}, ate:s_.ate, sill:s_.sill, rot:saida?.rot || p.rot}; e.modo = 'acao'; e.acao = {tipo:'janela'}; e.rumo = e.loco.rumo = Math.atan2(s_.ate.x - e.x, s_.ate.z - e.z); apertou.clear(); }
     }
@@ -662,7 +675,8 @@ const Cena = (() => {
   }
 
   function ligar(a){ api = a; }
+  const corte = y => api?.corte(y);
 
-  return {colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
+  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

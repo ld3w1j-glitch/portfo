@@ -158,6 +158,7 @@ const Fortes = (() => {
     portaoAberto = abre;
     const k = F.portao.solido; k.y1 = abre ? 0 : P.MURO;
     for (const c of k.copias || []) c[3] = k.y1;
+    Cena.abrigo?.()?.remontar();
   }
 
   /* ---------------------------------------------------------------- hastear e tomar */
@@ -310,12 +311,37 @@ const Fortes = (() => {
     for (const m of E.marcos){ api.risco([m.x, 0, m.z], [m.x, 1.35, m.z], .08, '#8A6136', 0); api.cubo([m.x + .18, 1.22, m.z], null, [.34, .22, .035], '#F16A32', 0); }
   }
   let relogioDoDesenho = 0;
+  /* as construções da comunidade. Dentro de uma (visto de fora), o que está acima de você é cortado */
+  const malhasDasCasas = new Map();
+  function malhaDaCasa(b, camada){
+    const chave = b.id + ':' + camada;
+    if (!malhasDasCasas.has(chave)){
+      const api = f().api, q = [];
+      for (const [x0, x1, y0, y1, z0, z1, cor, c] of b.blocos) if (c === camada) api.bloco(q, x0, x1, y0, y1, z0, z1, cor);
+      malhasDasCasas.set(chave, q.length ? api.malha(q) : null);
+    }
+    return malhasDasCasas.get(chave);
+  }
+  function desenharCasas(F, api, jog){
+    const meio = api.matriz([0, 0, 0]);
+    const dentro = $('camera')?.value === 'primeira' ? null : P.edificioEm(jog.x, jog.z);
+    const por = (b, camada) => { const m = malhaDaCasa(b, camada); if (m) api.desenha(m, meio); };
+    for (const b of F.edificios){
+      const longe = Math.hypot(b.x - jog.x, b.z - jog.z); if (longe > 85) continue;
+      if (b !== dentro){ por(b, 'base'); por(b, 'cima'); por(b, 'teto'); continue; }
+      const emCima = (jog.y || 0) > 2;
+      Cena.corte((emCima ? 2.78 : 0) + 1.31);
+      por(b, 'base'); if (emCima) por(b, 'cima');
+      Cena.corte(null);
+    }
+  }
   function desenhar(){
     if (!P.ativa) return;
     const api = f().api, jog = api.jog, tempo = relogioDoDesenho;
     for (const F of P.fortes){
       if (dist(F, jog) > 100) continue;
       api.desenha(malhaDe(F, 'forte', F.visual), api.matriz([0, 0, 0]));
+      desenharCasas(F, api, jog);
       if (E.tomados[F.id]) api.desenha(malhaDe(F, 'pintura', F.pintura), api.matriz([0, 0, 0]));
       if (F.portao){
         /* portão de correr: aberto, ele fica encostado ao lado do vão, um pouco para fora do muro */

@@ -155,6 +155,7 @@ const NPCs = (() => {
 
   /* quanto ele enxerga daquele alvo neste instante: 0 = nada. Devolve o ritmo da barra (por segundo) */
   function ritmoDeVisao(S, n, a, w){
+    if (n.dormindo) return 0;
     const d = dist(n, a), alcance = alcanceDe(n, w.noite);
     if (d > alcance) return 0;
     const abre = Math.abs(angulo(rumoAte(n, a) - n.rumo)), colado = d < N.encostado && abre < 2.1;
@@ -466,6 +467,7 @@ const NPCs = (() => {
   /* ---------------------------------------------------------------- levar dano */
   function ferir(S, n, dano, zona, quem, w){
     if (!vivo(n)) return {matou:false, cambaleou:false};
+    if (n.dormindo && (quem === 'eu' || quem?.npc)) dano *= 2;
     const protege = n.protecao?.[zona] ?? 1;
     if (protege < 1){ dano *= protege; if (quem === 'eu') evento(S, 'protegido', {n, zona}); }
     n.vida -= dano; n.pisca = .12; n.sombra.vida = n.vida;
@@ -668,8 +670,8 @@ const NPCs = (() => {
         if (dist(n, a) < menor && p.v >= 1){ menor = dist(n, a); vendo = a; }
       } else {
         /* passos correndo são ouvidos mesmo de costas; andando em pé, só bem perto. Abaixado, não se ouve */
-        if (a.correndo && a.andando && dist(n, a) < N.ouveCorrida && p.v < .6){ p.v = Math.min(.6, p.v + .55 * dt); p.visto = {x:a.x, z:a.z}; }
-        else if (a.andando && !a.agachado && !a.drone && dist(n, a) < N.ouvePasso && p.v < .45){ p.v = Math.min(.45, p.v + .35 * dt); p.visto = {x:a.x, z:a.z}; }
+        if (a.correndo && a.andando && dist(n, a) < (n.dormindo ? 3.5 : N.ouveCorrida) && p.v < .6){ p.v = Math.min(.6, p.v + .55 * dt); p.visto = {x:a.x, z:a.z}; }
+        else if (!n.dormindo && a.andando && !a.agachado && !a.drone && dist(n, a) < N.ouvePasso && p.v < .45){ p.v = Math.min(.45, p.v + .35 * dt); p.visto = {x:a.x, z:a.z}; }
         else p.v = Math.max(0, p.v - N.esquece * dt * (p.sabe ? .35 : 1));
         if (p.v < N.calmo){ p.inicio = null; p.sabe = false; }
       }
@@ -712,6 +714,7 @@ const NPCs = (() => {
 
     switch (n.estado){
       case 'rotina': {
+        if (n.fazendo){ if (nivel >= N.curioso) muda(n, 'curioso'); break; }
         n.espera -= dt;
         if (n.espera <= 0){
           const a = Math.random() * 6.28, r = Math.random() * 3, q = {x:n.posto.x + Math.sin(a) * r, z:n.posto.z + Math.cos(a) * r};
@@ -958,14 +961,15 @@ const NPCs = (() => {
       const imovel = IMPEDIDO.includes(n.estado);
       const cuidado = cauteloso(n);
       n.escutando = cuidado && ['investigando', 'procurando'].includes(n.estado) && !n.contraZumbi && (S.tempo + n.semente * 7) % 3.8 < .95;
-      const quer = imovel || n.escutando || n.estado === 'cambaleando' || n.estado === 'susto' ? 0 : (n.querVel || 0) * (n.lento > 0 ? N.mancando : 1) * (cuidado ? .74 : 1);
-      n.vel = imovel ? 0 : n.vel + (quer - n.vel) * (1 - Math.exp(-8 * dt));
+      if (n.acordando > 0) n.acordando -= dt;
+      const quer = imovel || n.fazendo || n.acordando > 0 || n.escutando || n.estado === 'cambaleando' || n.estado === 'susto' ? 0 : (n.querVel || 0) * (n.lento > 0 ? N.mancando : 1) * (cuidado ? .74 : 1);
+      n.vel = imovel || n.fazendo ? 0 : n.vel + (quer - n.vel) * (1 - Math.exp(-8 * dt));
       if (n.estado !== 'pulando'){ n.x += Math.sin(n.rumo) * n.vel * dt; n.z += Math.cos(n.rumo) * n.vel * dt; }
       n.andando = n.vel > .25; n.correndo = n.vel > 2.8;
       n.fase += n.vel * dt / (n.correndo ? 2.5 : 1.45) * Math.PI * 2;
     }
     /* ninguém ocupa o mesmo lugar */
-    const de_pe = S.lista.filter(n => vivo(n) && n.estado !== 'pulando' && !parado(n) && !IMPEDIDO.includes(n.estado));
+    const de_pe = S.lista.filter(n => vivo(n) && !n.fazendo?.fixo && n.estado !== 'pulando' && !parado(n) && !IMPEDIDO.includes(n.estado));
     for (let i = 0; i < de_pe.length; i++){
       const a = de_pe[i];
       for (let k = i + 1; k < de_pe.length; k++){

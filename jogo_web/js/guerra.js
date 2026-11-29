@@ -44,7 +44,7 @@ const Guerra = (() => {
         const a = (k + .5) / 6 * Math.PI * 2 - Math.PI + torce, alvo = {x:Math.sin(a) * raio * MapaBairro.MEIO, z:Math.cos(a) * raio * MapaBairro.MEIO};
         const serve = q => livreEmVolta(q.x, q.z) && !noForte(q.x, q.z) && dist(q, saida) > 28 && zonas.every(o => dist(o, q) > 15) && Math.abs(q.x) < Cena.MEIO - 4 && Math.abs(q.z) < Cena.MEIO - 4;
         let q = MapaBairro.pontosDeRua.filter(p => Cena.territorioEm(p.x, p.z) === fac && serve(p)).sort((p, o) => dist(p, alvo) - dist(o, alvo))[0];
-        if (!q || dist(q, alvo) > 22) for (let r = 0; r < 26 && !(q && dist(q, alvo) <= r); r += 1.5){
+        if (!q || dist(q, alvo) > 22) for (let r = 0; r < 52 && !(q && dist(q, alvo) <= r); r += 1.5){
           for (let b = 0; b < 6.28; b += r ? 1.5 / r : 7){ const p = {x:alvo.x + Math.sin(b) * r, z:alvo.z + Math.cos(b) * r}; if (serve(p)){ q = p; break; } }
         }
         if (!q) continue;
