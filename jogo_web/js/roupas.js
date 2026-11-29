@@ -25,6 +25,14 @@ function camuflagem(p, base){
 const golaV = (p, largura = 2.5) => p.peca === 'torax' && p.frente && p.topo < 3 && p.meio < largura - p.topo * 1.0;
 
 const PINTURAS = {
+  intima(p){
+    /* o calçado continua no pé de quem só tirou a calça (descalço, o modelo.js troca por pele) */
+    const c = calcado(p, 0); if (c) return c;
+    if (p.peca === 'torax') return p.k <= 7 || p.meio > 2.4 && p.meio < 4 ? 'camisa' : null;
+    if (p.peca === 'cintura') return 'camisa';
+    if (p.peca === 'quadril') return p.k === p.tam[2] - 1 ? 'detalhe' : 'short';
+    return ehCoxa(p.peca) && p.topo < 4 ? 'short' : null;
+  },
   base(p){
     if (p.peca === 'quadril') return p.k === p.tam[2] - 1 ? 'detalhe' : 'short';
     return (ehCoxa(p.peca) && p.topo < 6) ? 'short' : null;

@@ -8,7 +8,7 @@ const Progressao = (() => {
   const preso = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* quanta experiência cada coisa dá */
-  const XP = {tarefa:60, historia:100, arvore:15, fabricar:8, zumbi:6, recruta:80, comunidade:120, livro:25, pista:30};
+  const XP = {caca:20, tarefa:60, historia:100, arvore:15, fabricar:8, zumbi:6, recruta:80, comunidade:120, livro:25, pista:30};
   /* do nível n para o n+1 */
   const paraSubir = n => 100 + 40 * (n - 1);
 
@@ -18,56 +18,78 @@ const Progressao = (() => {
   };
   /* efeito: o que a habilidade muda de verdade no jogo de hoje */
   const HABILIDADES = {
-    costas1:{ramo:'Força', nome:'Costas fortes I', custo:1, desc:'Com mochila, leva 5 kg a mais.', efeito:{carga:5}},
-    costas2:{ramo:'Força', nome:'Costas fortes II', custo:2, pede:'costas1', nivel:4, desc:'Mais 5 kg na mochila.', efeito:{carga:5}},
-    bolsos:{ramo:'Força', nome:'Bolsos bem arrumados', custo:1, desc:'Sem mochila, leva 4 kg a mais.', efeito:{bolsos:4}},
+    costas1:{ramo:'Força', nome:'Costas fortes I', custo:1, desc:'Aguenta 5 kg a mais antes de o peso atrapalhar.', efeito:{carga:5}},
+    costas2:{ramo:'Força', nome:'Costas fortes II', custo:2, pede:'costas1', nivel:4, desc:'Mais 5 kg.', efeito:{carga:5}},
+    bolsos:{ramo:'Força', nome:'Bolsos bem arrumados', custo:1, desc:'Uma fileira a mais na grade da blusa e na da calça.', efeito:{bolsos:1}},
     tora1:{ramo:'Força', nome:'Jeito de carregar', custo:1, desc:'Carregar tora cansa e gasta 25% menos.', efeito:{forca:.25}},
     tora2:{ramo:'Força', nome:'Ombro calejado', custo:2, pede:'tora1', nivel:5, desc:'Mais 20% de economia e anda 15% mais rápido com a tora.', efeito:{forca:.2, passoCarga:.15}},
-    resistencia:{ramo:'Sobrevivência', nome:'Estômago de ferro', custo:1, desc:'Fome, sede e sono caem 20% mais devagar.', efeito:{resistencia:.2}},
+    resistencia:{ramo:'Sobrevivência', nome:'Fôlego para o dia todo', custo:1, desc:'Fome, sede e sono caem 20% mais devagar.', efeito:{resistencia:.2}},
+    estomago:{ramo:'Sobrevivência', nome:'Estômago de ferro', custo:1, desc:'35% menos chance de adoecer com comida ruim.', efeito:{estomago:.35}},
     folego:{ramo:'Sobrevivência', nome:'Fôlego de rua', custo:1, desc:'O fôlego volta 15% mais rápido.', efeito:{folego:.15}},
-    socorro:{ramo:'Sobrevivência', nome:'Primeiros socorros', custo:1, desc:'Comida, bandagem e kit recuperam 40% mais vida.', efeito:{curativo:.4}},
+    socorro:{ramo:'Sobrevivência', nome:'Primeiros socorros', custo:1, desc:'Bandagem e kit recuperam 40% mais. Libera o chá de ervas.', efeito:{curativo:.4}},
+    coleta:{ramo:'Sobrevivência', nome:'Olho de catador', custo:1, desc:'Acha mais coisa vasculhando e colhendo.', efeito:{coleta:.12}},
+    caca:{ramo:'Sobrevivência', nome:'Caçador', custo:1, desc:'Ao carnear, uma carne e uma gordura a mais.', efeito:{caca:1}},
     lenhador1:{ramo:'Madeira', nome:'Lenhador I', custo:1, desc:'25% menos machadadas para derrubar.', efeito:{lenhador:.25}},
     lenhador2:{ramo:'Madeira', nome:'Lenhador II', custo:2, pede:'lenhador1', nivel:4, desc:'Mais 20% de economia nas machadadas.', efeito:{lenhador:.2}},
     marcenaria:{ramo:'Madeira', nome:'Marcenaria', custo:1, desc:'Cada tora rende 2 tábuas a mais.', efeito:{tabuas:2}},
     marcenaria2:{ramo:'Madeira', nome:'Marcenaria fina', custo:2, pede:'marcenaria', nivel:5, desc:'Mais 2 tábuas por tora.', efeito:{tabuas:2}},
-    costura:{ramo:'Ofícios', nome:'Costura', custo:1, desc:'Libera: bandagem melhor, rolo de corda e mochila improvisada.'},
-    ferramentas:{ramo:'Ofícios', nome:'Ferramentas de mão', custo:2, desc:'Libera: machadinha, taco com pregos e lança.'},
+    costura:{ramo:'Ofícios', nome:'Costura', custo:1, desc:'Libera: bandagem melhor, corda, mochila, bolsa de perna, cinto, luvas e botas.'},
+    ferramentas:{ramo:'Ofícios', nome:'Ferramentas de mão', custo:2, desc:'Libera: taco com pregos, lança, estilingue, colete improvisado e joelheiras.'},
     remendo:{ramo:'Ofícios', nome:'Remendar', custo:1, pede:'ferramentas', desc:'Libera consertar a arma que está na mão.'},
     armadilheiro:{ramo:'Ofícios', nome:'Armadilheiro', custo:2, desc:'Libera: tábua com pregos e fio com latas.'},
-    medicina:{ramo:'Raras', nome:'Medicina de campo', custo:3, rara:'medico', desc:'Libera o kit de socorro. Curativos recuperam mais 40%.', efeito:{curativo:.4}},
+    energia:{ramo:'Tecnologia', nome:'Energia improvisada', custo:3, pede:'ferramentas', nivel:3, desc:'Libera o gerador e a lâmpada. O combustível sai da gordura, na fogueira.'},
+    automacao:{ramo:'Tecnologia', nome:'Automação de segurança', custo:3, pede:'energia', nivel:5, desc:'Libera o alarme com sensor.'},
+    medicina:{ramo:'Raras', nome:'Medicina de campo', custo:3, rara:'medico', desc:'Libera o kit de socorro. Curativos +40% e o remédio cura 30% mais rápido.', efeito:{curativo:.4, medicina:.3}},
     engenharia:{ramo:'Raras', nome:'Engenharia de abrigo', custo:3, rara:'engenheiro', desc:'Tapar e consertar janelas e portas gasta 1 tábua a menos.', efeito:{obra:1}},
     mecanica:{ramo:'Raras', nome:'Mecânica', custo:3, rara:'mecanico', desc:'Suas armas de mão se gastam 40% mais devagar.', efeito:{durabilidade:.4}},
-    eletronica:{ramo:'Raras', nome:'Eletrônica de sobrevivência', custo:3, rara:'radio', desc:'Libera a isca de barulho. Os chamados dizem de que facção são.', efeito:{radio:1}},
+    eletronica:{ramo:'Raras', nome:'Eletrônica de sobrevivência', custo:3, rara:'radio', desc:'Libera o rádio e a isca de barulho. Os chamados dizem de que facção são.', efeito:{radio:1}},
     plantio:{ramo:'Raras', nome:'Plantio', custo:3, rara:'agricultor', desc:'A horta da comunidade rende o dobro.', efeito:{horta:1}},
   };
   /* receitas: custo com os itens da mochila ('tabua' = tábuas). Só objetos de jogo, sem instrução real */
   const armaFeita = id => () => Inventario.receber({tipo:'arma', arma:id});
   const dar = (tipo, n = 1, mais = {}) => () => Inventario.receber({tipo, n, ...mais});
   const armadilha = id => () => { const a = Cena.armadilhas(); if (a) a.estoque[id]++; };
+  const peca = (slot, mais) => () => Inventario.receber(Pecas.nova(slot, mais));
   const RECEITAS = {
+    machadinha:{nome:'Machadinha de pedra', custo:{galho:1, pedra:2, pano:2}, desc:'A primeira ferramenta: corta árvore e carneia.', faz:armaFeita('machadinha')},
     tabuas:{nome:'Lascar tábuas de uma tora', custo:{}, machado:true, tora:true, desc:'A tora precisa estar perto de você, e a machadinha, com você.',
       faz:() => { const j = NPCCena.ferramentas().api.jog, t = Lenha.perto(j.x, j.z, 1.8)[0]; if (!t) return false; Lenha.consumir(t); Cena.madeira(Math.round(t.comp * 2) + bonus('tabuas')); return true; }},
+    fogueira:{nome:'Fogueira', custo:{galho:4, pedra:4}, desc:'Monte pelo inventário. Assa carne, ferve água e faz carvão e combustível.', faz:dar('fogueira')},
     atadura:{nome:'Bandagem improvisada', custo:{pano:3}, faz:dar('bandagem')},
-    atadura2:{nome:'Bandagem bem feita (2)', pede:'costura', custo:{pano:4, fita:1}, faz:dar('bandagem', 2)},
+    ferro:{nome:'Sucata de latas', custo:{lata_vazia:3}, faz:dar('sucata')},
+    cha:{nome:'Chá de ervas (remédio lento)', pede:'socorro', custo:{ervas:3, garrafa_vazia:1}, faz:dar('cha')},
+    atadura2:{nome:'Bandagem bem feita (2)', pede:'costura', custo:{pano:3, linha:1}, faz:dar('bandagem', 2)},
     rolo:{nome:'Rolo de corda de pano', pede:'costura', custo:{pano:5}, faz:dar('corda')},
-    bornal:{nome:'Mochila improvisada', pede:'costura', custo:{pano:8, corda:1, fita:1}, faz:dar('mochila', 1, {visual:{estilo:'improvisada', cor:'#7A6A4E', camo:false}})},
-    machadinha:{nome:'Machadinha amarrada', pede:'ferramentas', custo:{sucata:2, corda:1, tabua:1}, faz:armaFeita('machadinha')},
+    bornal:{nome:'Mochila improvisada', pede:'costura', custo:{pano:6, couro:1, linha:2, corda:1}, faz:peca('mochila', {dados:{estilo:'improvisada', cor:'#7A6A4E', camo:false}})},
+    bolsaPerna:{nome:'Bolsa de perna', pede:'costura', custo:{couro:1, pano:2, linha:1}, faz:peca('coxa', {dados:{cor:'#6B4A33'}})},
+    cinto:{nome:'Cinto com bolsos', pede:'costura', custo:{couro:2, linha:1}, faz:peca('cinto', {dados:{cor:'#6B4A33'}})},
+    luvas:{nome:'Luvas de couro', pede:'costura', custo:{couro:1, linha:1}, faz:peca('luvas', {dados:{estilo:'simples', cor:'#6B4A33'}})},
+    botas:{nome:'Botas de couro', pede:'costura', custo:{couro:3, borracha:1, linha:2}, faz:peca('calcado', {cor:'#6B4A33', bota:true})},
     taco:{nome:'Taco com pregos', pede:'ferramentas', custo:{tabua:1, pregos:3, fita:1}, faz:armaFeita('taco_pregos')},
-    lanca:{nome:'Lança de cabo de vassoura', pede:'ferramentas', custo:{tabua:1, sucata:1, fita:2}, faz:armaFeita('lanca')},
-    conserto:{nome:'Consertar a arma da mão', pede:'remendo', custo:{fita:1, sucata:1}, desc:'Zera o desgaste da arma de mão que você está segurando.',
+    lanca:{nome:'Lança de cabo de vassoura', pede:'ferramentas', custo:{galho:2, sucata:1, fita:2}, faz:armaFeita('lanca')},
+    estilingue:{nome:'Estilingue', pede:'ferramentas', custo:{galho:1, borracha:1, couro:1}, faz:armaFeita('estilingue')},
+    colete:{nome:'Colete improvisado', pede:'ferramentas', custo:{sucata:3, couro:2, fita:2}, faz:peca('colete', {dados:{estilo:'improvisado', cor:'#5D636B', camo:false}})},
+    joelheiras:{nome:'Joelheiras', pede:'ferramentas', custo:{plastico:2, borracha:1, fita:1}, faz:peca('joelhos', {dados:{cor:'#39413A'}})},
+    conserto:{nome:'Consertar a arma da mão', pede:'remendo', custo:{fita:1, pedra:1}, desc:'Zera o desgaste da arma de mão que você está segurando.',
       faz:() => { const m = NPCCena.ferramentas().mundo(), id = $('arma').value; if (!m.desgaste[id]){ NPCCena.ferramentas().api.aviso('Essa arma não está gasta', 1.6); return false; } delete m.desgaste[id]; return true; }},
     tabuaPregos:{nome:'Tábua com pregos (armadilha)', pede:'armadilheiro', custo:{tabua:1, pregos:2}, faz:armadilha('tabua')},
-    fio:{nome:'Fio com latas (armadilha)', pede:'armadilheiro', custo:{corda:1, sucata:1}, faz:armadilha('fio')},
+    fio:{nome:'Fio com latas (armadilha)', pede:'armadilheiro', custo:{corda:1, lata_vazia:3}, faz:armadilha('fio')},
+    gerador:{nome:'Gerador improvisado', pede:'energia', custo:{peca:1, sucata:6, eletronico:2, corda:1}, faz:dar('gerador')},
+    lampada:{nome:'Lâmpada com poste', pede:'energia', custo:{sucata:2, eletronico:1, plastico:1, pilha:1}, faz:dar('lampada')},
+    alarme:{nome:'Alarme com sensor', pede:'automacao', custo:{eletronico:3, pilha:2, plastico:2, sucata:1}, faz:dar('alarme')},
     kit:{nome:'Kit de socorro', pede:'medicina', custo:{bandagem:3, remedio:1, pano:2}, faz:dar('kit')},
-    isca:{nome:'Isca de barulho (celular velho)', pede:'eletronica', custo:{radio:1, fita:1}, faz:armadilha('isca')},
+    radio:{nome:'Rádio de mão', pede:'eletronica', custo:{eletronico:3, pilha:1, plastico:2}, faz:dar('radio')},
+    isca:{nome:'Isca de barulho (celular velho)', pede:'eletronica', custo:{radio:1, pilha:1, fita:1}, faz:armadilha('isca')},
   };
   const NOME_DO_CUSTO = t => t === 'tabua' ? 'tábua' : (Itens.CAT[t]?.nome || t).toLowerCase();
 
   /* ---------------------------------------------------------------- o que fica guardado no navegador */
   const VAZIO = () => ({xp:0, nivel:1, pontos:1, sabe:[], liberadas:[], pistas:[], linhas:{}});
+  const CHAVE = typeof Modo === 'object' ? Modo.chave('wo-progresso') : 'wo-progresso';
+  const criativo = () => typeof Modo === 'object' && Modo.criativo;
   let P = VAZIO();
   try {
-    const g = JSON.parse(localStorage.getItem('wo-progresso'));
+    const g = JSON.parse(localStorage.getItem(CHAVE));
     if (g){
       const n = (v, a, b, p) => Number.isFinite(v) ? preso(Math.floor(v), a, b) : p;
       P.xp = n(g.xp, 0, 1e7, 0); P.nivel = n(g.nivel, 1, 99, 1); P.pontos = n(g.pontos, 0, 99, 1);
@@ -77,15 +99,16 @@ const Progressao = (() => {
       if (g.linhas && typeof g.linhas === 'object') for (const [k, v] of Object.entries(g.linhas)) if (/^[a-z]{1,20}$/.test(k) && Number.isFinite(v)) P.linhas[k] = preso(v | 0, 0, 20);
     }
   } catch (e){}
-  const salvar = () => { try { localStorage.setItem('wo-progresso', JSON.stringify(P)); } catch (e){} };
+  const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(P)); } catch (e){} };
   const aviso = (t, d = 2) => NPCCena.ferramentas().api.aviso(t, d);
 
   const sabe = k => P.sabe.includes(k);
   const bonus = chave => P.sabe.reduce((s, k) => s + (HABILIDADES[k].efeito?.[chave] || 0), 0);
   const professor = prof => typeof Comunidade === 'object' && !!Comunidade?.temProfissao(prof);
   /* o professor da comunidade (de profissão "professor") deixa as habilidades comuns 1 ponto mais baratas */
-  const custoDe = k => { const h = HABILIDADES[k]; return Math.max(1, h.custo - (!h.rara && h.custo > 1 && professor('professor') ? 1 : 0)); };
+  const custoDe = k => { if (criativo()) return 0; const h = HABILIDADES[k]; return Math.max(1, h.custo - (!h.rara && h.custo > 1 && professor('professor') ? 1 : 0)); };
   function travaDe(k){
+    if (criativo()) return null;
     const h = HABILIDADES[k];
     if (h.rara && !P.liberadas.includes(k) && !professor(h.rara)) return 'rara: precisa de um(a) ' + PROFISSOES[h.rara].nome.toLowerCase() + ' na comunidade, ou do livro';
     if (h.pede && !sabe(h.pede)) return 'antes: ' + HABILIDADES[h.pede].nome;
@@ -121,18 +144,20 @@ const Progressao = (() => {
   /* ---------------------------------------------------------------- fabricar */
   function motivoDaReceita(id){
     const r = RECEITAS[id];
+    if (criativo()) return r.tora && !semTora() ? null : r.tora ? 'não há tora perto de você' : null;
     if (r.pede && !sabe(r.pede)) return 'precisa da habilidade ' + HABILIDADES[r.pede].nome;
     for (const [t, q] of Object.entries(r.custo)) if (Inventario.contar(t) < q) return 'falta ' + NOME_DO_CUSTO(t);
     if (r.machado && !(['machadinha', 'machado_placa'].includes($('arma').value) || Inventario.itens().some(i => i.tipo === 'arma' && ['machadinha', 'machado_placa'].includes(i.arma)))) return 'precisa de uma machadinha';
     if (r.tora){ const j = NPCCena.ferramentas().api.jog; if (typeof Lenha !== 'object' || !Lenha?.perto(j.x, j.z, 1.8).length) return 'não há tora perto de você'; }
     return null;
   }
+  const semTora = () => { const j = NPCCena.ferramentas().api.jog; return typeof Lenha !== 'object' || !Lenha?.perto(j.x, j.z, 1.8).length; };
   function fabricar(id){
     const r = RECEITAS[id], f = NPCCena.ferramentas(), m = f.mundo();
     if (motivoDaReceita(id)) return false;
     if (m.zumbis.some(z => Combate.vivo(z) && Math.hypot(z.x - f.api.jog.x, z.z - f.api.jog.z) < 6)){ aviso('Não dá para fabricar com zumbi por perto', 1.8); return false; }
     /* o gasto vem antes: o que sair da receita já pode usar o lugar que sobrou */
-    const gasto = Object.entries(r.custo);
+    const gasto = criativo() ? [] : Object.entries(r.custo);
     for (const [t, q] of gasto) Inventario.gastar(t, q);
     if (r.faz() === false){ for (const [t, q] of gasto) t === 'tabua' ? Cena.madeira(q) : Inventario.receber({tipo:t, n:q}); return false; }
     f.api.tocar('material', [f.api.jog.x, 1, f.api.jog.z], 'taco_pregos');
@@ -173,8 +198,12 @@ const Progressao = (() => {
       const ordem = Object.entries(RECEITAS).map(([id, r]) => ({id, r, motivo:motivoDaReceita(id)})).sort((a, b) => !!a.motivo - !!b.motivo);
       for (const {id, r, motivo} of ordem){
         const custo = Object.entries(r.custo).map(([t, q]) => q + ' ' + NOME_DO_CUSTO(t) + ' (tem ' + Inventario.contar(t) + ')').join(' · ') || (r.tora ? 'uma tora por perto' : '');
-        lista.push(cartao(r.nome, [[custo], [r.desc], [motivo ? 'Falta: ' + motivo : '', 'trava']], botao('Fabricar', () => fabricar(id), !!motivo)));
+        const faltando = Object.keys(r.custo).filter(t => t !== 'tabua' && Inventario.contar(t) < r.custo[t] && Itens.CAT[t]?.onde);
+        const onde = faltando.map(t => Itens.CAT[t].nome + ': ' + Itens.CAT[t].onde).join(' · ');
+        lista.push(cartao(r.nome, [[criativo() ? 'De graça no criativo' : custo], [r.desc], [motivo ? 'Falta: ' + motivo : '', 'trava'], [motivo && onde ? 'Onde achar — ' + onde : '']], botao('Fabricar', () => fabricar(id), !!motivo)));
       }
+      lista.push(el('h4', 'Matérias-primas'));
+      for (const [t, d] of Object.entries(Itens.CAT).filter(([, d]) => d.material)) lista.push(cartao(d.icone + ' ' + d.nome + ' · você tem ' + Inventario.contar(t), [[d.onde]]));
       return lista;
     }
     if (aba === 'comunidade') return typeof Comunidade === 'object' && Comunidade ? Comunidade.tela({el, botao, cartao}) : [el('p', 'A comunidade não está disponível.', 'nota')];

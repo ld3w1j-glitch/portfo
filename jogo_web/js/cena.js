@@ -280,6 +280,17 @@ const Cena = (() => {
       api.desenha(malhasDeArvore.get(a.id), api.matriz([a.x, 0, a.z], q, [a.escala, a.escala, a.escala]));
     }
   }
+  let plantasParadas = null;
+  function colhiveis(){
+    if (!plantasParadas){
+      const enfeites = BAIRRO ? [...blocosDeEnfeite.values()].flatMap(b => b.coisas) : decorado;
+      plantasParadas = enfeites.map(o => {
+        const especie = o.especie || String(o.id).split('@')[0];
+        return ['arbusto', 'flores', 'capim', 'bananeira', 'carro'].includes(especie) ? {tipo:especie, x:o.x, z:o.z, chave:o} : null;
+      }).filter(Boolean);
+    }
+    return [...plantasParadas, ...arvores.filter(a => a.estado === 'de pe' && a.id.startsWith('mangueira')).map(a => ({tipo:'mangueira', x:a.x, z:a.z, chave:a}))];
+  }
   function desenharVidros(cubo){ if (abrigo) Abrigo.vidros(abrigo, cubo, e && vendoDeFora ? casaEm(e.x, e.z) : null); }
   function desenharCorda(){
     if (!e || typeof Rapel !== 'object') return;
@@ -302,7 +313,9 @@ const Cena = (() => {
     if (BAIRRO) Object.assign(jog, {x:saidaDoBairro.x, z:saidaDoBairro.z, rumo:saidaDoBairro.rumo});
     e = null; saida = null; apertou.clear(); folga = 0; ultimoY = null; rotVista = null; altQuadril = null; rumoVisto = jog.rumo; yVisto = 0; anterior = null; quedaDosOlhos = 0; jog.y = 0;
     pregando = null; salto = null; pondo = null; jogando = 0; jogo = jog; if (!soEu){ if (abrigo) abrigo.zerar(); if (arm) Armadilhas.zerar(arm); }
-    mochila = Object.assign(Rapel.criarMochila(40, true), {madeira:4, kit:1});
+    const nada = typeof Modo === 'object' && Modo.sobrevivencia;
+    mochila = Object.assign(Rapel.criarMochila(nada ? 0 : 40, !nada), {madeira:nada ? 0 : 4, kit:nada ? 0 : 1});
+    if (nada && arm && !soEu) for (const k of Object.keys(arm.estoque)) arm.estoque[k] = 0;
   }
   let pregando = null, salto = null, jogo = null, luta_ = null, tempo = 0;
   /* outros módulos oferecem coisas para a tecla E: fn(e, jogo) -> null ou {tipo:'extra', pode, texto, faz} */
@@ -643,6 +656,6 @@ const Cena = (() => {
 
   function ligar(a){ api = a; }
 
-  return {nomeDoMapa:BAIRRO ? 'bairro' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
+  return {colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

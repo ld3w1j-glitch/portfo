@@ -19,12 +19,19 @@ const NPCs = (() => {
     ouveIsca:18, vaoNaIsca:2, notaArmadilha:.45,         /* quem anda com cuidado nota a armadilha à frente com essa chance */
     soltarComAjuda:3.5, mancando:.45, derrubadoPelaLata:2.6, danoLata:150,
     vida:100, vidaBaixa:35,
+    /* corpo sem roupa: quem é da facção, vendo, chama reforço pelo rádio; a patrulha chega depois */
+    vistaDoCorpo:14, notaCorpo:.7, chamada:3.5, reforco:120,
+    /* a patrulha de reforço enxerga mais longe e mais aberto, repara mais depressa e procura por mais tempo */
+    apurado:{alcance:1.35, abertura:1.25, ritmo:1.5, procura:3, raio:9, disfarce:1.8, armadilha:.8},
+    /* o drone: altura, velocidade, raio que enxerga no chão, tempo para reconhecer e bateria */
+    drone:{altura:6.5, velocidade:5, raio:5.5, tempo:1.2, repete:2, bateria:75},
     /* disfarce: com a roupa da facção, primeiro estranham; se você ficar, reconhecem que não é do grupo e cobram o brasão */
     estranha:2.0, reconhece:9, prazoBrasao:9, vistaDoDisfarce:14, fugiu:9,
     preparo:.58, bote:.26, depois:.62, mira:1.25, entreTiros:1.5, danoTiro:22, municaoChefe:4,
   };
   const FACCAO_EXTRA = {mantiqueira:{nome:'Força Mantiqueira', cores:['#17191D', '#2C3036', '#D9C27A']}};
   const IDS = ['mandu', 'tropeiros', 'asfalto', 'serra', 'safra', 'viralatas', 'mantiqueira'];
+  const COM_DRONE = ['mantiqueira', 'asfalto'];           /* provisório: a unidade especial e quem controla combustível e rodovia */
   const RIVAIS = [['asfalto', 'serra']];                  /* o que já está escrito no guia das facções */
   const RELACOES = {amiga:'amiga', desconfiada:'desconfiada', hostil:'hostil'};
   const PAPEIS = ['chefe', 'frente', 'olheiro'];
@@ -40,7 +47,7 @@ const NPCs = (() => {
   const rivais = (a, b) => RIVAIS.some(r => r.includes(a) && r.includes(b) && a !== b);
 
   function criar(){
-    return {lista:[], recados:[], eventos:[], tempo:0, prox:0, grupo:0, conhecidas:new Map(), disfarce:null, disfarceQuebrado:{}, temBrasao:null, relacao:Object.fromEntries(IDS.map(f => [f, 'hostil']))};
+    return {lista:[], recados:[], eventos:[], reforcos:[], drones:[], tempo:0, prox:0, grupo:0, conhecidas:new Map(), disfarce:null, disfarceQuebrado:{}, temBrasao:null, relacao:Object.fromEntries(IDS.map(f => [f, 'hostil']))};
   }
   const evento = (S, tipo, mais = {}) => S.eventos.push({tipo, ...mais});
   const vivo = n => n.estado !== 'morto';
@@ -88,12 +95,15 @@ const NPCs = (() => {
   }
   const memoria = (n, chave) => { let p = n.percep.get(chave); if (!p) n.percep.set(chave, p = {v:0, inicio:null}); return p; };
 
+  const alcanceDe = (n, noite) => (noite ? N.alcanceNoite : N.alcance) * (n.apurado ? N.apurado.alcance : 1);
+  const aberturaDe = n => N.meiaAbertura * (n.apurado ? N.apurado.abertura : 1);
+
   /* quanto ele enxerga daquele alvo neste instante: 0 = nada. Devolve o ritmo da barra (por segundo) */
   function ritmoDeVisao(S, n, a, w){
-    const d = dist(n, a), alcance = w.noite ? N.alcanceNoite : N.alcance;
+    const d = dist(n, a), alcance = alcanceDe(n, w.noite);
     if (d > alcance) return 0;
     const abre = Math.abs(angulo(rumoAte(n, a) - n.rumo)), colado = d < N.encostado && abre < 2.1;
-    if (abre > N.meiaAbertura && !colado) return 0;
+    if (abre > aberturaDe(n) && !colado) return 0;
     if (!w.visao(n, a, (a.y || 0) + (a.agachado ? .95 : 1.45))) return 0;
     let r = d < 4 ? 3.2 : lerp(1.5, .2, preso((d - 4) / (alcance - 4), 0, 1));
     r *= a.correndo && a.andando ? 1.8 : a.andando ? 1 : .7;
@@ -101,6 +111,7 @@ const NPCs = (() => {
     if (a.espiando) r *= .45;                                                 /* só um pedaço à mostra */
     if (abre > .55 && !colado) r *= .55;                                      /* no canto do olho demora mais */
     if (w.noite) r *= .7;
+    if (n.apurado) r *= N.apurado.ritmo;
     if (['procurando', 'avancando', 'investigando', 'abrigado', 'combate'].includes(n.estado)) r *= 2;   /* já está de olho */
     return r;
   }
@@ -190,7 +201,7 @@ const NPCs = (() => {
     const j = w.jogador, d = dist(n, j), abre = Math.abs(angulo(rumoAte(n, j) - n.rumo));
     const ve = d < N.vistaDoDisfarce && (abre < N.meiaAbertura || d < 2 || n.estado === 'estranhando' && abre < 2.2) && w.visao(n, j, (j.y || 0) + (j.agachado ? .95 : 1.45));
     /* de perto repara mais depressa; o chefe, que conhece cada um, mais ainda; abaixado ou de longe, menos */
-    if (ve) n.reparo += dt * (d < 4 ? 1.6 : d > 9 ? .5 : 1) * (n.papel === 'chefe' ? 1.5 : 1) * (j.agachado ? .75 : 1);
+    if (ve) n.reparo += dt * (d < 4 ? 1.6 : d > 9 ? .5 : 1) * (n.papel === 'chefe' ? 1.5 : 1) * (j.agachado ? .75 : 1) * (n.apurado ? N.apurado.disfarce : 1);
     else n.reparo = Math.max(0, n.reparo - dt * .8);
     if (n.estado !== 'estranhando'){
       if (n.reparo >= N.estranha){ muda(n, 'estranhando'); fala(S, n, w.temBrasao?.(n.fac) ? 'Ué… de que turma você é?' : 'Estranho… nunca te vi por aqui.', 2.6, 'voz'); }
@@ -237,7 +248,7 @@ const NPCs = (() => {
     for (const i of w.armadilhas?.() || []){
       if (n.notadas.has(i) || dist(n, i) > 2.8 || Math.abs(angulo(rumoAte(n, i) - n.rumo)) > .9) continue;
       n.notadas.add(i);
-      if (conhecidas(S, n.fac).has(i) || Math.random() >= N.notaArmadilha) continue;
+      if (conhecidas(S, n.fac).has(i) || Math.random() >= (n.apurado ? N.apurado.armadilha : N.notaArmadilha)) continue;
       conhecidas(S, n.fac).add(i); fala(S, n, 'Cuidado! Armadilha aqui!', 2, 'voz');
     }
   }
@@ -399,6 +410,91 @@ const NPCs = (() => {
     return true;
   }
 
+  /* ---------------------------------------------------------------- o corpo sem roupa, o reforço e o drone */
+  const PODE_REPARAR = ['rotina', 'curioso', 'investigando', 'voltando', 'procurando', 'avancando', 'desconfiado', 'estranhando'];
+  function olharOsCorpos(S, n, dt, w){
+    if (!PODE_REPARAR.includes(n.estado) || n.contraZumbi) return;
+    const corpo = S.lista.find(o => {
+      if (vivo(o) || o.fac !== n.fac || o.civil || !o.despido || o.achado) return false;
+      const d = dist(n, o), abre = Math.abs(angulo(rumoAte(n, o) - n.rumo));
+      return d < N.vistaDoCorpo * (n.apurado ? N.apurado.alcance : 1) && (abre < aberturaDe(n) || d < 2) && w.visao(n, o, .3);
+    });
+    if (!corpo){ n.notando = 0; return; }
+    n.notando = (n.notando || 0) + dt;
+    if (n.notando >= N.notaCorpo){ n.notando = 0; acharCorpo(S, n, corpo, w); }
+  }
+  function acharCorpo(S, n, corpo, w){
+    corpo.achado = true;
+    const onde = {x:corpo.x, z:corpo.z}, aliados = S.lista.filter(o => o !== n && vivo(o) && !parado(o) && o.fac === n.fac);
+    /* chama quem tem rádio: ele mesmo ou um do lado, que ouve o grito */
+    const quem = n.radio ? n : aliados.filter(o => o.radio && dist(o, n) < N.grito).sort((a, b) => dist(a, n) - dist(b, n))[0] || null;
+    if (quem === n) fala(S, n, '📻 Achei um dos nossos sem a roupa! Manda reforço!', N.chamada, 'radio');
+    else { fala(S, n, 'ACHARAM UM DOS NOSSOS! LEVARAM A ROUPA!', 2.6, 'grito'); w.barulho(n, N.barulhoDoGrito); }
+    if (quem){
+      quem.chamada = {t:N.chamada + (quem === n ? 0 : 1.2), onde, falou:quem === n};
+      evento(S, 'chamando', {n:quem});
+    } else evento(S, 'semRadio', {n});
+    /* quem está perto vem ver; quem achou vai até o corpo e procura em volta */
+    for (const o of aliados) if (dist(o, n) < N.grito || o.radio && n.radio) S.recados.push({para:o.id, de:n.id, chave:'eu', onde, quando:S.tempo + 1.2, reforco:false});
+    n.alvo = 'eu'; n.ultimo = {...onde, t:S.tempo}; n.vaga = null; n.busca = null; muda(n, 'avancando');
+  }
+  /* a chamada leva uns segundos: se quem fala cair antes de terminar, ninguém vem */
+  function passoDaChamada(S, n, dt){
+    const c = n.chamada; if (!c || n.estado === 'cambaleando' || IMPEDIDO.includes(n.estado)) return;
+    c.t -= dt;
+    if (!c.falou && c.t <= N.chamada){ c.falou = true; fala(S, n, '📻 Acharam um dos nossos sem a roupa! Manda reforço!', N.chamada, 'radio'); }
+    if (c.t > 0) return;
+    n.chamada = null;
+    if (S.reforcos.some(r => r.fac === n.fac)){ fala(S, n, '📻 Entendido, já estão a caminho.', 2.2, 'radio'); return; }
+    S.reforcos.push({fac:n.fac, onde:c.onde, quando:S.tempo + N.reforco});
+    evento(S, 'reforcoPedido', {n, fac:n.fac});
+  }
+  /* a patrulha que chega: todos com rádio e com o olhar apurado, indo direto para onde está o corpo */
+  function patrulha(S, fac, pontos, onde, armas = 'padrao'){
+    const grupo = ++S.grupo;
+    return pontos.map((q, i) => {
+      const n = novo(S, {fac, papel:PAPEIS[i % 3], x:q.x, z:q.z, rumo:rumoAte(q, onde), armas, radio:'todos', grupo});
+      n.apurado = true; n.relacao = S.relacao[fac] === 'amiga' ? 'desconfiada' : 'hostil';
+      n.posto = {x:onde.x, z:onde.z, rumo:n.rumo}; n.ultimo = {x:onde.x, z:onde.z, t:S.tempo}; n.alvo = 'eu';
+      const a = i * 2.1; n.vaga = {x:onde.x + Math.sin(a) * 2.4, z:onde.z + Math.cos(a) * 2.4, esperou:0};
+      muda(n, 'avancando');
+      return n;
+    });
+  }
+  function soltarDrone(S, fac, de, onde){
+    if (!COM_DRONE.includes(fac)) return null;
+    const d = {id:++S.prox, fac, x:de.x, z:de.z, y:1.5, centro:{x:onde.x, z:onde.z}, giro:0, abre:2, sentido:1, bateria:N.drone.bateria, vendo:0, viu:false, avisouEm:-99, rumo:0};
+    S.drones.push(d); return d;
+  }
+  /* o drone voa em voltas cada vez mais abertas em volta do último lugar. w.escondidoDoAlto diz se há telhado ou copa em cima */
+  function passoDosDrones(S, dt, w){
+    const D = N.drone;
+    for (let i = S.drones.length - 1; i >= 0; i--){
+      const d = S.drones[i];
+      d.bateria -= dt;
+      if (d.bateria <= 0){ S.drones.splice(i, 1); evento(S, 'droneFoi', {d}); continue; }
+      const j = w.jogador, com = S.disfarce === d.fac && !S.disfarceQuebrado?.[d.fac];          /* com a roupa deles, do alto parece um deles */
+      const raio = D.raio * (j.agachado ? .75 : 1);
+      d.viu = !j.morto && !com && Math.hypot(j.x - d.x, j.z - d.z) < raio && !w.escondidoDoAlto?.(j);
+      d.vendo = d.viu ? Math.min(D.tempo, d.vendo + dt) : Math.max(0, d.vendo - dt * .6);
+      const achou = d.viu && d.vendo >= D.tempo;
+      if (achou){
+        d.centro = {x:j.x, z:j.z}; d.abre = 1.2; d.sentido = 1;
+        if (S.tempo - d.avisouEm > D.repete){
+          if (d.avisouEm < 0 || S.tempo - d.avisouEm > 12) evento(S, 'droneViu', {d});
+          d.avisouEm = S.tempo;
+          for (const o of S.lista) if (vivo(o) && !parado(o) && o.fac === d.fac) S.recados.push({para:o.id, de:o.id, chave:'eu', onde:{x:j.x, z:j.z}, quando:S.tempo + .4, reforco:false});
+        }
+      }
+      d.giro += dt * D.velocidade * .8 / Math.max(2, d.abre);
+      if (!d.viu){ d.abre += dt * .45 * d.sentido; if (d.abre > 15) d.sentido = -1; else if (d.abre < 2) d.sentido = 1; }
+      const alvo = d.viu ? d.centro : {x:d.centro.x + Math.sin(d.giro) * d.abre, z:d.centro.z + Math.cos(d.giro) * d.abre};
+      const dx = alvo.x - d.x, dz = alvo.z - d.z, falta = Math.hypot(dx, dz), anda = Math.min(falta, D.velocidade * dt);
+      if (falta > .01){ d.x += dx / falta * anda; d.z += dz / falta * anda; d.rumo = Math.atan2(dx, dz); }
+      d.y += (D.altura - d.y) * (1 - Math.exp(-1.2 * dt));
+    }
+  }
+
   /* ---------------------------------------------------------------- a cabeça de cada um */
   function pensar(S, n, dt, w){
     n.tempo += dt; n.pisca = Math.max(0, n.pisca - dt); n.descanso = Math.max(0, n.descanso - dt);
@@ -434,6 +530,7 @@ const NPCs = (() => {
     if (n.contraZumbi && (!w.zumbiVivo(n.contraZumbi) || dist(n, n.contraZumbi) > 8)) n.contraZumbi = null;
     olharOChao(S, n, w); ouvirIsca(S, n, w);
     desconfiarDoDisfarce(S, n, dt, w);
+    olharOsCorpos(S, n, dt, w); passoDaChamada(S, n, dt);
     if (!n.contraZumbi && !['susto', 'fugindo', 'cambaleando', 'pulando', 'socorrendo', ...IMPEDIDO].includes(n.estado)){
       const z = zumbiPerto(n, w, 4.2);
       if (z && !(vendo && dist(n, vendo) < dist(n, z))){ n.contraZumbi = z; if (!OCUPADO.includes(n.estado)){ muda(n, 'combate'); fala(S, n, 'Zumbi!', 1.2, 'voz'); } }
@@ -538,7 +635,7 @@ const NPCs = (() => {
       case 'avancando': {
         if (!n.ultimo){ muda(n, 'voltando'); break; }
         const meta = n.vaga || n.ultimo, d = andar(S, n, meta, N.andar, dt, w, n.vaga && dist(n, meta) < .8 ? rumoAte(n, n.ultimo) : undefined);
-        if (d < .7 || n.tempo > 16){
+        if (d < .7 || n.tempo > (n.apurado ? 40 : 16)){
           if (n.vaga){ girar(n, rumoAte(n, n.ultimo), 4, dt); n.vaga.esperou += dt; if (n.vaga.esperou > 1.2){ n.vaga = null; muda(n, 'procurando'); } }
           else muda(n, 'procurando');
         }
@@ -549,11 +646,11 @@ const NPCs = (() => {
         if (!n.busca || dist(n, n.busca) < .6 || (n.busca.t -= dt) < 0){
           const primeiro = !n.busca && dist(n, n.ultimo) > 1;
           let q = n.ultimo;
-          if (!primeiro) for (let k = 0; k < 8; k++){ const a = Math.random() * 6.28, r = 1.5 + Math.random() * 4.5, c = {x:n.ultimo.x + Math.sin(a) * r, z:n.ultimo.z + Math.cos(a) * r}; if (w.livre(c.x, c.z)){ q = c; break; } }
+          if (!primeiro) for (let k = 0; k < 8; k++){ const a = Math.random() * 6.28, r = 1.5 + Math.random() * (n.apurado ? N.apurado.raio : 4.5), c = {x:n.ultimo.x + Math.sin(a) * r, z:n.ultimo.z + Math.cos(a) * r}; if (w.livre(c.x, c.z)){ q = c; break; } }
           n.busca = {x:q.x, z:q.z, t:4.5};
         }
         andar(S, n, n.busca, N.andar * .85, dt, w);
-        if (n.tempo > N.procura){ n.busca = null; for (const p of n.percep.values()){ p.v = 0; p.sabe = false; p.inicio = null; } fala(S, n, 'Sumiu. De volta ao posto.', 1.8); muda(n, 'voltando'); }
+        if (n.tempo > N.procura * (n.apurado ? N.apurado.procura : 1)){ n.busca = null; for (const p of n.percep.values()){ p.v = 0; p.sabe = false; p.inicio = null; } fala(S, n, 'Sumiu. De volta ao posto.', 1.8); muda(n, 'voltando'); }
         break;
       }
       case 'combate': {
@@ -561,7 +658,7 @@ const NPCs = (() => {
         if (!a){ n.contraZumbi = null; muda(n, n.ultimo ? 'procurando' : 'voltando'); break; }
         if (a.chave === 'eu' && rel(S, n) === 'desconfiada'){ n.paciencia = N.desconfia; muda(n, 'desconfiado'); break; }
         const d = dist(n, a), enxerga = w.visao(n, a, (a.y || 0) + (a.agachado ? .95 : 1.3));
-        if (enxerga && d < N.alcance){ n.semVer = 0; if (!a.zumbi) n.ultimo = {x:a.x, z:a.z, t:S.tempo}; }
+        if (enxerga && d < alcanceDe(n, false)){ n.semVer = 0; if (!a.zumbi) n.ultimo = {x:a.x, z:a.z, t:S.tempo}; }
         else n.semVer += dt;
         if (n.semVer > 1.6){ n.busca = null; n.vaga = null; muda(n, 'procurando'); fala(S, n, 'Pra onde foi?', 1.4, 'voz'); break; }
         /* o grupo fica sabendo onde o alvo está */
@@ -651,6 +748,8 @@ const NPCs = (() => {
      golpearJogador, tiroNoJogador, golpearZumbi, tiroNoZumbi} */
   function passo(S, dt, w){
     S.tempo += dt; S.disfarce = w.jogador.disfarce || null; S.temBrasao = w.temBrasao || null;
+    for (let i = S.reforcos.length - 1; i >= 0; i--) if (S.reforcos[i].quando <= S.tempo){ const r = S.reforcos.splice(i, 1)[0]; evento(S, 'reforco', {fac:r.fac, onde:r.onde}); }
+    passoDosDrones(S, dt, w);
     for (let i = S.recados.length - 1; i >= 0; i--) if (S.recados[i].quando <= S.tempo){ const r = S.recados.splice(i, 1)[0], n = porId(S, r.para); if (n) receber(S, n, r); }
     for (const n of S.lista){
       const eraCorrendo = n.estado === 'fugindo';
@@ -684,5 +783,5 @@ const NPCs = (() => {
     avisando:'avisando o grupo', avancando:'cercando o último lugar visto', procurando:'procurando', combate:'em luta', preparando:'vai golpear', atacando:'golpeando', recuperando:'em luta', mirando:'MIRANDO', cambaleando:'cambaleou', pulando:'pulando', preso:'preso na armadilha', derrubado:'derrubado', levantando:'levantando', socorrendo:'indo soltar um companheiro', estranhando:'estranhando você', cobrando:'COBRANDO O BRASÃO', ferido:'ferido, pedindo ajuda', cliente:'pedindo ajuda', morto:'caído'};
   const emAlerta = n => !['estranhando', 'cobrando', 'rotina', 'curioso', 'investigando', 'voltando', 'desconfiado', 'ferido', 'cliente', 'morto'].includes(n.estado);
 
-  return {responderBrasao, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta};
+  return {patrulha, soltarDrone, COM_DRONE, alcanceDe, aberturaDe, responderBrasao, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta};
 })();

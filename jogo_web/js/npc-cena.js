@@ -144,6 +144,19 @@ const NPCCena = (() => {
     return {rot, jeito, pressa};
   }
 
+  /* levaram peças do corpo: ele é remontado só com o que sobrou. Sem blusa ou sem calça, fica de roupa de banho nessa parte */
+  function vestirCorpo(n){
+    const resta = n.vestia.filter(p => n.saque.includes(p));
+    if (resta.length === (n.restava ?? n.vestia.length)) return;
+    n.restava = resta.length;
+    if (n.vestia.some(p => (p.slot === 'camisa' || p.slot === 'calca') && !resta.includes(p))) n.despido = true;       /* é isso que os dele estranham */
+    const outro = {boneco:Pecas.corpoDespido(dono(n).boneco, Object.fromEntries(resta.map(p => [p.slot, p]))), modelos:{}};
+    const arma = n.saque.some(i => i.tipo === 'arma') ? n.arma : 'nenhum';
+    const novas = new Map(f.meuModelo(arma, 'andando', false, outro).pecas.map(p => [p.nome, p])), troca = p => novas.get(p.nome) || p;
+    n.pecasDoCorpo = n.pecasDoCorpo.map(troca);
+    n.partes = n.partes.map(x => ({...x, peca:troca(x.peca)}));
+  }
+
   function posar(n, dt){
     if (!NPCs.vivo(n)){
       if (!n.rag && n.partes){
@@ -155,6 +168,7 @@ const NPCCena = (() => {
         n.partes = Ragdoll.pecas(n.rag).map((p, i) => ({peca:n.pecasDoCorpo[i], t:p.t, q:p.q}));
         n.centro = Ragdoll.onde(n.rag, 'torax').slice(); n.x = n.centro[0]; n.z = n.centro[2];
       }
+      if (n.vestia && n.pecasDoCorpo) vestirCorpo(n);
       return;
     }
     const p = pose(n), md = f.meuModelo(n.estado === 'ferido' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
@@ -207,7 +221,7 @@ const NPCCena = (() => {
         if (!o.aberta && !o.quebrada){ abrigo.usarPorta(o, []); f.api.tocar('material', [o.x, 1.1, o.z], 'taco_pregos'); }
         return true;
       },
-      livre, empurra:(n, r) => f.api.empurrar(n, r), barulho:(onde, raio) => Combate.barulho(m, onde, raio),
+      escondidoDoAlto, livre, empurra:(n, r) => f.api.empurrar(n, r), barulho:(onde, raio) => Combate.barulho(m, onde, raio),
       golpearJogador(n){ m.eventos.length = 0; Combate.golpearJogador(m, n, ultimaPos); f.tratarEventos(m.eventos); },
       tiroNoJogador(n, dano){
         if (m.jog.morto) return;
@@ -251,11 +265,77 @@ const NPCCena = (() => {
       } else if (e.tipo === 'morreu'){
         f.api.tocar('zumbi', [e.n.x, 1.4, e.n.z], 'morte', false);
       } else if (e.tipo === 'bloqueou') f.api.tocar('material', [e.n.x, 1.3, e.n.z], e.n.arma);
+      else if (e.tipo === 'chamando') f.api.aviso('📻 Estão chamando reforço! Derrube quem está no rádio antes de terminar', 3);
+      else if (e.tipo === 'semRadio') f.api.aviso('Acharam o corpo, mas ninguém por perto tinha rádio', 2.6);
+      else if (e.tipo === 'reforcoPedido') f.api.aviso('📻 ' + NPCs.nomeDaFaccao(e.fac) + ': reforço a caminho, chega em 2 minutos', 3.2);
+      else if (e.tipo === 'reforco') chegarReforco(e.fac, e.onde);
+      else if (e.tipo === 'droneViu') f.api.aviso('🛸 O drone te viu! Entre numa casa ou fique embaixo de uma árvore', 3);
+      else if (e.tipo === 'droneFoi') f.api.aviso('🛸 O drone ficou sem bateria e foi embora', 2.6);
       else if (e.tipo === 'relacao'){
         f.api.aviso(NPCs.nomeDaFaccao(e.fac) + ' agora é hostil com você' + (e.motivo === 'agressao' ? ' (você agrediu)' : ''), 2.6);
         atualizarPainel();
       }
     }
+  }
+
+  /* ---------------------------------------------------------------- a patrulha de reforço e o drone */
+  /* por onde ela entra: longe de você, de preferência fora da sua vista, a uma boa caminhada do corpo */
+  function entrada(onde){
+    const jog = f.api.jog; let melhor = null, nota = -1e9;
+    for (const r of [30, 25, 20, 16, 12]) for (let a = 0; a < 6.28; a += .35){
+      const q = {x:onde.x + Math.sin(a) * r, z:onde.z + Math.cos(a) * r}; if (!livre(q.x, q.z)) continue;
+      const d = Math.hypot(q.x - jog.x, q.z - jog.z), escondido = ateOnde(jog, 1.6, q, 1.2) < 1;
+      const v = Math.min(d, 30) + (escondido ? 14 : 0) + r * .4 - (d < 12 ? 60 : 0);
+      if (v > nota){ nota = v; melhor = q; }
+    }
+    return melhor || lugar(onde.x + 12, onde.z + 12);
+  }
+  function chegarReforco(fac, onde){
+    const q = entrada(onde), quantos = Math.max(0, Math.min(3, 14 - S.lista.filter(NPCs.vivo).length));
+    const pontos = []; for (let i = 0; i < quantos; i++) pontos.push(lugar(q.x + [0, -2, 2][i], q.z + [0, 1.5, 1.5][i]));
+    if (!pontos.length) return;
+    NPCs.patrulha(S, fac, pontos, onde, $('npcArmas')?.value || 'padrao');
+    for (const n of S.lista) if (!n.partes) posar(n, 1);
+    const drone = NPCs.soltarDrone(S, fac, pontos[0], onde);
+    f.api.aviso('📻 Chegou uma patrulha de busca: ' + NPCs.nomeDaFaccao(fac) + (drone ? ' (com drone)' : ''), 3.4);
+  }
+  /* telhado ou copa em cima: o drone não enxerga */
+  function escondidoDoAlto(p){
+    if (Cena.casaEm?.(p.x, p.z)) return true;
+    return (Cena.arvores?.() || []).some(a => a.estado === 'de pe' && Math.hypot(p.x - a.x, p.z - a.z) < 1.8 * (a.escala || 1));
+  }
+  function desenharDrones(){
+    for (const d of S.drones){
+      const api = f.api, q = api.qy(d.rumo), cor = FACCOES[d.fac]?.cores[2] || '#D9C27A';
+      const em = (x, y, z) => { const v = api.girar(q, [x, y, z]); return [d.x + v[0], d.y + Math.sin(S.tempo * 3 + d.id) * .06 + v[1], d.z + v[2]]; };
+      api.cubo(em(0, 0, 0), q, [.3, .11, .36], '#23262B', 0); api.cubo(em(0, .07, -.02), q, [.18, .04, .22], cor, 0);
+      api.cubo(em(0, -.09, .11), q, [.09, .09, .09], '#101216', 0); api.cubo(em(0, -.09, .165), q, [.045, .045, .02], d.viu ? '#FF2A20' : '#3FBF74', 1);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]){
+        api.risco(em(sx * .12, 0, sz * .13), em(sx * .32, .02, sz * .33), .045, '#3A3D45', 0);
+        api.cubo(em(sx * .32, .06, sz * .33), q, [.07, .07, .07], '#101216', 0);
+        const gira = api.qy(S.tempo * 38 * sx * sz);
+        api.cubo(em(sx * .32, .11, sz * .33), gira, [.34, .012, .045], '#9AA0A8', 0);
+      }
+      if (Math.sin(S.tempo * 7) > .3) api.cubo(em(0, .1, -.17), q, [.05, .03, .04], '#FF3A28', 1);
+      /* o círculo no chão mostra onde a câmera dele está olhando */
+      const raio = NPCs.N.drone.raio, tom_ = d.viu ? '#FF4A36' : '#FFD23A';
+      for (let i = 0; i < 28; i += 2){
+        const p = k => { const a = k / 28 * 6.2832; return [d.x + Math.sin(a) * raio, .07, d.z + Math.cos(a) * raio]; };
+        api.risco(p(i), p(i + 1), .05, tom_, 1);
+      }
+    }
+  }
+  /* o relógio do reforço e a bateria do drone, no alto da tela */
+  let faixa = null, textoDaFaixa = '';
+  const relogioDe = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  function faixaDoReforco(){
+    const linhas = [
+      ...S.reforcos.map(r => '📻 Reforço (' + NPCs.nomeDaFaccao(r.fac) + ') chega em ' + relogioDe(Math.max(0, r.quando - S.tempo))),
+      ...S.drones.map(d => '🛸 Drone (' + NPCs.nomeDaFaccao(d.fac) + ')' + (d.viu ? ' TE VIU' : ' procurando') + ' · bateria ' + relogioDe(d.bateria)),
+    ];
+    if (!faixa){ faixa = document.createElement('div'); faixa.id = 'faixaDoReforco'; faixa.hidden = true; document.querySelector('.tela').append(faixa); }
+    const texto = linhas.join('\n'); faixa.hidden = !texto;
+    if (texto !== textoDaFaixa){ textoDaFaixa = texto; faixa.textContent = texto; }
   }
 
   /* um módulo novo com defeito não derruba o jogo: ele é desligado e o erro aparece na tela, para ser corrigido */
@@ -307,9 +387,10 @@ const NPCCena = (() => {
           if (r && r.t < melhor.t) melhor = {t:r.t, tipo:'zumbi', zumbi:n, peca:p.peca.nome, n:f.api.girar(p.q, r.n)};
         }
       }
-      return melhor;
+      return gancho.caca ? gancho.caca.raio(o, d, melhor) : melhor;
     },
     atingir(n, parte, golpe, ponto, dir){
+      if (n.bicho) return gancho.caca.atingir(n, parte, golpe);
       const r = NPCs.acertar(S, n, parte, golpe, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}));
       if (r?.matou) n.impulso = {dir:[dir[0], Math.max(.12, dir[1] + .1), dir[2]], forca:golpe.tiro ? 3 : golpe.forte ? 4.4 : 3};
       contar();
@@ -330,11 +411,13 @@ const NPCCena = (() => {
     vida:null,                                       /* inventario.js */
     cobertura:null,                                  /* cobertura.js */
     lenha:null,                                      /* lenha.js */
+    caca:null,                                       /* caca.js */
     extras:[],                                       /* itens, mochila, lenha, progressão, comunidade: {passo, desenhar, zerar} */
     telas:[],                                        /* cada uma responde se está aberta */
     telaAberta:() => gancho.telas.some(t => t()),
     desenhar(){
       cadaExtra('desenhar');
+      desenharDrones();
       if (!S.lista.length) return;
       for (const n of S.lista){
         if (!n.partes) continue;
@@ -353,9 +436,9 @@ const NPCCena = (() => {
   function leque(n){
     const agora = performance.now();
     if (n.leque && agora - n.leque.quando < 90) return n.leque.pontos;
-    const alcance = $('noite').checked ? NPCs.N.alcanceNoite : NPCs.N.alcance, pontos = [];
+    const alcance = NPCs.alcanceDe(n, $('noite').checked), abertura = NPCs.aberturaDe(n), pontos = [];
     for (let i = 0; i <= RAIOS; i++){
-      const a = n.rumo - NPCs.N.meiaAbertura + 2 * NPCs.N.meiaAbertura * i / RAIOS;
+      const a = n.rumo - abertura + 2 * abertura * i / RAIOS;
       const fim = {x:n.x + Math.sin(a) * alcance, z:n.z + Math.cos(a) * alcance};
       /* na altura do peito: é o que uma pessoa em pé esconde ou mostra */
       const t = ateOnde(n, 1.3, fim, 1.3);
@@ -374,7 +457,7 @@ const NPCCena = (() => {
       /* o arco de dentro: aparecer de repente aqui perto é o que assusta */
       const r = NPCs.N.susto.distancia;
       for (let i = 0; i < 14; i++){
-        const ponto = k => { const a = n.rumo - NPCs.N.meiaAbertura + 2 * NPCs.N.meiaAbertura * k / 14, d = Math.min(r, Math.hypot(p[Math.round(k * RAIOS / 14)][0] - n.x, p[Math.round(k * RAIOS / 14)][2] - n.z)); return [n.x + Math.sin(a) * d, .07, n.z + Math.cos(a) * d]; };
+        const ponto = k => { const a = n.rumo - NPCs.aberturaDe(n) + 2 * NPCs.aberturaDe(n) * k / 14, d = Math.min(r, Math.hypot(p[Math.round(k * RAIOS / 14)][0] - n.x, p[Math.round(k * RAIOS / 14)][2] - n.z)); return [n.x + Math.sin(a) * d, .07, n.z + Math.cos(a) * d]; };
         if (i % 2 === 0) f.api.risco(ponto(i), ponto(i + 1), .03, cor, 1);
       }
     }
@@ -385,6 +468,8 @@ const NPCCena = (() => {
     for (const n of S.lista){
       if (!NPCs.vivo(n) || !n.ultimo || !NPCs.emAlerta(n)) continue;
       if (feitos.some(q => Math.hypot(q.x - n.ultimo.x, q.z - n.ultimo.z) < .6)) continue;
+      /* em cima de você o cubo ficaria na altura dos olhos e taparia a tela em 1ª pessoa */
+      if (Math.hypot(n.ultimo.x - f.api.jog.x, n.ultimo.z - f.api.jog.z) < 1.2) continue;
       feitos.push(n.ultimo);
       const {x, z} = n.ultimo, cor = FACCOES[n.fac]?.cores[2] || '#D9C27A';
       f.api.risco([x, .05, z], [x, 1.5, z], .05, '#FF4A36', 1);
@@ -412,7 +497,7 @@ const NPCCena = (() => {
       if (!pensa) continue;
       /* de longe, só o essencial: senão um letreiro tapa o outro */
       const longe = ponto.longe > 10; nome.hidden = longe;
-      const titulo = n.civil ? 'Sobrevivente sem lado' : NPCs.nomeDaFaccao(n.fac) + ' · ' + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '');
+      const titulo = n.civil ? 'Sobrevivente sem lado' : NPCs.nomeDaFaccao(n.fac) + ' · ' + (n.apurado ? 'reforço, ' : '') + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '');
       if (nome.textContent !== titulo){ nome.textContent = titulo; nome.style.color = corDaFaccao(n.fac); }
       const alerta = NPCs.emAlerta(n), nivel = alerta ? 1 : n.nivel;
       barra.firstChild.style.width = Math.round(preso(nivel, 0, 1) * 100) + '%'; barra.firstChild.style.background = corDe(n);
@@ -430,7 +515,7 @@ const NPCCena = (() => {
     }
   }
   const rotulos = new Map();
-  function laco(){ if (f) letreiros(); requestAnimationFrame(laco); }
+  function laco(){ if (f){ letreiros(); faixaDoReforco(); } requestAnimationFrame(laco); }
 
   /* ---------------------------------------------------------------- o painel de teste */
   /* um lugar livre perto de um ponto */
@@ -483,6 +568,30 @@ const NPCCena = (() => {
     botao('npcSoltar', () => grupo(sel.value, 3));
     botao('npcSoltarUm', () => grupo(sel.value, 1));
     botao('npcRivais', () => { grupo('asfalto', 3, [-9, 13], [8, 13]); grupo('serra', 3, [8, 13], [-9, 13]); });
+    /* corpo sem roupa à frente e um da facção, com rádio, andando na direção dele (de costas para você) */
+    $('npcCorpo')?.addEventListener('click', () => {
+      if (podeSoltar()){
+        const jog = f.api.jog, fac = sel.value, ja = new Set(S.lista), F = [Math.sin(jog.rumo), Math.cos(jog.rumo)];
+        const ponto = d => lugar(jog.x + F[0] * d, jog.z + F[1] * d), no = ponto(13), dele = ponto(7);
+        const morto = NPCs.novo(S, {fac, papel:'olheiro', x:no.x, z:no.z, rumo:jog.rumo + 1.6, radio:'ninguem'});
+        posar(morto, 1);
+        morto.vida = 0; morto.estado = 'morto'; morto.sombra.morto = true;
+        if (typeof Inventario === 'object' && Inventario){ Inventario.saqueDe(morto); morto.saque = morto.saque.filter(i => i.slot !== 'camisa' && i.slot !== 'calca'); }
+        NPCs.novo(S, {fac, papel:'frente', x:dele.x, z:dele.z, rumo:Math.atan2(no.x - dele.x, no.z - dele.z), radio:'todos'});
+        for (const n of S.lista) if (!ja.has(n) && !n.partes) posar(n, 1);
+      }
+      $('npcCorpo').blur();
+    });
+    $('npcReforco')?.addEventListener('click', () => {
+      if (podeSoltar()){
+        if (S.reforcos.length) for (const r of S.reforcos) r.quando = S.tempo;
+        else {
+          const jog = f.api.jog, fac = sel.value, onde = lugar(jog.x + Math.sin(jog.rumo) * 6, jog.z + Math.cos(jog.rumo) * 6);
+          chegarReforco(fac, onde);
+        }
+      }
+      $('npcReforco').blur();
+    });
     $('npcTirar').addEventListener('click', () => { S = Object.assign(NPCs.criar(), {relacao:S.relacao}); ultimaPos = null; gancho.eventos?.zerar(); $('npcTirar').blur(); });
     for (const id of ['npcArmas', 'npcRadio']) $(id).addEventListener('change', () => $(id).blur());
     for (const id of ['npcVisao', 'npcPensa']){
@@ -519,6 +628,8 @@ const NPCCena = (() => {
   }
   const estilo = document.createElement('style');
   estilo.textContent = `.npcRotulo{position:absolute;transform:translate(-50%,-100%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;text-shadow:0 1px 3px #000;font:700 11px Inter,system-ui,sans-serif;white-space:nowrap;z-index:2}
+    #faixaDoReforco{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:3;pointer-events:none;white-space:pre;text-align:center;background:rgba(122,31,24,.9);color:#fff;border-bottom:3px solid #ffb020;padding:6px 12px;font:800 12.5px/1.5 Inter,system-ui,sans-serif}
+    #faixaDoReforco[hidden]{display:none}
     .npcRotulo[hidden]{display:none}
     .npcRotulo em{font-style:normal;background:#fff;color:#17171a;text-shadow:none;padding:3px 7px;font-size:12px;margin-bottom:2px}
     .npcRotulo i{display:block;width:74px;height:6px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.55)}

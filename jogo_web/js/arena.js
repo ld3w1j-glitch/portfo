@@ -417,8 +417,8 @@ const Arena = (() => {
     moverCamera(dt);
     if (terceira() && !j.agarrado && !j.morto && est.f.tipo !== 'tiro'){
       let perto = null, menor = 2.8;
-      for (const z of [...m.zumbis.filter(Combate.vivo), ...npcs?.vivos() || []]){ const d = Math.hypot(z.x - jog.x, z.z - jog.z), abre = Math.abs(angulo(Math.atan2(z.x - jog.x, z.z - jog.z) - jog.rumo)); if (d < menor && abre < 1.1){ menor = d; perto = z; } }
-      jog.olha = puxa(jog.olha, perto ? Math.atan2((Combate.noChao(perto) ? .3 : 1.32) - 1.62, Math.max(.5, menor)) : -.08, 7, dt);
+      for (const z of [...m.zumbis.filter(Combate.vivo), ...npcs?.vivos() || [], ...(naCena && npcs?.caca?.alvos() || [])]){ const d = Math.hypot(z.x - jog.x, z.z - jog.z), abre = Math.abs(angulo(Math.atan2(z.x - jog.x, z.z - jog.z) - jog.rumo)); if (d < menor && abre < 1.1){ menor = d; perto = z; } }
+      jog.olha = puxa(jog.olha, perto ? Math.atan2((perto.bicho ? perto.altura : Combate.noChao(perto) ? .3 : 1.32) - 1.62, Math.max(.5, menor)) : -.08, 7, dt);
     }
     if (est.f.tipo === 'tiro') corpo.olhaCam = preso(jog.olha - .1, -1.15, .8);
     posarSobrevivente(dt);

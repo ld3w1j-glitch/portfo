@@ -21,6 +21,7 @@ const AMOSTRAS = {
 /* cores: [rótulo, valor padrão] de cada parte pintável da roupa */
 const ROUPAS = {
   base:        {nome:'Só short', cores:{short:['Short', '#2E3036'], detalhe:['Cós', '#F16A32']}},
+  intima:      {nome:'Regata e calção', cores:{camisa:['Regata', '#C9C4B8'], short:['Calção', '#3A3D45'], calca:['Calção', '#3A3D45'], detalhe:['Cós', '#6E5A44']}},
   wo:          {nome:'Camisa WO', cores:{camisa:['Camisa', '#F1F1EC'], calca:['Calça', '#2B2D33'], calcado:['Tênis', '#F16A32'], detalhe:['Cinto', '#1A1A1A']}},
   casual:      {nome:'Camiseta e jeans', cores:{camisa:['Camiseta', '#F16A32'], calca:['Jeans', '#3E5C86'], calcado:['Tênis', '#F1F1EC'], detalhe:['Estampa', '#F1F1EC']}},
   moletom:     {nome:'Moletom', cores:{camisa:['Moletom', '#365CE6'], calca:['Calça', '#2B2D33'], calcado:['Tênis', '#F1F1EC'], detalhe:['Cordões', '#F1F1EC']}},

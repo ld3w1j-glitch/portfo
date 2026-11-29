@@ -48,8 +48,9 @@ const Eventos = (() => {
 
   /* ---------------------------------------------------------------- reputação e brasões */
   let tarefas = {};                                         /* facção -> quantas tarefas feitas */
-  try { const g = JSON.parse(localStorage.getItem('wo-brasoes')); if (g) for (const id of NPCs.IDS) if (Number.isFinite(g[id]) && g[id] > 0) tarefas[id] = Math.min(99, g[id]); } catch (e){}
-  const guardar = () => { try { localStorage.setItem('wo-brasoes', JSON.stringify(tarefas)); } catch (e){} };
+  const CHAVE_DOS_BRASOES = typeof Modo === 'object' ? Modo.chave('wo-brasoes') : 'wo-brasoes';
+  try { const g = JSON.parse(localStorage.getItem(CHAVE_DOS_BRASOES)); if (g) for (const id of NPCs.IDS) if (Number.isFinite(g[id]) && g[id] > 0) tarefas[id] = Math.min(99, g[id]); } catch (e){}
+  const guardar = () => { try { localStorage.setItem(CHAVE_DOS_BRASOES, JSON.stringify(tarefas)); } catch (e){} };
   const degraus = () => [CFG.tarefas, CFG.tarefas * 2, CFG.tarefas * 4];
   const nivelDe = fac => degraus().filter(p => (tarefas[fac] || 0) >= p).length;
   const NIVEIS = [{nome:'sem brasão', ganha:'a facção ainda não confia em você'}, {nome:'Conhecido', ganha:'a tropa e as patrulhas reconhecem o brasão e não atacam'},

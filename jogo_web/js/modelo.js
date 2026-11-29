@@ -18,7 +18,9 @@ const misto = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, 
 
 /* todas as cores do personagem, derivadas das escolhidas */
 function paleta(c){
-  const r = ROUPAS[c.roupa], cor = k => (c.cores[c.roupa] && c.cores[c.roupa][k]) || (r.cores[k] ? r.cores[k][1] : '#888888');
+  /* roupa que a lista não conhece (arquivos de versões misturadas): avisa e segue com a roupa base, sem travar o jogo */
+  if (!ROUPAS[c.roupa] && typeof Erros === 'object') Erros.mostrar({message:'Roupa desconhecida "' + c.roupa + '". Recarregue a página'});
+  const r = ROUPAS[c.roupa] || ROUPAS.base, cor = k => (c.cores[c.roupa] && c.cores[c.roupa][k]) || (r.cores[k] ? r.cores[k][1] : '#888888');
   const p = c.pele, cab = c.cabelo.cor, bar = c.barba.cor;
   const m = {
     pele:p, pele_sombra:tom(p, .87), pele_luz:tom(p, 1.07), orelha:misto(tom(p, .9), '#A0452F', .18), olheira:tom(p, .82),
@@ -102,6 +104,7 @@ function blocosDoCorpo(c, nome, g){
   for (const i of BUSTO_I) for (const k of BUSTO_K) base.push([i, -1, k]);
   return base;
 }
+const pinturaDe = estilo => PINTURAS[estilo] || PINTURAS.base;
 /* o busto nunca aparece sem roupa: onde a roupa deixaria pele, entra um top */
 function pintarFeminino(c, p){
   if (p.peca !== 'torax') return null;
@@ -109,11 +112,16 @@ function pintarFeminino(c, p){
     if (p.k >= 3 && p.k <= 7) return p.k === 3 ? 'detalhe' : 'short';
     return (p.k > 7 && p.meio > 2.5 && p.meio < 3.6) ? 'short' : null;                 /* alças */
   }
-  return (p.j < 0 && !PINTURAS[c.roupa](p)) ? 'short' : null;
+  return (p.j < 0 && !pinturaDe(c.roupa)(p)) ? 'short' : null;
 }
 
+const PARTES_DE_BAIXO = new Set(['quadril', 'coxa_d', 'coxa_e', 'canela_d', 'canela_e', 'pe_d', 'pe_e']);
 function montar(c){
   const pal = paleta(c), piv = pivos(), pecas = {};
+  const baixo = c.roupaBaixo && ROUPAS[c.roupaBaixo] ? c.roupaBaixo : null;
+  const palBaixo = baixo ? paleta({...c, roupa:baixo, cores:{[baixo]:c.coresBaixo || {}}}) : pal;
+  if (c.corCalcado) for (const p_ of new Set([pal, palBaixo])){ p_.calcado = c.corCalcado; p_.calcado_sombra = tom(c.corCalcado, .84); p_.calcado_escuro = tom(c.corCalcado, .66); p_.calcado_claro = misto(c.corCalcado, '#FFFFFF', .17); }
+  const estiloEm = nome => baixo && PARTES_DE_BAIXO.has(nome) ? baixo : c.roupa;
   for (const nome of Object.keys(PAI)) pecas[nome] = {nome, pai:PAI[nome], pivo:piv[nome], quads:[]};
 
   const removidas = new Set();                      /* peças que o zumbi perdeu: nada é preso nelas */
@@ -136,25 +144,28 @@ function montar(c){
       for (const [d, quad] of FACES){
         if (todos.has(`${i + d[0]},${j + d[1]},${k + d[2]}`)) continue;
         let mat;
+        const palAqui = baixo && PARTES_DE_BAIXO.has(nome) ? palBaixo : pal;
         if (doCabelo.has(v.join(','))) mat = (c.zumbi?.falhas && ruido(`z${c.zumbi.semente}|tufo|${i >> 1},${j >> 1},${k >> 1}`) < 12) ? 'podre_escuro' : 'cabelo';
         else {
           const p = {peca:nome, i, j, k, n:d, tam:g.tam, meio:Math.abs(i + .5 - g.tam[0] / 2), frente:d[1] < 0, tras:d[1] > 0, topo:kTopo - k};
           if (nome === 'cabeca') mat = pintarCabeca(c, i, j, k, d);
           else {
             if (c.luvas.estilo !== 'nenhum' && (nome === 'mao_d' || nome === 'mao_e')) mat = (k <= 1 && j % 2 === 1) ? 'luva_sombra' : 'luva';
-            else mat = (c.corpo === 'feminino' && pintarFeminino(c, p)) || PINTURAS[c.roupa](p) || pintarPele(p);
+            else mat = (c.corpo === 'feminino' && pintarFeminino(c, p)) || pinturaDe(estiloEm(nome))(p) || pintarPele(p);
+            /* descalço: o pé fica na pele e a canela perde o cano da bota */
+            if (c.descalco && /^(calcado|sola)/.test(mat || '')) mat = /^pe_/.test(nome) || Pecas_semCalca(estiloEm(nome)) ? pintarPele(p) : 'calca';
           }
         }
         if (c.zumbi && !doCabelo.has(v.join(','))) mat = zumbiPinta(c, {peca:nome, i, j, k, n:d, tam:g.tam, meio:Math.abs(i + .5 - g.tam[0] / 2), frente:d[1] < 0, tras:d[1] > 0, topo:kTopo - k}, mat, tirados);
         const pts = quad.map(q => mundo(g, [i + q[0], j + q[1], k + q[2]]));
-        pecas[nome].quads.push({v:pts.map(x => menos(x, piv[nome])), n:normalDe(pts[0], pts[1], pts[2]), cor:tonalizar(pal, mat, chave)});
+        pecas[nome].quads.push({v:pts.map(x => menos(x, piv[nome])), n:normalDe(pts[0], pts[1], pts[2]), cor:tonalizar(palAqui, mat, chave)});
       }
     }
   }
 
   /* caixa solta em coordenadas de blocos de uma peça (óculos, chapéu, mochila, bolsos...).
      Cada face é dividida em pixels de cerca de 1 bloco, para ter a mesma textura do corpo. */
-  let numero = 0;
+  let numero = 0, palDoCx = pal;
   const cx = (peca, x0, x1, y0, y1, z0, z1, mat, camo = false) => {
     const g = ESTRUTURA[peca];
     const q = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
@@ -173,13 +184,19 @@ function montar(c){
           const h = ruido(`camo|${peca}|${Math.floor(meio[0] / 1.6)},${Math.floor(meio[1] / 1.6)},${Math.floor(meio[2] / 1.2)}`);
           if (h < 26) nome = base + '_escuro'; else if (h < 42) nome = base + '_claro'; else if (h < 52) nome = base + '_sombra';
         }
-        const cor = liso ? pal[nome] : tonalizar(pal, nome, `${id}|${face}|${u},${v}`);
+        const cor = liso ? palDoCx[nome] : tonalizar(palDoCx, nome, `${id}|${face}|${u},${v}`);
         const pts = cantos.map(p => mundo(g, p));
         pecas[peca].quads.push({v:pts.map(x => menos(x, piv[peca])), n:normalDe(pts[0], pts[1], pts[2]), cor:cor || '#FF00FF'});
       }
     });
   };
-  if (EXTRAS_DA_ROUPA[c.roupa]) EXTRAS_DA_ROUPA[c.roupa]((peca, ...a) => { if (!(peca === 'torax' && c.colete.estilo !== 'nenhum') && !(peca === 'quadril' && c.cinto.usa)) cx(peca, ...a); });
+  const cabeExtra = peca => !(peca === 'torax' && c.colete.estilo !== 'nenhum') && !(peca === 'quadril' && c.cinto.usa);
+  if (EXTRAS_DA_ROUPA[c.roupa]) EXTRAS_DA_ROUPA[c.roupa]((peca, ...a) => { if (cabeExtra(peca) && !(baixo && PARTES_DE_BAIXO.has(peca))) cx(peca, ...a); });
+  if (baixo && EXTRAS_DA_ROUPA[baixo]){
+    palDoCx = palBaixo;
+    EXTRAS_DA_ROUPA[baixo]((peca, ...a) => { if (cabeExtra(peca) && PARTES_DE_BAIXO.has(peca)) cx(peca, ...a); });
+    palDoCx = pal;
+  }
   /* equipamentos presos em peças perdidas não ficam flutuando; ossos e tocos são desenhados depois */
   const presos = (peca, ...a) => { if (!removidas.has(peca)) cx(peca, ...a); };
   acessorios(c, presos);
@@ -194,6 +211,7 @@ function montar(c){
   return {pecas:Object.values(pecas), piv, arma:c.arma && c.arma.estilo !== 'nenhum' ? c.arma.estilo : null, mods:c.modarma};
 }
 
+const Pecas_semCalca = estilo => estilo === 'intima' || estilo === 'base';
 function pintarPele(p){
   if (p.peca === 'torax' && p.frente){
     if (p.k === 5 && p.meio > .9 && p.meio < 5.5) return 'pele_sombra';

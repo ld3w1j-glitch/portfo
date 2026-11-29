@@ -18,23 +18,26 @@ const Comunidade = (() => {
   /* o que cada profissão faz na comunidade, e o desconto que ela traz */
   const OFICIOS = {
     medico:{faz:'trata ferimentos e doença no posto; ensina Medicina de campo', desconto:{itens:['bandagem', 'remedio', 'kit'], quanto:.35}},
-    engenheiro:{faz:'ensina Engenharia de abrigo; consegue matéria-prima', desconto:{itens:['sucata', 'pregos', 'fita', 'corda', 'tabua', 'pano'], quanto:.35}},
+    engenheiro:{faz:'ensina Engenharia de abrigo; consegue matéria-prima', desconto:{itens:['sucata', 'pregos', 'fita', 'corda', 'tabua', 'pano', 'plastico', 'borracha', 'couro', 'eletronico', 'combustivel'], quanto:.35}},
     mecanico:{faz:'ensina Mecânica; arruma ferramentas', desconto:{itens:['peca', 'sucata', 'machadinha', 'pe_de_cabra', 'facao', 'marreta'], quanto:.3}},
-    radio:{faz:'ensina Eletrônica de sobrevivência', desconto:{itens:['radio', 'fita'], quanto:.35}},
-    agricultor:{faz:'cuida da horta, que dá comida com o tempo; ensina Plantio', desconto:{itens:['lata', 'pao', 'fruta', 'sementes', 'agua', 'refri', 'cafe'], quanto:.35}},
+    radio:{faz:'ensina Eletrônica de sobrevivência', desconto:{itens:['radio', 'fita', 'eletronico', 'pilha'], quanto:.35}},
+    agricultor:{faz:'cuida da horta, que dá comida com o tempo; ensina Plantio', desconto:{itens:['lata', 'pao', 'fruta', 'sementes', 'agua', 'refri', 'cafe', 'queijo', 'pao_queijo', 'banana', 'laranja', 'leite'], quanto:.35}},
     professor:{faz:'deixa as habilidades comuns de custo 2 por 1 ponto a menos', desconto:{itens:['livro'], quanto:.3}},
     armeiro:{faz:'consegue, raramente, munição e uma pistola para vender', desconto:{itens:[], quanto:0}},
   };
   const NOMES = {medico:['Dona Lurdes', 'Doutor Reis', 'Enfermeira Bia'], engenheiro:['Seu Amaro', 'Cida das Obras', 'Nivaldo'], mecanico:['Tonho Graxinha', 'Rose', 'Beto da Oficina'],
     radio:['Antena', 'Dalva', 'Marcinho'], agricultor:['Dona Zefa', 'Seu Quim', 'Luzia'], professor:['Professora Ilda', 'Mestre Sena', 'Dirce'], armeiro:['Velho Ramiro', 'Dona Iara']};
-  const VENDE = ['agua', 'refri', 'lata', 'pao', 'fruta', 'cafe', 'bandagem', 'remedio', 'kit', 'sucata', 'pano', 'corda', 'pregos', 'fita', 'sementes', 'radio', 'tabua'];
+  const VENDE = ['agua', 'refri', 'lata', 'sardinha', 'biscoito', 'pao', 'pao_queijo', 'queijo', 'fruta', 'banana', 'laranja', 'leite', 'cafe', 'rapadura', 'carne', 'bandagem', 'remedio', 'kit',
+    'galho', 'pedra', 'pano', 'linha', 'couro', 'sucata', 'plastico', 'borracha', 'corda', 'pregos', 'fita', 'sementes', 'eletronico', 'pilha', 'combustivel', 'peca', 'radio', 'tabua'];
+  /* peças de equipamento que a banca vende */
+  const VENDE_PECAS = [['mochila', {dados:{estilo:'urbana', cor:'#3E5C86', camo:false}}, 24], ['mochila', {dados:{estilo:'militar', cor:'#4B5340', camo:true}}, 48], ['colete', {dados:{estilo:'tatico', cor:'#4B5340', camo:false}}, 55], ['cinto', {dados:{cor:'#55523A'}}, 12], ['coxa', {dados:{cor:'#55523A'}}, 10], ['calcado', {cor:'#4A3426', bota:true}, 16]];
   const VENDE_ARMAS = [['machadinha', 28], ['facao', 36], ['pe_de_cabra', 30], ['marreta', 40]];
   const VALOR_DA_TABUA = 2;
 
   const VAZIA = () => ({fundada:false, mapa:null, x:0, z:0, membros:[], espera:[], credito:0, colheita:0, relogio:0, livros:[], municao:N.municao.estoque, pistola:N.pistola.estoque});
   let C = VAZIA();
   try {
-    const g = JSON.parse(localStorage.getItem('wo-comunidade'));
+    const g = JSON.parse(localStorage.getItem(Modo.chave('wo-comunidade')));
     if (g){
       const n = (v, a, b, p) => Number.isFinite(v) ? preso(v, a, b) : p;
       const gente = l => (Array.isArray(l) ? l : []).filter(m => m && OFICIOS[m.prof] && typeof m.nome === 'string').slice(0, 40);
@@ -43,7 +46,7 @@ const Comunidade = (() => {
         livros:(Array.isArray(g.livros) ? g.livros : []).filter(k => Progressao.HABILIDADES[k]?.rara)});
     }
   } catch (e){}
-  const salvar = () => { try { localStorage.setItem('wo-comunidade', JSON.stringify(C)); } catch (e){} };
+  const salvar = () => { try { localStorage.setItem(Modo.chave('wo-comunidade'), JSON.stringify(C)); } catch (e){} };
   const f = () => NPCCena.ferramentas();
   const aviso = (t, d = 2.2) => f().api.aviso(t, d);
   const mapaDeAgora = () => Cena.nomeDoMapa || 'teste';
@@ -100,17 +103,17 @@ const Comunidade = (() => {
     return {quanto:melhor, quem};
   }
   const preco = (item, cheio) => Math.max(1, Math.round(cheio * (1 - descontoDe(item).quanto)));
-  const valorDe = i => i.tipo === 'arma' ? Itens.CAT.arma.valor : Itens.CAT[i.tipo]?.valor || 0;
+  /* comida em mau estado vale menos; peça só se entrega vazia */
+  const valorDe = i => i.carga?.length ? 0 : Itens.valorUm(i) * (i.pct !== undefined ? .3 + .7 * i.pct / 100 : 1);
   function entregar(i){
-    const lista = Inventario.itens(), k = lista.indexOf(i); if (k < 0 || !dentro()) return;
+    if (!dentro()) return;
     const ganho = Math.max(1, Math.round(valorDe(i) * N.venda));
-    if (--i.n <= 0) lista.splice(k, 1);
-    C.credito += ganho; salvar();
+    if (Inventario.remover(i, 1)){ C.credito += ganho; salvar(); }
   }
   function entregarTabua(){ if (!dentro() || !Inventario.contar('tabua')) return; Inventario.gastar('tabua', 1); C.credito += Math.max(1, Math.round(VALOR_DA_TABUA * N.venda)); salvar(); }
   function comprar(item, custa, receber){
     if (!dentro() || C.credito < custa) return false;
-    if (item !== 'tabua'){ const motivo = Inventario.porQueNaoCabe(item === 'arma' ? {tipo:'arma', arma:'machadinha'} : {tipo:item}); if (motivo){ aviso(motivo); return false; } }
+    if (item !== 'tabua' && item !== 'peca'){ const motivo = Inventario.porQueNaoCabe(item === 'arma' ? {tipo:'arma', arma:'machadinha'} : {tipo:item}); if (motivo){ aviso(motivo); return false; } }
     C.credito -= custa; receber(); salvar(); return true;
   }
 
@@ -126,7 +129,9 @@ const Comunidade = (() => {
   }
   function tratar(){
     if (!dentro() || !temProfissao('medico')) return;
-    const j = f().mundo().jog; j.vida = 100; j.doenca = 0; j.infectado = false; aviso('Você foi tratado no posto da comunidade');
+    const j = f().mundo().jog; j.vida = Math.max(j.vida, Inventario.tetoDaVida()); j.infectado = false;
+    /* com quem sabe, o tratamento é bem mais rápido, mas ainda leva um tempo */
+    if (Inventario.doente()) Inventario.comecarTratamento(60); else aviso('Seus ferimentos foram cuidados no posto');
   }
 
   /* ---------------------------------------------------------------- a aba na tela de progressão */
@@ -166,6 +171,7 @@ const Comunidade = (() => {
       else oferta(t, Itens.CAT[t].nome, Itens.CAT[t].valor * N.compra, () => Inventario.receber({tipo:t, n:1}));
     }
     for (const [id, valor] of VENDE_ARMAS) oferta(id, ARMAS[id].nome, valor, () => Inventario.receber({tipo:'arma', arma:id}), 'arma');
+    for (const [slot, mais, valor] of VENDE_PECAS) oferta(slot, Pecas.nome(Pecas.nova(slot, structuredClone(mais))), valor, () => Inventario.receber(Pecas.nova(slot, structuredClone(mais))), 'peca');
     if (temProfissao('armeiro')){
       lista.push(el('h4', 'Do armeiro (pouco e caro)'));
       if (C.municao > 0) oferta('municao', 'Munição de pistola (restam ' + C.municao + ')', N.municao.preco, () => { C.municao--; Inventario.receber({tipo:'municao', n:1}); });

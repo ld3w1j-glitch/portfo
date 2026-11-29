@@ -870,9 +870,10 @@ const Estande = (() => {
   addEventListener('blur', () => { teclas.clear(); mouseAtira = mouseMira = tela.atirar = false; });
 
   function trocarArma(sentido){
+    if (typeof Modo === 'object' && Modo.sobrevivencia && typeof Cena === 'object' && Cena.ativa) return;
     const s = $('arma'); s.selectedIndex = (s.selectedIndex + sentido + s.options.length) % s.options.length; pecas(); montarArma();
   }
-  const DE_VESTIR = ['roupa', 'chapeu', 'mascara', 'colete', 'mochila', 'cinto', 'bolsaPerna', 'joelheiras', 'cotoveleiras', 'luvas', 'emblema', 'ombreiras', 'facial', 'broquel'];
+  const DE_VESTIR = ['roupa', 'roupaBaixo', 'coresBaixo', 'corCalcado', 'descalco', 'chapeu', 'mascara', 'colete', 'mochila', 'cinto', 'bolsaPerna', 'joelheiras', 'cotoveleiras', 'luvas', 'emblema', 'ombreiras', 'facial', 'broquel'];
   let meuOriginal = null;
   function vestir(roupa){
     if (!meuOriginal) meuOriginal = structuredClone(boneco);
@@ -971,7 +972,9 @@ const Estande = (() => {
   function laco(agora){
     if (parado) return;
     const dt = anterior ? Math.min(.05, (agora - anterior) / 1000) : .016; anterior = agora;
-    quadro(dt * Number($('ritmo').value));
+    /* um erro num quadro não pode parar o laço (o jogo ficava congelado): ele aparece na tela e o jogo segue */
+    try { quadro(dt * Number($('ritmo').value)); }
+    catch (erro){ if (typeof Erros === 'object') Erros.mostrar(erro); else console.error(erro); }
     requestAnimationFrame(laco);
   }
 

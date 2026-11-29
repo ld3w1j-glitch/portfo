@@ -64,6 +64,7 @@ const Lenha = (() => {
     api.tocar('material', onde, 'marreta');
     for (let k = 0; k < 7; k++){ const d = .8 + k * a.altura * .12; Efeitos.impacto([a.x + dx * d, .15, a.z + dz * d], [0, 1, 0], k % 2 ? '#4B7A3A' : '#8C8477', 1.7); }
     Combate.barulho(f().mundo(), {x:onde[0], z:onde[2]}, N.barulhoDaQueda);
+    if (typeof Itens === 'object') for (let k = 0; k < 3; k++){ const d = 1 + Math.random() * a.altura * .8, lado_ = (Math.random() - .5) * 1.6, x = a.x + dx * d + dz * lado_, z = a.z + dz * d - dx * lado_; if (NPCCena.livre(x, z)) Itens?.largar({tipo:'galho', n:1 + Math.floor(Math.random() * 2)}, x, z); }
     api.aviso(quantas > 1 ? 'A árvore se partiu em duas toras (leve uma de cada vez)' : 'A árvore pequena deu uma tora', 2.6);
     if (typeof Progressao === 'object') Progressao?.ganhar('arvore');
   }
