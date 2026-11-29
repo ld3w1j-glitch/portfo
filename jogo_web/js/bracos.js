@@ -165,6 +165,7 @@ const Bracos = (() => {
   const MADEIRA = '#7B5530', MADEIRA2 = '#94683C', FIBRA = '#C9B58A', COURO = '#4E3423', PRETO = '#1C1B1A', ACO = '#8F959D';
   /* o arco curva as pontas para trás e dobra mais quando a corda é puxada */
   function arco(puxada){
+    if (typeof ArmaFina === 'object') return ArmaFina.arcoDeMao(puxada);
     const q = [], meia = .5 - .03 * puxada, fundo = .125 + .085 * puxada;
     const em = y => { const t = Math.max(0, (Math.abs(y) - .075) / (meia - .075)); return [0, y, -fundo * Math.pow(t, 1.65) + (t > .9 ? (t - .9) * .22 : 0)]; };
     for (const s of [-1, 1]){
@@ -181,6 +182,7 @@ const Bracos = (() => {
   }
   /* a flecha: encaixe na origem, apontando para +Z. Já nasce alinhada com os cubos */
   function flecha(comp){
+    if (typeof ArmaFina === 'object') return ArmaFina.flechaDeMao(comp);
     const q = [], X = [1, 0, 0], reta = (z0, z1, r, cor) => tubo(q, [[0, 0, z0], [0, 0, z1]], [r, r], X, cor);
     reta(.012, comp - .03, .0038, '#B08A57'); reta(-.006, .016, .0056, '#C0362C');
     for (const [ang, cor] of [[0, '#D9652E'], [2.094, '#E7E1D2'], [4.189, '#E7E1D2']]){
@@ -191,6 +193,7 @@ const Bracos = (() => {
     return voxelizar(q, PASSO.flecha);
   }
   function estilingue(){
+    if (typeof ArmaFina === 'object') return ArmaFina.estilingueDeMao();
     const q = [], X = [1, 0, 0];
     tubo(q, [[0, -.082, 0], [0, -.05, 0], [0, -.01, .001], [0, .02, 0], [0, .045, 0]], [.0175, .016, .0158, .0165, .018], X, MADEIRA, {lados:12});
     tubo(q, [[0, -.062, .0003], [0, .006, .0003]], [.0177, .0177], X, '#3B3B42');                                                      /* fita no cabo */
@@ -205,6 +208,7 @@ const Bracos = (() => {
   }
   /* o couro com a pedra; a origem é o centro da pedra, +Z para a frente */
   function bolsa(comPedra){
+    if (typeof ArmaFina === 'object') return ArmaFina.bolsaDeMao(comPedra);
     const q = [], X = [1, 0, 0];
     const arco_ = Array.from({length:9}, (_, i) => { const t = i / 8 * 2 - 1; return [t * .024, 0, -.011 + .016 * t * t]; });
     tubo(q, arco_, arco_.map((_, i) => [.0022, i === 0 || i === 8 ? .006 : .0135]), [0, 0, 1], '#5A3B26', {lados:10});

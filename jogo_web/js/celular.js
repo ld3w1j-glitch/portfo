@@ -249,7 +249,7 @@ const Celular = (() => {
     ['zumbis', 'Zumbis', ['#soltarUm<']],
     ['npcs', 'NPCs', ['#blocoNpcs']],
     ['abrigo', 'Abrigo', ['#irAbrigo<', '#irAbrigo<+']],
-    ['armadilhas', 'Armadilhas', ['#armIsca<', '#armIsca<+']],
+    ['armadilhas', 'Armadilhas', ['#escolhaArmadilha<', '#escolhaArmadilha<+']],
     ['ajustes', 'Som e tela', ['#somLigado^', 'label[for=volume]', '#volume', '#noite^', 'label[for=ritmo]', '#ritmo', 'label[for=sensibilidade]', '#sensibilidade']],
     ['controles', 'Controles', []],
   ];

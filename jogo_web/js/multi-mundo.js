@@ -50,7 +50,7 @@ const MultiMundo = (() => {
       if (!i.uid){ i.uid = sala().eu + '-' + (++seqArm); armsVistas.set(i.uid, i.estado + '|' + (i.usos || 0)); avisar({tipo:'armNova', item:fichaDaArmadilha(i)}); }
       presentes.add(i.uid);
       const agora = i.estado + '|' + (i.usos || 0);
-      if (armsVistas.get(i.uid) !== agora){ armsVistas.set(i.uid, agora); if (souAnfitriao() && (i.estado === 'disparada' || i.estado === 'gasta' || i.tipo === 'tabua')) avisar({tipo:'armEstado', uid:i.uid, estado:i.estado, usos:i.usos || 0}); }
+      if (armsVistas.get(i.uid) !== agora){ armsVistas.set(i.uid, agora); if (souAnfitriao() && (i.estado === 'disparada' || i.estado === 'gasta' || Armadilhas.familia(i.tipo) === 'tabua')) avisar({tipo:'armEstado', uid:i.uid, estado:i.estado, usos:i.usos || 0}); }
     }
     for (const uid of [...armsVistas.keys()]) if (!presentes.has(uid)){ armsVistas.delete(uid); avisar({tipo:'armFora', uid}); }
   }

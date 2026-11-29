@@ -29,23 +29,39 @@ const ControleDrone = (() => {
     return {tamanho, voxels, paleta};
   }
 
-  function montar(api, {tamanho, voxels, paleta}){
-    const [sx, sy, sz] = tamanho, escala = .01, quads = [];
-    const chave = (x, y, z) => x + sx * (y + sy * z);
-    const ocupados = new Set(voxels.map(([x, y, z]) => chave(x, y, z)));
-    const tem = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < sx && y < sy && z < sz && ocupados.has(chave(x, y, z));
-    for (const [x, y, z, cor] of voxels){
+  /* os cantos de cada face de uma caixa: 0 = o lado de menor valor, 1 = o de maior */
+  const FACES = {
+    '0,1,0':[[0,1,0],[1,1,0],[1,1,1],[0,1,1]], '0,-1,0':[[0,0,0],[0,0,1],[1,0,1],[1,0,0]], '0,0,-1':[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],
+    '0,0,1':[[1,0,1],[0,0,1],[0,1,1],[1,1,1]], '-1,0,0':[[0,0,1],[0,0,0],[0,1,0],[0,1,1]], '1,0,0':[[1,0,0],[1,0,1],[1,1,1],[1,1,0]],
+  };
+  /* escala = o lado do cubinho em metros (.01 = 1 cm). As faces vizinhas da mesma cor viram um retângulo só */
+  function montar(api, {tamanho, voxels, paleta}, escala = .01){
+    const [sx, sy, sz] = tamanho, quads = [], grade = new Uint8Array(sx * sy * sz), passo = [1, sx, sx * sy];
+    for (const [x, y, z, cor] of voxels) grade[x + sx * (y + sy * z)] = cor;
+    for (let a = 0; a < 3; a++) for (const s of [-1, 1]){
+      const b = (a + 1) % 3, c = (a + 2) % 3, nb = tamanho[b], nc = tamanho[c], mascara = new Uint8Array(nb * nc);
       // MagicaVoxel usa Z para cima; o jogo usa Y para cima.
-      const x0 = (x - sx / 2) * escala, x1 = x0 + escala;
-      const y0 = (z - sz / 2) * escala, y1 = y0 + escala;
-      const z0 = (y - sy / 2) * escala, z1 = z0 + escala;
-      const face = (v, n) => quads.push({v, n, cor:paleta[cor]});
-      if (!tem(x, y, z + 1)) face([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], [0,1,0]);
-      if (!tem(x, y, z - 1)) face([[x0,y0,z0],[x0,y0,z1],[x1,y0,z1],[x1,y0,z0]], [0,-1,0]);
-      if (!tem(x, y - 1, z)) face([[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], [0,0,-1]);
-      if (!tem(x, y + 1, z)) face([[x1,y0,z1],[x0,y0,z1],[x0,y1,z1],[x1,y1,z1]], [0,0,1]);
-      if (!tem(x - 1, y, z)) face([[x0,y0,z1],[x0,y0,z0],[x0,y1,z0],[x0,y1,z1]], [-1,0,0]);
-      if (!tem(x + 1, y, z)) face([[x1,y0,z0],[x1,y0,z1],[x1,y1,z1],[x1,y1,z0]], [1,0,0]);
+      const n = a === 0 ? [s, 0, 0] : a === 1 ? [0, 0, s] : [0, s, 0], cantos = FACES[n.join(',')];
+      for (let i = 0; i < tamanho[a]; i++){
+        let algum = false;
+        const fora = i + s < 0 || i + s >= tamanho[a];
+        for (let k = 0; k < nc; k++) for (let j = 0; j < nb; j++){
+          const x = i * passo[a] + j * passo[b] + k * passo[c], cor = grade[x];
+          if ((mascara[j + k * nb] = cor && (fora || !grade[x + s * passo[a]]) ? cor : 0)) algum = true;
+        }
+        if (!algum) continue;
+        for (let k = 0; k < nc; k++) for (let j = 0; j < nb; j++){
+          const cor = mascara[j + k * nb]; if (!cor) continue;
+          let w = 1; while (j + w < nb && mascara[j + w + k * nb] === cor) w++;
+          let h = 1; cresce: for (; k + h < nc; h++) for (let q = 0; q < w; q++) if (mascara[j + q + (k + h) * nb] !== cor) break cresce;
+          for (let r = 0; r < h; r++) mascara.fill(0, j + (k + r) * nb, j + (k + r) * nb + w);
+          const de = [0, 0, 0], ate = [0, 0, 0];
+          de[a] = ate[a] = s > 0 ? i + 1 : i; de[b] = j; ate[b] = j + w; de[c] = k; ate[c] = k + h;
+          const menor = [(de[0] - sx / 2) * escala, (de[2] - sz / 2) * escala, (de[1] - sy / 2) * escala];
+          const maior = [(ate[0] - sx / 2) * escala, (ate[2] - sz / 2) * escala, (ate[1] - sy / 2) * escala];
+          quads.push({v:cantos.map(p => [p[0] ? maior[0] : menor[0], p[1] ? maior[1] : menor[1], p[2] ? maior[2] : menor[2]]), n, cor:paleta[cor]});
+        }
+      }
     }
     return api.malha(quads);
   }
@@ -105,10 +121,10 @@ const ControleDrone = (() => {
     api.cubo(api.girar(m.q, [0, .056 * k, .02 * k]).map((v, i) => v + m.t[i]), m.q, [.17 * k, .012 * k, .1 * k], '#28B8F2', 1);
   }
 
-  async function carregar(api, url){
+  async function carregar(api, url, escala){
     const resposta = await fetch(url);
     if (!resposta.ok) throw new Error('Controle de drone: não foi possível carregar o .vox');
-    return montar(api, ler(await resposta.arrayBuffer()));
+    return montar(api, ler(await resposta.arrayBuffer()), escala);
   }
   return {ler, montar, carregar, pose, noMundo, desenhar, SEGURAR};
 })();

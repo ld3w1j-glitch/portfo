@@ -268,6 +268,22 @@ const NPCCena = (() => {
     return menor;
   }
   const livre = (x, z) => Math.abs(x) < Cena.MEIO - .8 && Math.abs(z) < Cena.MEIO - .8 && !Cena.CAIXAS.some(k => k.y0 < 1.2 && k.y1 > .45 && x > k.x0 - .36 && x < k.x1 + .36 && z > k.z0 - .36 && z < k.z1 + .36);
+  /* dá para ir de a até b em linha reta sem o corpo (30 cm de raio) esbarrar em nada? */
+  function passaReto(a, b){
+    const dx = b.x - a.x, dz = b.z - a.z, folga = .28;
+    for (const k of Cena.CAIXAS){
+      /* as mesmas alturas do empurrão das paredes (estande.js): se as duas discordam, quem anda fica preso */
+      if (k.y0 > 1.4 || k.y1 <= .31) continue;
+      let t0 = 0, t1 = 1, fora = false;
+      for (const [o, d, mn, mx] of [[a.x, dx, k.x0 - folga, k.x1 + folga], [a.z, dz, k.z0 - folga, k.z1 + folga]]){
+        if (Math.abs(d) < 1e-9){ if (o < mn || o > mx){ fora = true; break; } continue; }
+        let u = (mn - o) / d, v = (mx - o) / d; if (u > v) [u, v] = [v, u];
+        t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1){ fora = true; break; }
+      }
+      if (!fora) return false;
+    }
+    return true;
+  }
   function mundoDosNPCs(ctx){
     const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
     const w = {
@@ -275,7 +291,7 @@ const NPCCena = (() => {
       jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
       drone:() => typeof DroneFPV === 'object' && DroneFPV?.posicao?.() || null,
       zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
-      armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => i.tipo !== 'isca' && i.estado === 'pronta'),
+      armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => Armadilhas.familia(i.tipo) !== 'isca' && i.estado === 'pronta'),
       iscas:() => m.iscas || [],
       visao:(a, b, altura) => ateOnde(a, 1.5 + (a.alto || 0), b, altura) >= 1,
       guiar:(n, meta) => abrigo ? abrigo.guiar({t:n.t, x:n.x, z:n.z, rastejando:false, pessoa:true}, meta, m.tempo, 'npc' + n.id) : null,
@@ -284,7 +300,7 @@ const NPCCena = (() => {
         if (!o.aberta && !o.quebrada){ abrigo.usarPorta(o, []); f.api.tocar('material', [o.x, 1.1, o.z], 'taco_pregos'); }
         return true;
       },
-      escondidoDoAlto, livre, empurra:(n, r) => f.api.empurrar(n, r), barulho:(onde, raio) => Combate.barulho(m, onde, raio),
+      escondidoDoAlto, livre, passaReto, empurra:(n, r) => f.api.empurrar(n, r), barulho:(onde, raio) => Combate.barulho(m, onde, raio),
       golpearJogador(n){ m.eventos.length = 0; Combate.golpearJogador(m, n, ultimaPos); f.tratarEventos(m.eventos); },
       tiroNoJogador(n, dano){
         if (m.jog.morto) return;
@@ -718,8 +734,8 @@ const NPCCena = (() => {
   document.head.append(estilo);
 
   f = Arena.ligarNPCs(gancho);
-  ControleDrone.carregar(f.api, 'modelos/controle-drone.vox?v=2911c').then(malha => { controleMalha = malha; }).catch(erro => console.error(erro));
+  ControleDrone.carregar(f.api, 'modelos/controle-drone-fino.vox?v=2912v', .005).then(malha => { controleMalha = malha; }).catch(erro => console.error(erro));
   montarPainel(); requestAnimationFrame(laco);
   const responderBrasao = (n, qual) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}})); contar(); };
-  return {responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
+  return {acertarZumbi, passaReto, responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
 })();

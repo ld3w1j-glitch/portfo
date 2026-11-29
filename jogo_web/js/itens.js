@@ -84,6 +84,26 @@ const Itens = (() => {
     drone_corrida:{nome:'Mini FPV de corrida', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:55, drone:true},
     drone_whoop:{nome:'Mini FPV protegido', icone:'🚁', peso:.5, t:[2, 2], junta:1, valor:45, drone:true},
     drone_sucata:{nome:'Mini FPV de sucata', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:22, drone:true},
+    drone_nano:{nome:'Nano drone de palma', icone:'🚁', peso:.1, t:[1, 1], junta:1, valor:25, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_dutos:{nome:'Mini FPV com dutos', icone:'🚁', peso:.6, t:[2, 2], junta:1, valor:55, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_armacao:{nome:'Mini FPV de armação nua', icone:'🚁', peso:.5, t:[2, 2], junta:1, valor:50, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_tres:{nome:'Drone de três hélices', icone:'🚁', peso:.8, t:[3, 3], junta:1, valor:55, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_seis:{nome:'Drone de seis hélices', icone:'🚁', peso:1.8, t:[3, 3], junta:1, valor:95, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_oito:{nome:'Drone de oito hélices', icone:'🚁', peso:2.4, t:[4, 3], junta:1, valor:120, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_bolso:{nome:'Drone dobrável de bolso', icone:'🚁', peso:.35, t:[2, 2], junta:1, valor:85, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_filmagem:{nome:'Drone de filmagem', icone:'🚁', peso:1.5, t:[3, 3], junta:1, valor:110, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_termico:{nome:'Drone com câmera térmica', icone:'🚁', peso:1.4, t:[3, 3], junta:1, valor:140, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_noturno:{nome:'Drone noturno', icone:'🚁', peso:.8, t:[3, 2], junta:1, valor:90, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_holofote:{nome:'Drone com holofote', icone:'🚁', peso:1.6, t:[3, 3], junta:1, valor:85, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_resgate:{nome:'Drone de resgate', icone:'🚁', peso:2.2, t:[4, 3], junta:1, valor:105, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_mapeador:{nome:'Drone mapeador', icone:'🚁', peso:1.9, t:[4, 3], junta:1, valor:150, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_militar:{nome:'Drone de reconhecimento militar', icone:'🚁', peso:1.7, t:[3, 3], junta:1, valor:180, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_vigilancia:{nome:'Drone de vigilância', icone:'🚁', peso:1.6, t:[3, 3], junta:1, valor:100, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_gaiola:{nome:'Drone em gaiola redonda', icone:'🚁', peso:.7, t:[3, 3], junta:1, valor:70, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_brinquedo:{nome:'Drone de brinquedo', icone:'🚁', peso:.3, t:[2, 2], junta:1, valor:15, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_vassoura:{nome:'Drone de cabo de vassoura', icone:'🚁', peso:1.1, t:[3, 3], junta:1, valor:20, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_cano:{nome:'Drone de cano plástico', icone:'🚁', peso:1.3, t:[4, 3], junta:1, valor:30, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
+    drone_asa:{nome:'Drone com asas', icone:'🚁', peso:1.2, t:[4, 2], junta:1, valor:160, drone:true, onde:'por enquanto só no Criativo e na lista de teste'},
     galao:{nome:'Galão d’água cheio', icone:'🛢', peso:5, t:[3, 4], junta:1, valor:10},
     caixa:missao('Caixa lacrada', '📦', 2, [3, 3]), carta:missao('Carta', '✉', .02, [1, 1]), caderno:missao('Caderno de contas', '📓', .3, [2, 2]),
     mapa:missao('Mapa riscado', '🗺', .05, [1, 2]), gravador:missao('Gravador com fita', '📼', .4, [2, 2]),
@@ -101,12 +121,13 @@ const Itens = (() => {
   const TAMANHO_ARMA = {faca_combate:[1, 3], faca_amarrada:[1, 3], facao:[1, 5], machadinha:[2, 4], machado_placa:[2, 5], taco_pregos:[1, 6], pe_de_cabra:[1, 5], marreta:[2, 6], lanca:[1, 8], forcado:[2, 8], estilingue:[2, 2], pistola:[3, 2]};
   function pesoDaArma(id){
     if (PESO_ARMA[id] !== undefined) return PESO_ARMA[id];
+    if (typeof ARMAS_NOVAS === 'object' && ARMAS_NOVAS[id]) return ARMAS_NOVAS[id].peso;
     const A = typeof ARMAS === 'object' && ARMAS[id];
     return !A ? 1.5 : A.longa === true ? 3.6 : A.tipo === 'militar' || A.tipo === 'gambiarra' ? 2 : 1.5;
   }
   function tamanho(i){
     if (i.tipo === 'peca') return Pecas.TAMANHO[i.slot] || [2, 2];
-    if (i.tipo === 'arma'){ const A = ARMAS[i.arma]; return TAMANHO_ARMA[i.arma] || (A?.longa === true || A?.vertical ? [2, 8] : A?.tipo === 'militar' || A?.tipo === 'gambiarra' ? [3, 2] : [2, 5]); }
+    if (i.tipo === 'arma'){ const A = ARMAS[i.arma]; return TAMANHO_ARMA[i.arma] || (typeof ARMAS_NOVAS === 'object' && ARMAS_NOVAS[i.arma]?.mochila) || (A?.longa === true || A?.vertical ? [2, 8] : A?.tipo === 'militar' || A?.tipo === 'gambiarra' ? [3, 2] : [2, 5]); }
     return def(i).t;
   }
   const junta = i => i.tipo === 'arma' || i.tipo === 'peca' || i.tipo === 'livro' ? 1 : def(i).junta;
@@ -193,14 +214,37 @@ const Itens = (() => {
     ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]) => [[a * .048, .018, b * .028, .044, .012, .016, '#1E2228'], [a * .082, .016, b * .034, .022, .032, .022, '#101216'], [a * .082, .049, b * .034, .06, .006, .014, helice]]),
     [.21, 0, 0, .12, .035, .08, '#2B3038'], [.21, .036, .015, .055, .008, .032, '#28B8F2']];
   Object.assign(FORMAS, {drone_longo:miniDrone('#3C424C', '#E8ECF0'), drone_corrida:miniDrone('#26282E', '#F16A32'), drone_whoop:miniDrone('#365CE6', '#E8ECF0'), drone_sucata:miniDrone('#949A9E', '#E63A2C')});
+  /* os outros drones no chão: o mesmo desenho em outro tamanho e cor, com o que cada um tem de diferente. k = tamanho */
+  const droneNoChao = (corpo, helice, k = 1, mais = []) => [...miniDrone(corpo, helice).slice(0, -2).map(([x, y, z, w, h, d, cor]) => [x * k, y * k, z * k, w * k, h * k, d * k, cor]),
+    ...mais, [.12 + .09 * k, 0, 0, .12, .035, .08, '#2B3038'], [.12 + .09 * k, .036, .015, .055, .008, .032, '#28B8F2']];
+  const aros = (k, cor) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]) => [[-1, 1].map(s => [a * .082 * k, .04 * k, (b * .034 + s * .034) * k, .072 * k, .014 * k, .006 * k, cor]), [-1, 1].map(s => [(a * .082 + s * .034) * k, .04 * k, b * .034 * k, .006 * k, .014 * k, .062 * k, cor])].flat());
+  Object.assign(FORMAS, {
+    drone_nano:droneNoChao('#E8ECF0', '#9ADB3C', .55), drone_dutos:droneNoChao('#353D46', '#67D5FF', 1.05, aros(1.05, '#F16A32')), drone_armacao:droneNoChao('#16191E', '#8052C4', 1.1),
+    drone_tres:droneNoChao('#16191E', '#52E49E', 1.4), drone_seis:droneNoChao('#E8ECF0', '#F2C230', 1.5, [[0, .022, .12, .03, .012, .06, '#232A31'], [0, .022, -.12, .03, .012, .06, '#232A31']]),
+    drone_oito:droneNoChao('#232A31', '#FF402D', 1.7, [[0, .09, 0, .09, .03, .1, '#353D46']]), drone_bolso:droneNoChao('#6E767F', '#232A31', 1.15), drone_filmagem:droneNoChao('#E8ECF0', '#353D46', 1.55, [[0, 0, .085, .03, .03, .03, '#232A31']]),
+    drone_termico:droneNoChao('#F16A32', '#191E24', 1.45, [[-.014, 0, .082, .026, .026, .026, '#28B8F2'], [.016, 0, .082, .026, .026, .026, '#E0457A']]), drone_noturno:droneNoChao('#121614', '#20261F', 1.25, aros(1.25, '#2A9A66')),
+    drone_holofote:droneNoChao('#191E24', '#F2C230', 1.45, [[0, 0, .09, .07, .06, .05, '#353D46'], [0, .008, .117, .05, .044, .008, '#FFF3C4']]), drone_resgate:droneNoChao('#FF402D', '#E8ECF0', 1.65, [[0, .075, 0, .075, .006, .022, '#E8ECF0'], [0, .076, 0, .022, .006, .075, '#E8ECF0']]),
+    drone_mapeador:droneNoChao('#B8C0C8', '#4FB0F0', 1.55, [[0, .07, 0, .06, .04, .06, '#191E24']]), drone_militar:droneNoChao('#4E573C', '#20261F', 1.45), drone_vigilancia:droneNoChao('#1E3258', '#E8ECF0', 1.45, [[-.018, .075, 0, .03, .018, .02, '#FF402D'], [.018, .075, 0, .03, .018, .02, '#4FB0F0']]),
+    drone_gaiola:droneNoChao('#353D46', '#F16A32', .8, [[0, .2, 0, .2, .008, .012, '#F16A32'], [0, .1, .105, .2, .012, .008, '#5F6B77'], [0, .1, -.105, .2, .012, .008, '#5F6B77'], [-.105, .004, 0, .008, .2, .012, '#5F6B77'], [.105, .004, 0, .008, .2, .012, '#5F6B77']]),
+    drone_brinquedo:droneNoChao('#E8628E', '#9ADB3C', 1, aros(1, '#4FB0F0')), drone_vassoura:droneNoChao('#A9784A', '#8A5E37', 1.5), drone_cano:droneNoChao('#E4E2D8', '#353D46', 1.6),
+    drone_asa:droneNoChao('#E6EAEE', '#F16A32', 1.2, [[0, .03, -.005, .42, .012, .05, '#D8DDE2'], [-.2, .03, -.005, .04, .016, .05, '#F16A32'], [.2, .03, -.005, .04, .016, .05, '#F16A32']]),
+  });
   const formaDe = i => i.tipo === 'peca' ? Pecas.forma(i) : FORMAS[i.tipo] || FORMAS.caixa;
 
   /* ---------------------------------------------------------------- objetos no chão */
   const f = () => NPCCena.ferramentas();
   let chao = [], proximo = 1, semeado = false, apodrece = 0;
   const malhas = new Map();
-  function malhaDe(i){
-    const api = f().api, forma = i.tipo === 'arma' ? null : formaDe(i), chave = i.tipo === 'arma' ? 'arma|' + i.arma : i.tipo === 'peca' ? 'peca|' + JSON.stringify(forma) : i.tipo;
+  /* perto = vale o desenho em voxel fino, para quem tem (comida e bebida, em comida-voxel.js) */
+  function malhaDe(i, perto){
+    const api = f().api;
+    if (perto && typeof ComidaVoxel === 'object' && ComidaVoxel.tem(i.tipo)){
+      const fina = 'fino|' + i.tipo;
+      /* montar um modelo leva alguns centésimos de segundo: um por quadro; enquanto isso vale o simples */
+      if (!malhas.has(fina) && porMontar > 0){ porMontar--; malhas.set(fina, api.malha(ComidaVoxel.quads(i.tipo))); }
+      if (malhas.has(fina)) return malhas.get(fina);
+    }
+    const forma = i.tipo === 'arma' ? null : formaDe(i), chave = i.tipo === 'arma' ? 'arma|' + i.arma : i.tipo === 'peca' ? 'peca|' + JSON.stringify(forma) : i.tipo;
     if (!malhas.has(chave)){
       const q = [];
       if (i.tipo === 'arma' && ARMAS[i.arma]){
@@ -307,11 +351,14 @@ const Itens = (() => {
     for (let k = 0; k < quantos; k++){ const l = lugarAoAcaso(j); if (l) largar(aoAcaso(), ...l); }
   }
 
+  let porMontar = 1;
+  const PERTO = 7;                          /* até quantos metros aparece o desenho detalhado: de longe ele não faria diferença e pesaria */
   function desenhar(){
     const api = f().api, j = api.jog;
+    porMontar = 1;
     for (const o of chao){
       const d = Math.hypot(o.x - j.x, o.z - j.z); if (d > 34) continue;
-      api.desenha(malhaDe(o), api.matriz([o.x, o.y + .002, o.z], api.qy(o.rot)));
+      api.desenha(malhaDe(o, d < PERTO), api.matriz([o.x, o.y + .002, o.z], api.qy(o.rot)));
       if (o.destaque){ const sobe = .55 + Math.sin(performance.now() / 260) * .07; api.cubo([o.x, o.y + sobe, o.z], null, [.07, .12, .07], '#F5C518', 1); }
     }
   }

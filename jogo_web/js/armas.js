@@ -159,7 +159,8 @@ function broquelDeTampa(cx){
 const equiparSemArmas = equipar;
 equipar = function(c, cx){
   equiparSemArmas(c, cx);
-  if (armado(c)) armaNaMao(c.arma.estilo, cx, typeof comModificacoes === 'function' ? comModificacoes(c.arma.estilo, c.modarma) : null);
+  /* com as mãos de voxel (maos.js) a arma é desenhada por elas: desenhar aqui também seria trabalho jogado fora */
+  if (armado(c) && typeof Maos !== 'object') armaNaMao(c.arma.estilo, cx, typeof comModificacoes === 'function' ? comModificacoes(c.arma.estilo, c.modarma) : null);
   if (c.broquel?.usa) broquelDeTampa(cx);
 };
 /* "Tirar equipamentos" também guarda a arma; trocar de conjunto mantém */

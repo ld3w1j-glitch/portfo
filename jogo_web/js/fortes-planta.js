@@ -53,7 +53,7 @@ const FortesPlanta = (() => {
     const r = semente(FAC + ':' + nivel.id + ':' + Math.round(MapaBairro.MEIO));
     const um = lista => lista[Math.floor(r() * lista.length)];
     const F = {id:FAC + '-' + nivel.id, fac:FAC, nivel:ordem + 1, tipo:nivel.id, nome:nivel.nome, masmorra:!!nivel.masmorra, lider:LIDER, x:cx, z:cz, meio,
-      visual:[], caixas:[], portao:null, postos:[], pintura:[], fogos:[], edificios:[], pontos:[], baus:[]};
+      visual:[], muro:[], caixas:[], portao:null, postos:[], pintura:[], fogos:[], edificios:[], pontos:[], baus:[]};
     /* do lugar na planta para a cena */
     const ponto = (x, z) => { const [a_, b_] = girar(k, x, z); return {x:cx + a_, z:cz + b_}; };
     const caixaGirada = (x0, x1, z0, z1) => { const p = ponto(x0, z0), q = ponto(x1, z1); return {x0:Math.min(p.x, q.x), x1:Math.max(p.x, q.x), z0:Math.min(p.z, q.z), z1:Math.max(p.z, q.z)}; };
@@ -68,135 +68,24 @@ const FortesPlanta = (() => {
     const umM = lista => lista[Math.floor(rm() * lista.length)];
     const CONCRETO = '#77736A', CONCRETO2 = '#8B867B', ACO = '#2C2F34', ACO2 = '#454A52', ARAME = '#9AA0A8', LUZ = '#FFD98A', TERRA = '#8C7656', SACO = '#9C8A66', SACO2 = '#85744F';
     const g = GROSSO / 2;
+    if (typeof MuroVoxel === 'object') MuroVoxel.usarEmblema(typeof EMBLEMAS === 'object' ? EMBLEMAS[FAC] : null);
     function peca(x, z, deLado, fora){
       return (a0, a1, y0, y1, p0, p1, cor, onde) => {
         const q0 = Math.min(p0 * fora, p1 * fora), q1 = Math.max(p0 * fora, p1 * fora);
         if (deLado) bloco(x + q0, x + q1, y0, y1, z + a0, z + a1, cor, onde); else bloco(x + a0, x + a1, y0, y1, z + q0, z + q1, cor, onde);
       };
     }
-    /* ---- os recheios: ocupam de -h a h */
-    const RECHEIOS = {
-      conteiner(b, h){
-        const cor = umM(['#7A2F28', '#2F4E6E', '#3F5A3A', '#8A5A24', '#3A3D45']), claro = umM(['#9AA0A8', '#C9C2AE', AMARELO]);
-        b(-h, h, .22, MURO, -g + .08, g - .08, cor);
-        for (const s of [-1, 1]){
-          for (let u = -h + .14; u < h - .16; u += .27) b(u, u + .11, .38, MURO - .16, s * (g - .08), s * (g - .035), cor);
-          b(-h, h, .22, .34, s * (g - .08), s * (g - .015), ACO); b(-h, h, MURO - .12, MURO + .02, s * (g - .08), s * (g - .015), ACO);
-        }
-        /* as portas do contêiner: as travas de ferro, as maçanetas e a faixa pintada */
-        for (const u of [-h * .42, -h * .16, h * .16, h * .42]){ b(u - .02, u + .02, .38, MURO - .16, g - .035, g + .015, ARAME); for (const y of [.52, 1.28, 1.86]) b(u - .05, u + .05, y, y + .07, g + .015, g + .045, ACO2); b(u - .02, u + .14, 1.06, 1.11, g + .015, g + .055, ARAME); }
-        b(-h * .96, -h * .56, 1.62, 1.88, g - .035, g - .005, claro); for (let i = 0; i < 3; i++) b(-h * .92 + i * .12, -h * .86 + i * .12, 1.68, 1.82, g - .005, g + .008, ACO);
-        for (let i = 0; i < 5; i++){ const u = -h + .1 + rm() * (2 * h - .5), y = .35 + rm() * 1.5; b(u, u + .1 + rm() * .25, y, y + .05 + rm() * .16, g - .035, g - .022 + i * .001, FERRUGEM); }
-      },
-      carros(b, h){
-        /* dois carros amassados, um em cima do outro, com calços de madeira entre eles */
-        for (const [andar, y] of [[0, .22], [1, 1.2]]){
-          const cor = umM(CARROS), desvio = andar ? (rm() - .5) * .16 : 0, a0 = -h * .98 + desvio, a1 = h * .98 + desvio, L = a1 - a0;
-          b(a0, a1, y + .16, y + .52, -g + .06, g - .06, cor);                                        /* a lataria */
-          b(a0 + L * .22, a0 + L * .76, y + .52, y + .9, -g + .14, g - .14, cor);                     /* a cabine */
-          for (const [u0, u1] of [[.25, .47], [.5, .72]]) b(a0 + L * u0, a0 + L * u1, y + .57, y + .84, -g + .115, g - .115, '#1F2B33');
-          b(a0 + L * .24, a0 + L * .74, y + .9, y + .94, -g + .12, g - .12, ACO2);
-          for (const s of [-1, 1]){
-            b(a0 + L * .49, a0 + L * .49 + .015, y + .2, y + .5, s * (g - .06), s * (g - .048), ACO);    /* o vinco da porta */
-            b(a0 + L * .55, a0 + L * .6, y + .4, y + .43, s * (g - .06), s * (g - .035), ARAME);
-            for (const u of [.17, .83]){ const c = a0 + L * u; b(c - .22, c + .22, y, y + .36, s * (g - .1), s * (g + .005), BORRACHA); b(c - .1, c + .1, y + .1, y + .26, s * (g + .005), s * (g + .025), ARO); b(c - .03, c + .03, y + .15, y + .21, s * (g + .025), s * (g + .038), ACO); b(c - .26, c + .26, y + .36, y + .4, s * (g - .06), s * (g - .02), ACO); }
-          }
-          for (const [c, farol] of [[a0, '#F2E7B0'], [a1, '#B8352C']]){ const d = c === a0 ? 1 : -1; b(Math.min(c, c - d * .05), Math.max(c, c - d * .05), y + .18, y + .3, -g + .09, g - .09, ARAME); for (const s of [-1, 1]) b(Math.min(c, c - d * .03), Math.max(c, c - d * .03), y + .36, y + .47, s * (g - .22), s * (g - .1), farol); }
-          for (let i = 0; i < 3; i++){ const u = a0 + .1 + rm() * (L - .5); b(u, u + .12 + rm() * .22, y + .2 + rm() * .2, y + .34 + rm() * .14, g - .06, g - .05 + i * .001, FERRUGEM); }
-        }
-        for (const u of [-h * .55, h * .4]) b(u, u + .24, 1.1, 1.2 + .001, -g + .1, g - .1, MADEIRA);
-        b(-h, h, MURO - .09, MURO - .02, -.06, .06, ACO);
-      },
-      pneus(b, h){
-        const larg = .62, n = Math.max(2, Math.floor(2 * h / larg)), passo = 2 * h / n;
-        b(-h, h, .22, MURO - .2, -g + .2, g - .2, '#141518');
-        for (let j = 0; j < 7; j++){
-          const y = .22 + j * .282, meio = j % 2 ? passo / 2 : 0, pintado = j === 5;
-          for (let i = 0; i < n + (j % 2 ? -1 : 0); i++){
-            const u0 = -h + i * passo + meio, u1 = u0 + passo - .03, c = (u0 + u1) / 2, fundo = (i + j) % 2 * .018;
-            b(u0, u1, y, y + .262, -g + .05 + fundo, g - .05 - fundo, pintado ? AMARELO : BORRACHA);
-            for (const s of [-1, 1]){
-              b(c - .16, c + .16, y + .055, y + .207, s * (g - .05 - fundo), s * (g - .03 - fundo), '#0E0F11');
-              b(c - .075, c + .075, y + .09, y + .172, s * (g - .03 - fundo), s * (g - .015 - fundo), ARO);
-              b(u0 + .04, u0 + .08, y + .02, y + .242, s * (g - .05 - fundo), s * (g - .041 - fundo), '#2A2C31'); b(u1 - .08, u1 - .04, y + .02, y + .242, s * (g - .05 - fundo), s * (g - .041 - fundo), '#2A2C31');
-            }
-          }
-        }
-        for (const u of [-h + .05, h - .13]) b(u, u + .08, .22, MURO - .04, g - .02, g + .035, ACO2);
-      },
-      chapas(b, h){
-        b(-h, h, .22, MURO - .08, -g + .2, g - .2, ACO2);
-        /* as chapas remendadas, cada uma saindo uma medida */
-        let u = -h, i = 0;
-        while (u < h - .15){
-          const w = Math.min(h - u, .42 + rm() * .5), topo = MURO - rm() * .2, cor = umM([CHAPA, FERRUGEM, '#5C636B', CHAPA, '#6A5A3C', '#47525E']), sai = .14 - (i % 3) * .022;
-          for (const s of [-1, 1]){
-            b(u + .015, u + w - .015, .26, topo, s * (g - .2), s * (g - sai + .04), cor);
-            for (let r_ = u + .1; r_ < u + w - .08; r_ += .16) b(r_, r_ + .035, .3, topo - .05, s * (g - sai + .04), s * (g - sai + .056), cor);
-            for (const y of [.38, topo - .16]) for (const x of [u + .05, u + w - .09]) b(x, x + .04, y, y + .04, s * (g - sai + .056), s * (g - sai + .078), ACO);
-          }
-          u += w; i++;
-        }
-        /* a placa de estrada soldada: o triângulo de aviso em degraus */
-        if (rm() < .6){ const c = (rm() - .5) * h; for (let k = 0; k < 6; k++) b(c - .34 + k * .055, c + .34 - k * .055, 1.12 + k * .095, 1.215 + k * .095, g - .04, g - .015, AMARELO); b(c - .03, c + .03, 1.24, 1.48, g - .015, g - .002, ACO); b(c - .03, c + .03, 1.17, 1.21, g - .015, g - .002, ACO); }
-        else { const c = (rm() - .5) * h; b(c - .45, c + .45, 1.2, 1.62, g - .04, g - .012, '#2E6A48'); b(c - .37, c + .37, 1.44, 1.52, g - .012, g, '#E9E7DD'); b(c - .37, c + .1, 1.29, 1.36, g - .012, g, '#E9E7DD'); }
-        for (let k = 0; k < 8; k++) b(-h + .1 + k * (2 * h - .3) / 8, -h + .26 + k * (2 * h - .3) / 8, .45 + k * .19, .55 + k * .19, g - .002, g + .03 + k * .0008, ACO);
-      },
-      toras(b, h){
-        const n = Math.max(4, Math.round(2 * h / .27)), passo = 2 * h / n;
-        for (let i = 0; i < n; i++){
-          const u = -h + i * passo, alto = MURO - .06 + (i % 3) * .07 + rm() * .08, cor = umM([MADEIRA, '#74502E', '#6E4B2C', '#9A6F44']), fundo = (i % 2) * .028;
-          b(u + .012, u + passo - .012, .22, alto, -g + .16 + fundo, g - .16 - fundo, cor);
-          for (const s of [-1, 1]) b(u + passo * .3, u + passo * .7, .3, alto - .06, s * (g - .16 - fundo), s * (g - .13 - fundo), cor);
-          b(u + passo * .22, u + passo * .78, alto, alto + .13, -g + .22 + fundo, g - .22 - fundo, cor);      /* a ponta afiada, em degraus */
-          b(u + passo * .38, u + passo * .62, alto + .13, alto + .26, -.07, .07, '#C9A878');
-        }
-        for (const y of [.72, 1.74]) for (const s of [-1, 1]){ b(-h, h, y, y + .13, s * (g - .13), s * (g - .075), '#4C3626'); for (let u = -h + .12; u < h - .12; u += passo * 2) b(u, u + .07, y - .03, y + .16, s * (g - .075), s * (g - .06), '#C2A877'); }
-      },
-      concreto(b, h){
-        /* blocos de concreto de estrada, com o pé mais largo, e sacos de areia em cima */
-        b(-h, h, .22, .72, -g + .05, g - .05, CONCRETO2); b(-h, h, .72, 1.5, -g + .17, g - .17, CONCRETO2);
-        for (const u of [-h / 3, h / 3]) for (const s of [-1, 1]){ b(u - .015, u + .015, .24, .7, s * (g - .05), s * (g - .038), '#55524B'); b(u - .015, u + .015, .74, 1.48, s * (g - .17), s * (g - .158), '#55524B'); }
-        for (const s of [-1, 1]) for (let u = -h + .08; u < h - .3; u += .62) b(u, u + .3, .42, .54, s * (g - .05), s * (g - .035), (Math.round((u + h) / .62) % 2) ? AMARELO : ACO);
-        for (let j = 0; j < 4; j++){ const meio = j % 2 * .24; for (let u = -h + meio; u < h - .3; u += .48){ const sai = .26 - j * .02 + ((u * 7) % 2 > 1 ? .015 : 0); b(u + .012, Math.min(h, u + .47), 1.5 + j * .2, 1.5 + j * .2 + .185, -g + .38 - sai, g - .38 + sai, (j + Math.round(u * 3)) % 2 ? SACO : SACO2); } }
-        for (const u of [-h * .7, h * .15, h * .8]){ b(u, u + .025, 2.28, 2.28 + .18 + rm() * .12, -.02, .005, FERRUGEM); b(u + .09, u + .115, 2.26, 2.34 + rm() * .1, .03, .055, ACO2); }
-      },
-    };
+    /* ---- as peças em voxel (muro-voxel.js): cada uma é um modelo repetido, posto no lugar por uma matriz.
+       sa = quanto ela estica ao longo do muro */
+    function instancia(nome, x, z, deLado, fora, sa = 1){
+      const o = ponto(x, z), A = ponto(x + (deLado ? 0 : 1), z + (deLado ? 1 : 0)), S = ponto(x + (deLado ? fora : 0), z + (deLado ? 0 : fora));
+      /* em alguns lados o par (a, p) sai espelhado: virar o a mantém as letras do lado certo para quem olha de fora */
+      if ((A.x - o.x) * (S.z - o.z) - (A.z - o.z) * (S.x - o.x) < 0) sa = -sa;
+      F.muro.push({nome, x:o.x, z:o.z, M:new Float32Array([(A.x - o.x) * sa, 0, (A.z - o.z) * sa, 0, 0, 1, 0, 0, S.x - o.x, 0, S.z - o.z, 0, o.x, 0, o.z, 1])});
+    }
     const ORDEM = ['carros', 'pneus', 'conteiner', 'chapas', 'concreto', 'toras'];
     let ultimoRecheio = '';
-    /* ---- um pilar entre os trechos, com a chapa, os parafusos e a ponteira */
-    function pilar(b, a, comLuz){
-      b(a - .13, a + .13, 0, MURO + .34, -g - .085, g + .085, ACO);
-      for (const s of [-1, 1]){ b(a - .07, a + .07, .26, MURO + .2, s * (g + .085), s * (g + .105), ACO2); for (const y of [.42, 1.1, 1.78, 2.32]) b(a - .035, a + .035, y, y + .07, s * (g + .105), s * (g + .128), ARAME); }
-      for (let k = 0; k < 3; k++) b(a - .134, a + .134, MURO + .04 + k * .09, MURO + .085 + k * .09, -g - .092, g + .092, AMARELO);
-      b(a - .17, a + .17, MURO + .34, MURO + .43, -g - .12, g + .12, PRETO);
-      if (comLuz){
-        b(a - .03, a + .03, MURO + .43, MURO + .86, -.03, .03, ACO2); b(a - .12, a + .12, MURO + .86, MURO + 1.06, -.12, .12, LUZ); b(a - .16, a + .16, MURO + 1.06, MURO + 1.13, -.16, .16, PRETO);
-        for (const [u, p] of [[-.125, -.125], [.095, -.125], [-.125, .095], [.095, .095]]) b(a + u, a + u + .03, MURO + .84, MURO + 1.07, p, p + .03, ACO);
-      } else {
-        /* o braço em V que segura o arame, aberto para fora em degraus */
-        for (let k = 0; k < 4; k++) b(a - .025, a + .025, MURO + .43 + k * .085, MURO + .53 + k * .085, .06 + k * .07, .13 + k * .07, ACO2);
-      }
-    }
-    function arameFarpado(b, de, ate){
-      for (const [y, p] of [[MURO + .54, .16], [MURO + .65, .25], [MURO + .76, .34]]){
-        b(de + .13, ate - .13, y, y + .014, p, p + .014, ARAME);
-        for (let u = de + .24; u < ate - .22; u += .24){ b(u, u + .018, y - .035, y + .048, p - .002, p + .016, ARAME); b(u - .028, u + .046, y - .002, y + .016, p + .016, p + .03, ARAME); }
-      }
-      /* o rolo de arame deitado em cima, em quadradinhos intercalados */
-      for (let u = de + .2, i = 0; u < ate - .36; u += .2, i++){
-        const alto = MURO + .06 + (i % 2) * .018;
-        for (const [y0, y1, p0, p1] of [[0, .016, -.17, .03], [.2, .216, -.17, .03], [.016, .2, -.17, -.154], [.016, .2, .014, .03]]) b(u + (i % 2) * .05, u + (i % 2) * .05 + .016, alto + y0, alto + y1, p0, p1, '#7C838C');
-      }
-    }
-    /* do lado de fora: o monte de terra e as estacas apontadas para quem chega */
-    function pe(b, h){
-      b(-h, h, 0, .1 + rm() * .03, g + .07, g + .34, TERRA);
-      for (let u = -h + .16, i = 0; u < h - .14; u += .4 + rm() * .12, i++){
-        for (let k = 0; k < 4; k++) b(u, u + .075, .07 + k * .1, .19 + k * .1, g + .2 + k * .105, g + .32 + k * .105, i % 2 ? '#74502E' : MADEIRA);
-        b(u + .018, u + .057, .47, .55, g + .6, g + .68, '#D9BE8E');
-      }
-    }
+    const quantas = {};                                       /* as variações de cada recheio vão se revezando */
     /* uma faixa pendurada com o emblema da facção */
     function bandeirola(b){
       const s = g + .14;
@@ -209,20 +98,20 @@ const FortesPlanta = (() => {
     }
     /* ---- um trecho de muro de comprimento c, centrado em (x, z). deLado = corre no eixo Z. fora = +1 ou -1 */
     function pedaco(x, z, c, deLado, fora, n, livre){
-      const b = peca(x, z, deLado, fora), h = c / 2 - .13;
+      const b = peca(x, z, deLado, fora), h = c / 2 - .13, V = typeof MuroVoxel === 'object' ? MuroVoxel : null;
       if (deLado) solido(x - g, x + g, MURO, z - c / 2, z + c / 2); else solido(x - c / 2, x + c / 2, MURO, z - g, z + g);
-      /* a sapata de concreto, com o rodapé listrado do lado de fora */
-      b(-c / 2, c / 2, 0, .22, -g - .07, g + .07, CONCRETO);
-      for (let u = -c / 2 + .1, i = 0; u < c / 2 - .22; u += .3, i++) b(u, u + .2, .06, .17, g + .07, g + .085, i % 2 ? PRETO : AMARELO);
       let tipo = umM(ORDEM); if (tipo === ultimoRecheio) tipo = ORDEM[(ORDEM.indexOf(tipo) + 1 + Math.floor(rm() * 4)) % ORDEM.length];
       ultimoRecheio = tipo;
-      RECHEIOS[tipo](b, h);
-      if (tipo !== 'toras') arameFarpado(b, -c / 2, c / 2);
-      if (livre) pe(b, h);
+      if (V){
+        quantas[tipo] = (quantas[tipo] ?? Math.floor(rm() * V.variantes(tipo))) + 1;
+        instancia(tipo + quantas[tipo] % V.variantes(tipo), x, z, deLado, fora, 2 * h / V.LARGO);
+        if (tipo !== 'toras') instancia('arame0', x, z, deLado, fora, 2 * h / V.LARGO);
+        if (livre) instancia('pe' + n % 2, x, z, deLado, fora, c / V.COMPRIDO);
+        instancia('pilar' + (n % 3 === 0 ? 1 : 0), x + (deLado ? 0 : -c / 2), z + (deLado ? -c / 2 : 0), deLado, fora);
+      } else b(-h, h, 0, MURO, -g, g, CHAPA);
       if (livre && n % 4 === 2 && tipo !== 'toras') bandeirola(b);
       /* por dentro, uma escora de madeira em um trecho sim, outro não */
       if (n % 2) { for (const u of [-h * .6, h * .55]) for (let k = 0; k < 6; k++) b(u, u + .09, k * .22, k * .22 + .26, -g - .2 + k * .022, -g - .09 + k * .022, '#5E442F'); }
-      pilar(b, -c / 2, n % 3 === 0);
       /* a sua pintura, por cima da antiga: só aparece depois que o forte é tomado. Dos dois lados, à frente de tudo */
       b(-h * .86, h * .86, 1.0, 1.24, g + .155, g + .17, '#F16A32', F.pintura);
       b(-h * .86, h * .86, 1.0, 1.24, -g - .085, -g - .06, '#F16A32', F.pintura);
@@ -239,6 +128,7 @@ const FortesPlanta = (() => {
     }
     /* o bastião de um canto: base de concreto, ameias, o parapeito de sacos e a cobertura de zinco */
     function bastiao(x, z){
+      if (typeof MuroVoxel === 'object') return instancia('bastiao0', x, z, false, 1);
       const c = (a0, a1, y0, y1, b0, b1, cor) => bloco(x + a0, x + a1, y0, y1, z + b0, z + b1, cor);
       c(-.62, .62, 0, .3, -.62, .62, CONCRETO);
       c(-.57, .57, .3, MURO + .78, -.57, .57, '#3A3D45');
@@ -253,6 +143,10 @@ const FortesPlanta = (() => {
     }
     /* o portal: duas guaritas, a travessa com a placa do emblema e os refletores. Passa-se por baixo */
     function portal(z, fora){
+      if (typeof MuroVoxel === 'object'){
+        for (const s of [-1, 1]) instancia('guarita0', s * (VAO / 2 + .42), z, false, fora);
+        return instancia('portico0', 0, z, false, fora);
+      }
       const b = peca(0, z, false, fora), meia = VAO / 2;
       for (const s of [-1, 1]){
         const c = s * (meia + .42), cx0 = c - .42, cx1 = c + .42;
@@ -455,6 +349,7 @@ const FortesPlanta = (() => {
       for (let k = 0; k < 10; k++) for (const s of [-1, 1]) bloco(s * (.2 + k * .14), s * (.2 + k * .14) + s * .17, .74 + k * .07, .84 + k * .07, -m - .145 - k * .0006, -m + .145 + k * .0006, '#454A52', folha);
       bloco(-.17, .17, .92, 1.26, -m - .2, -m + .2, '#C9A24B', folha); bloco(-.1, .1, 1.26, 1.42, -m - .18, -m + .18, '#8B9097', folha); bloco(-.035, .035, 1.0, 1.12, -m - .22, -m + .22, '#17171A', folha);
       F.portao = {caixa:g, visual:folha};
+      if (typeof MuroVoxel === 'object'){ instancia('portao0', 0, -m, false, -1); F.portao.peca = F.muro.pop(); }
     }
     /* o mastro da bandeira, e o lugar por onde se chega */
     F.mastro = ponto(-1.9, 1.2);

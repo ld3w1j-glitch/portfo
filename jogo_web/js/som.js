@@ -16,6 +16,7 @@ const Som = (() => {
     gamb_fuzil:T(2200, .2, 98, .86, .66, {lata:1}), gamb_escopeta:T(1500, .34, 66, 1, .8, {lata:1}), gamb_precisao:T(2500, .23, 90, .92, .8, {lata:1}),
     gamb_guardachuva:T(1700, .22, 100, .82, .55, {lata:1}),
   };
+  if (typeof ARMAS_NOVAS === 'object') for (const [id, d] of Object.entries(ARMAS_NOVAS)) TIROS[id] = T(...d.som);
   /* do que é feito o que bate: muda o som do golpe quando acerta parede ou chão */
   const MATERIAL = {taco_pregos:'madeira', taco_arame:'madeira', remo:'madeira', lanca:'madeira', arco:'madeira', violao:'violao', frigideira:'frigideira', nenhum:'mao',
                     marreta:'ferro', maca_engrenagem:'ferro', enxada:'ferro', machado_placa:'ferro', corrente:'corrente'};
@@ -233,6 +234,20 @@ const Som = (() => {
     }
     trocarGrupo();
 
+    /* o cachorro: o latido em dois tempos, o rosnado grave e tremido, e o ganido */
+    function latido(onde, tipo){
+      const r = rota({onde, volume:tipo === 'rosnado' ? 1.3 : 1.9, molhado:.2}), k = entre(.9, 1.12);
+      if (tipo === 'rosnado'){
+        nota(r, {dura:.85, pico:.55, onda:'sawtooth', f:96 * k, ate:78 * k, ataque:.1, filtro:360, q:2.4, treme:24, ritmoTreme:27});
+        chiado(r, {dura:.8, pico:.13, tipo:'bandpass', f:520, ate:380, q:2.6, ataque:.12}); return;
+      }
+      if (tipo === 'ganido'){ for (const [t, f] of [[0, 960], [.22, 840]]) nota(r, {t, dura:.17, pico:.34, onda:'triangle', f:f * k, ate:f * .55 * k, ataque:.012, treme:34, ritmoTreme:19}); return; }
+      for (const t of [0, .19]){
+        nota(r, {t, dura:.1, pico:.8, onda:'sawtooth', f:455 * k, ate:225 * k, ataque:.007, filtro:880, q:2});
+        nota(r, {t, dura:.09, pico:.34, onda:'square', f:228 * k, ate:140 * k, ataque:.007, filtro:480, q:1.5});
+        chiado(r, {t, dura:.07, pico:.3, tipo:'bandpass', f:1500, ate:700, q:1.3});
+      }
+    }
     /* o toque do celular velho: três bipes duplos */
     function toqueCelular(onde){ const r = rota({onde, volume:2.2, molhado:.18}); for (let n = 0; n < 3; n++) for (const [d, f] of [[0, 1480], [.09, 1860]]) nota(r, {t:n * .26 + d, dura:.07, pico:.34, onda:'square', f, filtro:f, q:3}); }
     function explosao(onde){ const r = rota({onde, volume:3.2, molhado:.5}); chiado(r, {dura:.07, pico:1, tipo:'highpass', f:1400}); baque(r, 0, 74, 1.2, .55); chiado(r, {t:.02, dura:1.1, pico:.7, f:1500, ate:140}); for (let i = 0; i < 9; i++) metal(r, .06 + i * entre(.025, .06), entre(1800, 4200), .16, .06); }
@@ -252,7 +267,15 @@ const Som = (() => {
       fim.connect(r.entra); s.start(r.quando + (radio ? .07 : 0));
     }
 
-    const todos = {voz, toqueCelular, explosao, mandibula, latas, tiro, puxarCorda, ciclo, seco, falha, destravar, recarga, sacar, capsula, golpe, carne, material, impacto, alvo, zumbi, passo, marcador, dor, ofegar, forca, agarrado, queda, mordida, empurrao, quebrar};
+    /* as iscas e os fios: cada um com o seu barulho */
+    function campainha(onde){ const r = rota({onde, volume:2.2, molhado:.18}); for (let i = 0; i < 16; i++) metal(r, i * .052, i % 2 ? 2350 : 2750, .34, .06); }
+    function estatica(onde){ const r = rota({onde, volume:2, molhado:.1}); chiado(r, {dura:1.4, pico:.2, tipo:'bandpass', f:1900, ate:2600, q:.7, ataque:.08}); for (let i = 0; i < 9; i++) nota(r, {t:i * .15, dura:.12, pico:.16, onda:'sawtooth', f:entre(180, 520), ate:entre(180, 520), filtro:1200, q:3, treme:40, ritmoTreme:entre(9, 22)}); }
+    function musica(onde){ const r = rota({onde, volume:1.5, molhado:.3}); [784, 988, 1175, 1568, 1319, 1175, 988, 880].forEach((f, i) => { nota(r, {t:i * .23, dura:.55, pico:.26, onda:'triangle', f}); nota(r, {t:i * .23, dura:.3, pico:.07, f:f * 2.01}); }); }
+    function buzina(onde){ const r = rota({onde, volume:3, molhado:.35}); for (const [f, v] of [[392, .4], [494, .34], [988, .14]]) nota(r, {dura:1.05, pico:v, onda:'sawtooth', f, ate:f * .985, ataque:.03, filtro:f * 2.2, q:1.2}); }
+    function sibilo(onde){ const r = rota({onde, volume:1.4, molhado:.1}); chiado(r, {dura:.9, pico:.34, tipo:'highpass', f:3200, ataque:.12}); for (let i = 0; i < 7; i++) chiado(r, {t:entre(0, .85), dura:.02, pico:.4, tipo:'bandpass', f:entre(900, 2400), q:2}); }
+    function sininhos(onde){ const r = rota({onde, volume:2.1, molhado:.3}); for (let i = 0; i < 14; i++){ const f = entre(2100, 3900); nota(r, {t:i * entre(.03, .065), dura:.4 - i * .018, pico:.2, f}); nota(r, {t:i * .04, dura:.18, pico:.07, f:f * 2.4}); } }
+
+    const todos = {campainha, estatica, musica, buzina, sibilo, sininhos, latido, voz, toqueCelular, explosao, mandibula, latas, tiro, puxarCorda, ciclo, seco, falha, destravar, recarga, sacar, capsula, golpe, carne, material, impacto, alvo, zumbi, passo, marcador, dor, ofegar, forca, agarrado, queda, mordida, empurrao, quebrar};
     const contados = Object.fromEntries(Object.entries(todos).map(([n, fn]) => [n, (...a) => { contagem[n] = (contagem[n] || 0) + 1; return fn(...a); }]));
     return {...contados, trocarGrupo, contagem, ctx, volume:v => { geral.gain.value = v; }, ouvir:(p, direita) => { ouvinte = {p, direita}; }};
   }

@@ -158,7 +158,7 @@ function modServe(id, slot, mod){
   if (slot === 'pintura' || slot === 'enfeite') return true;
   if (slot === 'reforco') return !ehDeMira(id) && A.longa !== false && !A.tipo.match(/militar|gambiarra/) && !['arco', 'estilingue'].includes(id);
   const E = ENCAIXES[id]; if (!E || !E[slot]) return false;
-  if (mod === 'bipe' && (id === 'metralhadora' || id === 'rifle_precisao')) return false;   /* ja tem bipe de fabrica */
+  if (mod === 'bipe' && ['metralhadora', 'rifle_precisao', 'fuzil_atirador', 'metralhadora_leve', 'rifle_pesado'].includes(id)) return false;   /* ja tem bipe de fabrica */
   if (M.soMilitar && A.tipo !== 'militar') return false;                        /* peça de fábrica só nas inteiras */
   if (M.soGamb && A.tipo === 'militar') return false;
   if (M.soLonga && A.longa === false) return false;
@@ -179,7 +179,10 @@ function comModificacoes(id, mods){
     const E = ENCAIXES[id] || {};
     let caixas = caixasDaArma(id);
     if (m.mira !== 'nenhum' && E.troca){ const [a, z, alto] = E.troca; caixas = caixas.filter(c => { const meio = (c[0] + c[1]) / 2; return !(meio > a && meio < z && c[5] > alto); }); }
-    const original = caixas;
+    if (m.baixo !== 'nenhum' && E.trocaBaixo){ const [a, z, alto] = E.trocaBaixo; caixas = caixas.filter(c => { const meio = (c[0] + c[1]) / 2; return !(meio > a && meio < z && c[5] <= alto + .01); }); }
+    /* onde entram os reforços e enfeites: na forma simples (base), quando a arma tem escultura fina */
+    let original = caixas;
+    if (A.base){ original = []; A.base((u0, u1, v0, v1, w0, w1, mat) => original.push([Math.min(u0, u1), Math.max(u0, u1), Math.min(v0, v1), Math.max(v0, v1), Math.min(w0, w1), Math.max(w0, w1), mat])); }
     /* pintura */
     const P = MODS_ARMA.pintura[m.pintura];
     const pinta = (c) => {

@@ -1,4 +1,39 @@
 /* Drone FPV do jogador: colocacao animada, voo com inercia, mapeamento e projeteis hostis. */
+/* os drones do jogador (a chave é o item da mochila; o primeiro que ele tiver nesta ordem é o do botão). Números provisórios:
+   bateria em segundos · vel = [normal, turbo] · sinal = [fica fraco, cai] em metros · mapa = raio que ele enxerga ·
+   raio e meia = o corpo que bate nas paredes · alvo = quão perto uma pedra precisa passar · chao = altura do meio, pousado */
+/* os .vox têm cubinho de meio centímetro (voxel:.005) e saem de modelos/gerar_drones_finos.py; chao = metade da altura.
+   farol = acende uma luz forte enquanto voa. Nenhum drone carrega arma. */
+const fichaDeDrone = (nome, arquivo, bateria, vel, acel, sinal, mapa, impactos, raio, meia, alvo, alturaCm, mais) =>
+  ({nome, vox:'modelos/' + arquivo + '.vox?v=2912v', voxel:.005, bateria, vel, acel, sinal, mapa, impactos, raio, meia, alvo, chao:alturaCm / 200, ...mais});
+const MODELOS_DE_DRONE = {
+  drone:fichaDeDrone('Drone FPV', 'drone-fpv-fino', 60, [7.5, 10], [11, 18], [45, 60], 52, 4, .24, .14, .48, 13),
+  drone_longo:fichaDeDrone('Mini FPV de longo alcance', 'mini-longo-fino', 110, [7, 9], [9, 14], [75, 100], 62, 3, .15, .08, .4, 11.5),
+  drone_corrida:fichaDeDrone('Mini FPV de corrida', 'mini-corrida-fino', 35, [10, 15], [16, 26], [40, 55], 45, 2, .13, .07, .36, 9.5),
+  drone_whoop:fichaDeDrone('Mini FPV protegido', 'mini-whoop-fino', 40, [5, 7], [10, 14], [28, 38], 35, 3, .1, .07, .34, 7.5),
+  drone_sucata:fichaDeDrone('Mini FPV de sucata', 'mini-sucata-fino', 25, [5.5, 7], [8, 12], [22, 32], 28, 2, .12, .07, .38, 9),
+  drone_nano:fichaDeDrone('Nano drone de palma', 'drone-nano', 22, [4, 5.5], [9, 13], [18, 26], 22, 1, .06, .04, .24, 6),
+  drone_dutos:fichaDeDrone('Mini FPV com dutos', 'drone-dutos', 45, [6, 9], [11, 17], [35, 48], 40, 4, .13, .07, .4, 8.5),
+  drone_armacao:fichaDeDrone('Mini FPV de armação nua', 'drone-armacao', 32, [11, 16], [18, 28], [45, 60], 46, 2, .14, .07, .34, 10),
+  drone_tres:fichaDeDrone('Drone de três hélices', 'drone-tres', 55, [7, 10], [10, 15], [40, 55], 48, 3, .18, .08, .42, 11.5),
+  drone_seis:fichaDeDrone('Drone de seis hélices', 'drone-seis', 75, [6.5, 9], [9, 14], [55, 75], 55, 5, .22, .1, .52, 13),
+  drone_oito:fichaDeDrone('Drone de oito hélices', 'drone-oito', 90, [6, 8], [8, 12], [55, 72], 58, 6, .25, .11, .55, 15),
+  drone_bolso:fichaDeDrone('Drone dobrável de bolso', 'drone-bolso', 80, [7, 12], [10, 16], [65, 90], 55, 2, .15, .06, .4, 6.5),
+  drone_filmagem:fichaDeDrone('Drone de filmagem', 'drone-filmagem', 95, [7, 10], [9, 13], [70, 95], 66, 3, .23, .11, .52, 13),
+  drone_termico:fichaDeDrone('Drone com câmera térmica', 'drone-termico', 70, [6.5, 9], [10, 14], [60, 80], 85, 3, .22, .11, .48, 14.5),
+  drone_noturno:fichaDeDrone('Drone noturno', 'drone-noturno', 55, [7, 10], [11, 16], [45, 62], 48, 3, .17, .08, .28, 10),
+  drone_holofote:fichaDeDrone('Drone com holofote', 'drone-holofote', 45, [6, 8.5], [9, 13], [45, 60], 44, 4, .22, .11, .55, 15, {farol:true}),
+  drone_resgate:fichaDeDrone('Drone de resgate', 'drone-resgate', 100, [6, 9], [9, 13], [70, 95], 62, 5, .25, .12, .56, 16.5),
+  drone_mapeador:fichaDeDrone('Drone mapeador', 'drone-mapeador', 85, [5.5, 7.5], [8, 11], [75, 100], 110, 3, .24, .12, .54, 17),
+  drone_militar:fichaDeDrone('Drone de reconhecimento militar', 'drone-militar', 120, [8, 12], [11, 17], [90, 125], 80, 5, .22, .11, .44, 16.5),
+  drone_vigilancia:fichaDeDrone('Drone de vigilância', 'drone-vigilancia', 75, [7.5, 11], [11, 16], [65, 85], 70, 4, .22, .11, .5, 14.5),
+  drone_gaiola:fichaDeDrone('Drone em gaiola redonda', 'drone-gaiola', 40, [4.5, 6], [8, 11], [30, 42], 34, 9, .14, .12, .5, 22),
+  drone_brinquedo:fichaDeDrone('Drone de brinquedo', 'drone-brinquedo', 20, [3.5, 5], [7, 10], [14, 22], 20, 3, .12, .06, .4, 9.5),
+  drone_vassoura:fichaDeDrone('Drone de cabo de vassoura', 'drone-vassoura', 30, [5, 7], [7, 10], [26, 36], 30, 2, .2, .09, .52, 13),
+  drone_cano:fichaDeDrone('Drone de cano plástico', 'drone-cano', 40, [5, 7], [7, 11], [30, 42], 34, 4, .22, .11, .55, 16),
+  drone_asa:fichaDeDrone('Drone com asas', 'drone-asa', 140, [9, 14], [10, 14], [100, 140], 90, 2, .25, .1, .58, 12.5),
+};
+
 const DroneFPV = (() => {
   if (!(typeof Cena === 'object' && Cena.ativa && typeof Estande === 'object' && typeof Arena === 'object')) return null;
 
@@ -12,20 +47,11 @@ const DroneFPV = (() => {
   const giro = (x = 0, y = 0, z = 0) => multiplicar(eixo(1, y), multiplicar(eixo(0, x), eixo(2, z)));
   /* tempo que o mapa continua na tela depois do voo, e a passagem entre posturas */
   const N = {mapa:12, troca:.5};
-  /* os drones do jogador (a chave é o item da mochila; o primeiro que ele tiver nesta ordem é o do botão). Números provisórios:
-     bateria em segundos · vel = [normal, turbo] · sinal = [fica fraco, cai] em metros · mapa = raio que ele enxerga ·
-     raio e meia = o corpo que bate nas paredes · alvo = quão perto uma pedra precisa passar · chao = altura do meio, pousado */
-  const MODELOS = {
-    drone:{nome:'Drone FPV', vox:'modelos/drone-fpv.vox?v=2911a', bateria:60, vel:[7.5, 10], acel:[11, 18], sinal:[45, 60], mapa:52, impactos:4, raio:.24, meia:.14, alvo:.48, chao:.09},
-    drone_longo:{nome:'Mini FPV de longo alcance', vox:'modelos/mini-longo.vox?v=2912h', bateria:110, vel:[7, 9], acel:[9, 14], sinal:[75, 100], mapa:62, impactos:3, raio:.15, meia:.08, alvo:.4, chao:.06},
-    drone_corrida:{nome:'Mini FPV de corrida', vox:'modelos/mini-corrida.vox?v=2912h', bateria:35, vel:[10, 15], acel:[16, 26], sinal:[40, 55], mapa:45, impactos:2, raio:.13, meia:.07, alvo:.36, chao:.045},
-    drone_whoop:{nome:'Mini FPV protegido', vox:'modelos/mini-whoop.vox?v=2912h', bateria:40, vel:[5, 7], acel:[10, 14], sinal:[28, 38], mapa:35, impactos:3, raio:.1, meia:.07, alvo:.34, chao:.045},
-    drone_sucata:{nome:'Mini FPV de sucata', vox:'modelos/mini-sucata.vox?v=2912h', bateria:25, vel:[5.5, 7], acel:[8, 12], sinal:[22, 32], mapa:28, impactos:2, raio:.12, meia:.07, alvo:.38, chao:.05},
-  };
+  const MODELOS = MODELOS_DE_DRONE;
   let tipoAtual = 'drone';
   const M = () => MODELOS[tipoAtual];
   /* uma linha com o que o modelo faz, para o inventário */
-  const ficha = tipo => { const m = MODELOS[tipo]; return m ? 'voa ' + m.bateria + ' s · sinal até ' + m.sinal[1] + ' m · até ' + Math.round(m.vel[1] * 3.6) + ' km/h · cai na ' + m.impactos + 'ª batida' : ''; };
+  const ficha = tipo => { const m = MODELOS[tipo]; return m ? 'voa ' + m.bateria + ' s · sinal até ' + m.sinal[1] + ' m · até ' + Math.round(m.vel[1] * 3.6) + ' km/h · cai na ' + m.impactos + 'ª batida' + (m.farol ? ' · tem holofote' : '') : ''; };
   /* a passagem de uma postura para outra: de onde vinha, há quanto tempo, e o controle (só quando as mãos já estão nele) */
   const passagem = {grupo:null, de:null, ultima:null, t:1, ctrl:null};
   const soltarPose = () => Object.assign(passagem, {grupo:null, de:null, ultima:null, t:1, ctrl:null});
@@ -37,6 +63,7 @@ const DroneFPV = (() => {
     vx:0, vy:0, vz:0, flightPitch:0, roll:0, tremor:0, impactos:0, noChao:false,
     mensagemPouso:''
   };
+  let emprestado = false;                           /* o da lista de teste não sai da mochila nem volta para ela */
   let ligado = false, fase = 'inativo', bateria = 0, mapaResta = 0, tempoFase = 0, antesMouse = null, vidaAntes = 100, proximaMarca = 0;
   const numeroDe = new WeakMap();                    /* os zumbis não têm número próprio: sem isto, só um aparecia no mapa */
   const marcaDe = o => numeroDe.get(o) || (numeroDe.set(o, ++proximaMarca), proximaMarca);
@@ -54,14 +81,14 @@ const DroneFPV = (() => {
   /* O .vox foi criado para ser aberto e editado no MagicaVoxel. */
   function carregarModelo(api, tipo){
     if (malhas[tipo] || carregandoMalhas[tipo] || typeof ControleDrone !== 'object') return;
-    carregandoMalhas[tipo] = ControleDrone.carregar(api, MODELOS[tipo].vox)
+    carregandoMalhas[tipo] = ControleDrone.carregar(api, MODELOS[tipo].vox, MODELOS[tipo].voxel)
       .then(malha => { malhas[tipo] = malha; })
       .catch(erro => { carregandoMalhas[tipo] = null; console.error(erro); });
   }
 
   function carregarControle(api){
     if (malhaControle || carregandoControle || typeof ControleDrone !== 'object') return;
-    carregandoControle = ControleDrone.carregar(api, 'modelos/controle-drone.vox?v=2912a')
+    carregandoControle = ControleDrone.carregar(api, 'modelos/controle-drone-fino.vox?v=2912v', .005)
       .then(malha => { malhaControle = malha; })
       .catch(erro => { carregandoControle = null; console.error(erro); });
   }
@@ -188,7 +215,7 @@ const DroneFPV = (() => {
   /* nos dois modos o drone é um item: sai da mochila ao ser lançado e volta ao ser recolhido */
   const tenho = tipo => !!MODELOS[tipo] && typeof Inventario === 'object' && !!Inventario && Inventario.contar(tipo) > 0;
   const escolher = pedido => [pedido, tipoAtual, ...Object.keys(MODELOS)].find(tenho) || null;
-  function motivoParaNaoUsar(){
+  function motivoParaNaoUsar(teste){
     const j = corpoDoJogador();
     if (typeof Multijogador === 'object' && Multijogador.estado().eu !== null) return 'o drone ainda não funciona no multiplayer';
     if (j?.morto || j?.agarrado || j?.levantando > 0) return 'agora não dá';
@@ -196,17 +223,17 @@ const DroneFPV = (() => {
     if (document.body.classList.contains('mochilaAberta') || document.body.classList.contains('conversando') || NPCCena?.gancho.telaAberta?.()) return 'feche a tela aberta';
     if (NPCCena?.gancho.lenha?.carregando?.()) return 'solte o que está carregando';
     if (typeof Cobertura === 'object' && Cobertura?.estado().atual) return 'saia da cobertura';
-    if (!escolher()) return 'não há drone na mochila. Monte um em Fabricar (K)' + (sobrevivencia() ? '' : ' ou pegue no Catálogo (I)');
+    if (!teste && !escolher()) return 'não há drone na mochila. Monte um em Fabricar (K)' + (sobrevivencia() ? '' : ' ou pegue no Catálogo (I)');
     return null;
   }
 
-  function ligar(pedido){
+  function ligar(pedido, teste){
     if (fase === 'voando' || fase === 'decolando'){ iniciarPouso('Drone retornou ao sobrevivente'); return; }
     if (fase === 'aterrissando' || fase === 'colocando' || fase === 'pegando') return;
     if (drone.noChao){ Arena.avisoNaTela?.(pertoDoDrone(1.45) ? 'Pressione E para pegar o drone' : 'O drone esta no chao. Aproxime-se para pega-lo', 1.8); return; }
-    const motivo = motivoParaNaoUsar(); if (motivo){ Arena.avisoNaTela?.('Drone: ' + motivo, 2.6); return; }
+    const motivo = motivoParaNaoUsar(teste); if (motivo){ Arena.avisoNaTela?.('Drone: ' + motivo, 2.6); return; }
     Arena.liberarJogo?.();
-    tipoAtual = escolher(pedido); Inventario.gastar(tipoAtual, 1);            /* sai da mochila enquanto está fora */
+    emprestado = !!teste; tipoAtual = teste ? pedido : escolher(pedido); if (!teste) Inventario.gastar(tipoAtual, 1);            /* sai da mochila enquanto está fora */
     vidaAntes = corpoDoJogador()?.vida ?? 100; mapaResta = 0; limparMarcadores();
     Estande.parar(); teclas.clear(); antesMouse = null;
     Estande.soltarMouse?.();                                                 /* com o mouse preso, arrastar para olhar não funcionava */
@@ -266,7 +293,6 @@ const DroneFPV = (() => {
     if (['decolando', 'voando', 'aterrissando'].includes(fase)) return;
     carregarModelo(api, tipoAtual);
     const q = api.qm(api.qy(drone.rumo), api.qm(api.qx(-drone.flightPitch), api.qz(drone.roll)));
-    const mini = tipoAtual !== 'drone';
     if (malhas[tipoAtual]) api.desenha(malhas[tipoAtual], api.matriz([drone.x, drone.y, drone.z], q));
     else {
       api.cubo([drone.x, drone.y, drone.z], q, [.16, .055, .2], '#20262D', 0);
@@ -277,10 +303,11 @@ const DroneFPV = (() => {
       api.cubo([drone.x, drone.y + .015, drone.z + .2], q, [.06, .045, .07], '#365CE6', 1);
     }
     const sinal = .65 + Math.sin(performance.now() / 170) * .35;
-    /* a luz que pisca: nos pequenos, em cima deles, para não passar do tamanho do drone */
-    if (mini) api.cubo([drone.x, drone.y + .075, drone.z], q, [.022, .012, .022], '#67D5FF', sinal);
-    else api.cubo([drone.x, drone.y + .105, drone.z + .18], q, [.045, .018, .045], '#67D5FF', sinal);
-    if (drone.noChao) api.cubo([drone.x, .008, drone.z], null, mini ? [.24, .008, .24] : [.35, .012, .35], '#365CE6', sinal);
+    /* a luz que pisca fica logo acima do drone, e a marca no chão acompanha o tamanho dele */
+    const luz = api.girar(q, [0, M().chao + .012, -.02]);
+    api.cubo([drone.x + luz[0], drone.y + luz[1], drone.z + luz[2]], q, [.018, .01, .018], '#67D5FF', sinal);
+    const marca = Math.max(.16, M().raio * 1.7);
+    if (drone.noChao) api.cubo([drone.x, drone.y - M().chao + .004, drone.z], null, [marca, .006, marca], '#365CE6', sinal);
   }
 
   function desenhar(api){
@@ -312,7 +339,7 @@ const DroneFPV = (() => {
     ligado = false; teclas.clear(); antesMouse = null; drone.groundX = drone.x; drone.groundZ = drone.z; drone.groundY = M().chao;
     drone.mensagemPouso = 'Voce foi atacado: o drone pousou'; finalizarPouso();
   }
-  function guardarNaMochila(){ if (typeof Itens === 'object' && Itens) Inventario.receber(Itens.novo(tipoAtual, {n:1})); }
+  function guardarNaMochila(){ if (!emprestado && typeof Itens === 'object' && Itens) Inventario.receber(Itens.novo(tipoAtual, {n:1})); }
   function botaoPronto(){ botao?.classList.remove('ativo'); if (botao) botao.textContent = '\uD83D\uDE81 Operar drone FPV (O)'; }
   function zerar(){
     ligado = false; fase = 'inativo'; drone.noChao = false; tipoAtual = 'drone'; bateria = mapaResta = 0; teclas.clear(); antesMouse = null; arremessos.length = 0; soltarPose();
@@ -395,6 +422,20 @@ const DroneFPV = (() => {
   entrada?.addEventListener('pointercancel', () => { antesMouse = null; });
 
   function ativo(){ return fase !== 'inativo'; }
+  const farol = () => ligado && !!M().farol;
+
+  /* para testar: escolher qualquer um na lista e sair voando */
+  const lista = $('escolhaDrone');
+  if (lista){
+    for (const [tipo, m] of Object.entries(MODELOS)){ const o = document.createElement('option'); o.value = tipo; o.textContent = m.nome; lista.append(o); }
+    lista.addEventListener('change', () => { const info = $('fichaDrone'); if (info) info.textContent = ficha(lista.value); lista.blur(); });
+    const info = $('fichaDrone'); if (info) info.textContent = ficha(lista.value);
+    $('voarDrone')?.addEventListener('click', e => {
+      e.currentTarget.blur();
+      if (fase !== 'inativo' || drone.noChao){ Arena.avisoNaTela?.('Recolha o drone que está fora antes de pegar outro (O pousa, E recolhe)', 2.6); return; }
+      ligar(lista.value, true);
+    });
+  }
   NPCCena?.gancho.extras.push({zerar});
-  return {MODELOS, ficha, tipo:() => tipoAtual, ativo, quadro, camera, ligar, recolher, pose, posicao, arremessar, receberTiro, receberImpacto, desenhar, desenharOperador};
+  return {MODELOS, ficha, farol, tipo:() => tipoAtual, ativo, quadro, camera, ligar, recolher, pose, posicao, arremessar, receberTiro, receberImpacto, desenhar, desenharOperador};
 })();

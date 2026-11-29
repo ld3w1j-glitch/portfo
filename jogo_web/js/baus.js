@@ -2,6 +2,14 @@
    chefe) pode vir um ACESSÓRIO DE ARMA, bem raro; um mini drone, mais raro ainda. Munição quase nunca.
    Cada baú se abre uma vez (no criativo, volta a encher, para você ver as chances). Num forte que não é seu,
    se alguém vir você mexendo, vira briga. Só números de jogo. Carregado depois de rotinas.js. */
+/* os acessórios que saem dos cofres e quanto cada um aparece, entre os acessórios (maior = mais comum) */
+const ACESSORIOS_ACHAVEIS = [['mira', 'ponto', 20], ['mira', 'holografica', 12], ['mira', 'luneta', 6], ['mira', 'arame', 14], ['ponta', 'silenciador', 4], ['ponta', 'quebra_chama', 8], ['ponta', 'baioneta', 7], ['ponta', 'faca_amarrada', 8],
+    ['baixo', 'lanterna', 14], ['baixo', 'laser', 7], ['baixo', 'punho_frontal', 9], ['baixo', 'bipe', 6], ['baixo', 'lanterna_fita', 10], ['carregador', 'estendido', 9], ['carregador', 'tambor', 3], ['carregador', 'duplo', 11],
+    ['mira', 'ponto_tubo', 9], ['mira', 'ponto_aberto', 10], ['mira', 'holo_larga', 6], ['mira', 'luneta_curta', 5], ['mira', 'luneta_longa', 2], ['mira', 'argola', 9],
+    ['ponta', 'freio_boca', 6], ['ponta', 'compensador', 7], ['ponta', 'chama_garfo', 5], ['ponta', 'baioneta_agulha', 4], ['ponta', 'prego_amarrado', 8],
+    ['baixo', 'punho_curto', 8], ['baixo', 'punho_angulado', 7], ['baixo', 'lanterna_mini', 11], ['baixo', 'laser_verde', 4], ['baixo', 'modulo_luz_laser', 3],
+    ['carregador', 'transparente', 8], ['carregador', 'com_puxador', 9], ['carregador', 'tambor_duplo', 2], ['carregador', 'amarrado_arame', 9]];
+
 const Baus = (() => {
   if (typeof NPCCena !== 'object' || !NPCCena || typeof FortesPlanta !== 'object' || !FortesPlanta.ativa || typeof Inventario !== 'object' || !Inventario) return null;
   const f = () => NPCCena.ferramentas();
@@ -13,9 +21,7 @@ const Baus = (() => {
     armas:{acessorio:.14, drone:.05, municao:.07}, chefe:{acessorio:.12, drone:.04, municao:.15, kit:.25}};
 
   const NOMES = {armas:'cofre de armas', chefe:'cofre do chefe', comida:'baú de comida', remedio:'baú de remédios', ferramentas:'baú de ferramentas', roupa:'baú de roupas'};
-  /* quanto cada acessório aparece, entre os acessórios (maior = mais comum) */
-  const RARIDADE = [['mira', 'ponto', 20], ['mira', 'holografica', 12], ['mira', 'luneta', 6], ['mira', 'arame', 14], ['ponta', 'silenciador', 4], ['ponta', 'quebra_chama', 8], ['ponta', 'baioneta', 7], ['ponta', 'faca_amarrada', 8],
-    ['baixo', 'lanterna', 14], ['baixo', 'laser', 7], ['baixo', 'punho_frontal', 9], ['baixo', 'bipe', 6], ['baixo', 'lanterna_fita', 10], ['carregador', 'estendido', 9], ['carregador', 'tambor', 3], ['carregador', 'duplo', 11]];
+  const RARIDADE = ACESSORIOS_ACHAVEIS;
   const um = lista => lista[Math.random() * lista.length | 0];
   const entre = (a, b) => a + (Math.random() * (b - a + 1) | 0);
   function acessorioSorteado(){

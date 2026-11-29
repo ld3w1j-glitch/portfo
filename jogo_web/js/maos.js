@@ -16,7 +16,8 @@ const Maos = (() => {
 
   function medidas(id){
     if (guardadas[id]) return guardadas[id];
-    const caixas = []; ARMAS[id].desenhar((a, b, c, d, e, f) => caixas.push([Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d), Math.min(e, f), Math.max(e, f)]));
+    /* as medidas saem da forma simples (base) quando a arma tem escultura fina: a empunhadura não muda */
+    const caixas = []; (ARMAS[id].base || ARMAS[id].desenhar)((a, b, c, d, e, f) => caixas.push([Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d), Math.min(e, f), Math.max(e, f)]));
     const classe = Animacao.classeDaArma(id), A = ARMAS[id];
     const comGatilho = classe === 'longa' || classe === 'curta';
     /* caixas que passam pelo meio da arma num ponto u */
@@ -30,7 +31,7 @@ const Maos = (() => {
     /* onde a mão de apoio vai nas armas compridas: por baixo do cano ou da telha */
     let apoio = null;
     if (classe === 'longa'){
-      const u = {metralhadora:11.2, fuzil_madeira:10, escopeta:10, besta_improvisada:8.2}[id] || 9.4;
+      const u = {metralhadora:11.2, fuzil_madeira:10, escopeta:10, besta_improvisada:8.2}[id] || (typeof ARMAS_NOVAS === 'object' && ARMAS_NOVAS[id]?.apoio) || 9.4;
       const ali = em(u).filter(c => c[5] > 0);
       apoio = {u, baixo:ali.length ? Math.max(-.2, Math.min(...ali.map(c => c[4]))) : 1.4, v:ali.length ? Math.max(.45, Math.min(1.15, Math.max(...ali.map(c => c[3])))) : .8};
     }
@@ -116,7 +117,7 @@ const Maos = (() => {
   function formaDeApoio(id, pose, mods){
     const M = medidas(id);
     if (M.classe === 'longa' && (pose === 'mirando' || pose === 'guarda')){
-      if (mods?.baixo === 'punho_frontal' && typeof modServe === 'function' && modServe(id, 'baixo', 'punho_frontal')){
+      if (mods?.baixo && typeof modServe === 'function' && (MODS_ARMA.baixo[mods.baixo]?.como || mods.baixo) === 'punho_frontal' && modServe(id, 'baixo', mods.baixo)){
         const [bu, bw] = ENCAIXES[id].baixo;
         return {tipo:'vertical', u:bu, w:bw - 2.2, junta:[bu - 2.2, 2.3, bw - 3]};
       }

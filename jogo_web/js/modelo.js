@@ -171,6 +171,11 @@ function montar(c){
     const q = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
     const id = numero++, liso = LISOS.has(mat);
     const mistura = (a, b, t) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t);
+    if (liso && !camo){
+      const cantos = q.map(p => menos(mundo(g, p), piv[peca])), cor = palDoCx[mat] || '#FF00FF';
+      for (const f of CUBO){ const pts = [cantos[f[0]].slice(), cantos[f[1]].slice(), cantos[f[2]].slice(), cantos[f[3]].slice()]; pecas[peca].quads.push({v:pts, n:normalDe(pts[0], pts[1], pts[2]), cor}); }
+      return;
+    }
     CUBO.forEach((f, face) => {
       const [A, B, C, D] = f.map(i => q[i]);
       const lado = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

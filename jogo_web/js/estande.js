@@ -178,7 +178,41 @@ const Estande = (() => {
 
   /* ---------------------------------------------------------------- jogador */
   const jog = {x:0, z:0, rumo:0, olha:0, tranco:0, alto:1.62};
-  const olhoDe = () => [jog.x + Math.cos(jog.rumo) * (jog.incl || 0) * .45, (jog.y || 0) + jog.alto - Math.abs(jog.incl || 0) * .07 + (est ? Math.abs(Math.sin(est.passo)) * .028 * est.anda * (1 - est.mira * .8) : 0), jog.z - Math.sin(jog.rumo) * (jog.incl || 0) * .45];
+  const alturaDoOlho = () => (jog.y || 0) + jog.alto - Math.abs(jog.incl || 0) * .07 + (est ? Math.abs(Math.sin(est.passo)) * .028 * est.anda * (1 - est.mira * .8) : 0);
+  /* inclinado, o olho sai até .45 m para o lado, mas para antes da parede (a folga deixa fora até o que sai um pouco dela) */
+  const OLHO = {lado:.45, folga:.17, folgaDoForte:.25, volta:2.5};       /* no muro do forte, pilares e rebites saem além da caixa */
+  let alcanceDoOlho = OLHO.lado;
+  /* quanto dá para ir para o lado a partir do meio da cabeça. sinal: +1 = esquerda */
+  function ateAParede(sinal){
+    const o = [jog.x, alturaDoOlho(), jog.z], d = [Math.cos(jog.rumo) * sinal, 0, -Math.sin(jog.rumo) * sinal];
+    const caixas = naCena ? Cena.CAIXAS : solidos;
+    let livre = OLHO.lado;
+    for (const k of caixas){
+      /* na cena quase toda parede é marcada como "invisivel" (o desenho vem à parte): todas contam */
+      const x0 = naCena ? k.x0 : k[0], x1 = naCena ? k.x1 : k[1], y0 = naCena ? k.y0 : k[2], y1 = naCena ? k.y1 : k[3], z0 = naCena ? k.z0 : k[4], z1 = naCena ? k.z1 : k[5];
+      const f = k.motivo === 'é o muro do forte' || k.motivo === 'é o portão da masmorra, trancado' ? OLHO.folgaDoForte : OLHO.folga;
+      if (o[1] < y0 - f || o[1] > y1 + f) continue;                  /* mais baixa que o olho: dá para inclinar por cima */
+      let entra = 0, sai = livre, fora = false;
+      for (const [p, v, a, b] of [[o[0], d[0], x0 - f, x1 + f], [o[2], d[2], z0 - f, z1 + f]]){
+        if (Math.abs(v) < 1e-9){ if (p <= a || p >= b){ fora = true; break; } continue; }
+        let t0 = (a - p) / v, t1 = (b - p) / v; if (t0 > t1) [t0, t1] = [t1, t0];
+        entra = Math.max(entra, t0); sai = Math.min(sai, t1); if (entra > sai){ fora = true; break; }
+      }
+      /* entra == 0 é quem já começa dentro da folga: só segura se for para mais fundo */
+      if (!fora && (entra > 0 || Math.hypot((x0 + x1) / 2 - o[0] - d[0] * .02, (z0 + z1) / 2 - o[2] - d[2] * .02) < Math.hypot((x0 + x1) / 2 - o[0], (z0 + z1) / 2 - o[2]))) livre = entra;
+    }
+    return livre;
+  }
+  /* uma vez por quadro: chegar perto da parede encurta na hora; passando a quina, o olho sai aos poucos, sem salto */
+  function acertarOOlho(dt){
+    if (!jog.incl){ alcanceDoOlho = OLHO.lado; return; }
+    const limite = ateAParede(Math.sign(jog.incl));
+    alcanceDoOlho = limite < alcanceDoOlho ? limite : Math.min(limite, alcanceDoOlho + dt * OLHO.volta);
+  }
+  const olhoDe = () => {
+    const lado = Math.sign(jog.incl || 0) * Math.min(Math.abs(jog.incl || 0) * OLHO.lado, alcanceDoOlho);
+    return [jog.x + Math.cos(jog.rumo) * lado, alturaDoOlho(), jog.z - Math.sin(jog.rumo) * lado];
+  };
   function direcao(){ const v = jog.olha + jog.tranco, c = Math.cos(v); return [Math.sin(jog.rumo) * c, Math.sin(v), Math.cos(jog.rumo) * c]; }
   function base(){ const f = direcao(), direita = unit(cruz(f, [0, 1, 0])), cima = cruz(direita, f); return {f, direita, cima}; }
   /* de um ponto da visão (+X esquerda) para o mundo */
@@ -277,12 +311,13 @@ const Estande = (() => {
     boneco.arma.estilo = id; boneco.modarma = {...(boneco.modarma || SEM_MOD), reforco:'nenhum', pintura:'nenhum', enfeite:'nenhum', ...mods};
     const mira = Miras.criar(id, mods, Primeira.medir(id, mods).boca);
     const montarSo = parte => montandoParte(parte, () => semMaos(() => mira && ENCAIXES[id]?.mira ? Miras.semMiraDeVoxel(id, falsa => { boneco.modarma.mira = falsa; const feito = montar(boneco); boneco.modarma.mira = mods.mira; return feito; }) : montar(boneco)));
-    const comPente = Primeira.COM_PENTE.has(id);
-    const m = montarSo(comPente ? false : null), g = Animacao.globais({}), peca = n => m.pecas.find(p => p.nome === n);
+    const comPente = Primeira.COM_PENTE.has(id), eBesta = Primeira.FOGO[id]?.modo === 'besta';
+    const m = montarSo(comPente || eBesta ? false : null), g = Animacao.globais({}), peca = n => m.pecas.find(p => p.nome === n);
+    const doVirote = eBesta ? montarSo(true).pecas.find(p => p.nome === 'mao_d').quads : null;
     /* os blocos do pente, nas coordenadas da mão */
     const doPente = comPente ? montarSo(true).pecas.find(p => p.nome === 'mao_d').quads : null;
     const reta = (n, quads) => quads.map(q => ({v:q.v.map(v => girar(g[n].q, v)), n:girar(g[n].q, q.n), cor:q.cor}));
-    if (vm) [vm.arma, vm.pente, vm.pente3?.malha, vm.maoPente?.malha, vm.maoPinca?.malha, vm.braco, vm.maoD?.malha, vm.maoE?.malha, vm.flecha, vm.bolsa, vm.bolsaVazia, ...[...(vm.arcos?.values() || [])].map(a => a.malha), ...Object.values(vm.mira || {})].forEach(apagar);
+    if (vm) [vm.arma, vm.pente, vm.pente3?.malha, vm.maoPente?.malha, vm.maoPinca?.malha, vm.braco, vm.maoD?.malha, vm.maoE?.malha, vm.virote, vm.flecha, vm.bolsa, vm.bolsaVazia, ...[...(vm.arcos?.values() || [])].map(a => a.malha), ...Object.values(vm.mira || {})].forEach(apagar);
     const deCorda = id === 'arco' || id === 'estilingue';
     $('barra').classList.toggle('alta', deCorda);                              /* para não passar na frente da forquilha */
     const C = coresDoBoneco || (coresDoBoneco = Bracos.cores(boneco));
@@ -300,6 +335,7 @@ const Estande = (() => {
       if (id === 'arco') vm.flecha = malha(Bracos.flecha(.68));
       else { vm.forma = forma; vm.estilingue = malha(forma.quads); vm.bolsa = malha(Bracos.bolsa(true)); vm.bolsaVazia = malha(Bracos.bolsa(false)); }
     } else pegadas(C, id, mods);
+    if (doVirote?.length) vm.virote = malha(separar(reta('mao_d', doVirote)));
     est = Primeira.criar(id, mods);
     if (est.f.tipo === 'tiro' && est.f.modo !== 'flecha' && est.f.modo !== 'besta') prepararRecarga(C, doPente, g.mao_d.q, reta);
     if (mira){
@@ -466,7 +502,8 @@ const Estande = (() => {
       vm.forma.pontas.forEach((p, i) => { const de = aplica(mm.d.t, mm.d.q, p), ate = lado(i ? 1 : -1); fita(de, ate, .0105, .0022, '#C29A55'); fita(de, meio3(de, ate, .1), .0125, .004, '#1C1B1A'); });
       desenha(temMunicao ? vm.bolsa : vm.bolsaVazia, matriz(bolsa, vira));
     } else if (est.f.modo === 'besta' && est.municao > 0){
-      const w = est.medida.boca[1]; risco(P(2, 0, w + .35), P(est.medida.ponta, 0, w + .35), .012, '#7A5A34', 0); risco(P(est.medida.ponta - 1.4, 0, w + .35), P(est.medida.ponta + .3, 0, w + .35), .02, '#8F949C', 0);
+      if (vm.virote) desenha(vm.virote, matriz(mm.d.t, mm.d.q));
+      else { const w = est.medida.boca[1]; risco(P(2, 0, w + .35), P(est.medida.ponta, 0, w + .35), .012, '#7A5A34', 0); risco(P(est.medida.ponta - 1.4, 0, w + .35), P(est.medida.ponta + .3, 0, w + .35), .02, '#8F949C', 0); }
     }
   }
   const meio3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -524,6 +561,9 @@ const Estande = (() => {
     return unit(mais(b.f, mais(vez(b.direita, Math.cos(a) * r), vez(b.cima, Math.sin(a) * r))));
   }
   const GRAV = 7;
+  /* uma peça de cada para tudo o que está no ar ou cravado */
+  const doVoo = {};
+  const malhaDoVoo = tipo => doVoo[tipo] || (doVoo[tipo] = malha(tipo === 'virote' && typeof ArmaFina === 'object' ? ArmaFina.viroteSolto() : Bracos.flecha(.52)));
   const ritmo = () => Number($('ritmo').value) || 1;
   function tratar(ev, mm){
     if (ev.tipo === 'disparo'){
@@ -534,7 +574,7 @@ const Estande = (() => {
         /* sai um pouco para cima, para cruzar a linha de mira a uns 15 m */
         const dir = espalhado(ev.espalha), alvo = raio(olho, dir, 15).p, inicio = paraOMundo(mais(boca(mm), [0, 0, .05])), vai = tira(alvo, inicio), t = Math.hypot(...vai) / ev.voo;
         const v = mais(vez(unit(vai), ev.voo), [0, GRAV * t / 2, 0]);
-        voando.push({p:inicio, v, dir:unit(v), dano:ev.dano, tipo:ev.luz ? 'sinal' : ev.pedra ? 'pedra' : 'flecha', vida:5});
+        voando.push({p:inicio, v, dir:unit(v), dano:ev.dano, tipo:ev.luz ? 'sinal' : ev.pedra ? 'pedra' : est.f.modo === 'besta' ? 'virote' : 'flecha', vida:5});
       } else if (ev.luz){
         const dir = espalhado(ev.espalha); voando.push({p:saida, v:vez(dir, 24), dir, dano:ev.dano, tipo:'sinal', vida:6});
       } else for (let i = 0; i < ev.balas; i++){
@@ -597,7 +637,7 @@ const Estande = (() => {
       const passo = vez(f.v, dt), comp = Math.hypot(...passo), dir = unit(passo), r = raio(f.p, dir, comp);
       if (r.tipo){
         atingir(r, f.dano, dir, false); f.p = r.p; f.dir = dir; f.parado = true;
-        f.vida = f.tipo === 'sinal' ? 6 : f.tipo === 'flecha' && r.tipo !== 'zumbi' && r.tipo !== 'colega' ? 8 : 0;
+        f.vida = f.tipo === 'sinal' ? 6 : (f.tipo === 'flecha' || f.tipo === 'virote') && r.tipo !== 'zumbi' && r.tipo !== 'colega' ? 8 : 0;
       } else { f.p = mais(f.p, passo); f.dir = dir; if (f.tipo === 'sinal') clareia = Math.max(clareia, .35); }
       if (f.vida <= 0) voando.splice(i, 1);
     }
@@ -630,11 +670,14 @@ const Estande = (() => {
     fovAtual = 2 * Math.atan(Math.tan(BASE_FOV / 2) / zoom);
     const fora = arena ? arena.visao(ultimoDt) : null;                      /* 3ª pessoa */
     const cameraView = cameraOverride ? cameraOverride() : fora;
+    acertarOOlho(ultimoDt || .016);
     const olho = cameraView ? cameraView.olho : olhoDe(), dir = cameraView ? cameraView.dir : direcao();
     let lanterna = est.f.lanterna ? 1 : 0;
+    if (typeof DroneFPV === 'object' && DroneFPV?.farol?.()) lanterna = 1.15;            /* o drone com holofote */
     if (lanterna && est.f.piscando) lanterna = Math.sin(est.tempo * 23) + Math.sin(est.tempo * 7.3) > -1.1 ? .75 : .08;
     const clarao = est.clarao > 0 ? (est.f.poucoClarao ? .35 : .85) : 0;
-    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, cameraView ? (cameraView.rola || 0) : (jog.rola || 0) - (jog.incl || 0) * .11);
+    /* inclinando para espiar, a cabeça tomba para o mesmo lado do corpo (incl > 0 = esquerda; rola > 0 = cabeça para a esquerda) */
+    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, cameraView ? (cameraView.rola || 0) : (jog.rola || 0) + (jog.incl || 0) * .11);
     gl.uniformMatrix4fv(U.vp, false, ultimaVista);
     gl.uniform3fv(U.ceu, ceu); gl.uniform3fv(U.olho, olho); gl.uniform3fv(U.frente, dir);
     gl.uniform1f(U.noite, noite); gl.uniform1f(U.lanterna, lanterna * (noite ? 1 : .22)); gl.uniform1f(U.clarao, Math.max(clarao * .8, clareia)); gl.uniform1f(U.neblina, 1);
@@ -650,9 +693,9 @@ const Estande = (() => {
     for (const f of voando){
       if (f.tipo === 'sinal'){ const s = f.parado ? .09 + Math.random() * .04 : .08; desenha(cubo, matriz(f.p, qy(est.tempo * 9), [s, s, s]), tom('#FF5A2A'), 1); }
       else if (f.tipo === 'pedra') desenha(cubo, matriz(f.p, UM, [.05, .05, .05]), tom('#7E8288'));
-      else { const tras = mais(f.p, vez(f.dir, -.5)); risco(tras, mais(f.p, vez(f.dir, f.parado ? -.04 : 0)), .018, '#7A5A34', 0); risco(tras, mais(tras, vez(f.dir, .1)), .045, '#C0362C', 0); }
+      else desenha(malhaDoVoo(f.tipo), matriz(mais(f.p, vez(f.dir, f.tipo === 'virote' ? -.33 : -.52)), deAte([0, 0, 1], f.dir)), CLARO);
     }
-    if (est.f.laser && est.recarga <= 0 && est.correr < .3){ const p = raio(olho, dir).p, s = .018 + Math.hypot(...tira(p, olho)) * .0022; desenha(cubo, matriz(tira(p, vez(dir, .02)), UM, [s, s, s]), tom('#FF2A20'), 1); }
+    if (est.f.laser && est.recarga <= 0 && est.correr < .3){ const p = raio(olho, dir).p, s = .018 + Math.hypot(...tira(p, olho)) * .0022; desenha(cubo, matriz(tira(p, vez(dir, .02)), UM, [s, s, s]), tom(est.f.corLaser || '#FF2A20'), 1); }
     /* o clarão visto de fora */
     const pontaDeFora = cameraView && est.clarao > 0 ? arena.boca3() : null;
     if (pontaDeFora){
@@ -726,13 +769,14 @@ const Estande = (() => {
     svg.style.opacity = forca; svg.dataset.tipo = tipo;
     if (!forca) return;
     const marcas = tipo === 'flecha' ? quedas(H) : [];
-    const chave = [tipo, W, H, marcas.map(q => q.px.toFixed(0)).join()].join('|');
+    const chave = [tipo, f.reticulo || '', W, H, marcas.map(q => q.px.toFixed(0)).join()].join('|');
     if (chave !== chaveRet){
       chaveRet = chave;
       const k = H / 620 * (tipo === 'flecha' ? 1 : .74);
       let d = '';
       if (tipo === 'ponto') d = '<circle r="11" fill="url(#halo)"/><circle r="3.4" fill="#ff2412"/><circle r="1.4" fill="#ffd2c4"/>';
       if (tipo === 'holografica') d = '<g fill="none" stroke="#ff3a1c" stroke-width="2.1" stroke-linecap="round" filter="url(#aceso)"><circle r="25"/><path d="M0 -25V-33M0 25V33M-25 0H-33M25 0H33"/></g><circle r="5" fill="url(#halo)"/><circle r="2.1" fill="#ff5030"/>';
+      if (f.reticulo && (tipo === 'ponto' || tipo === 'holografica')) d = f.reticulo;
       if (tipo === 'flecha') d = '<circle r="3" fill="none" stroke="#000" stroke-width="3" opacity=".55"/><circle r="3" fill="none" stroke="#fff" stroke-width="1.4"/><circle r=".9" fill="#fff"/>'
         + marcas.map(q => `<g transform="translate(0 ${(q.px / k).toFixed(1)})"><path d="M-9 0H-3M3 0H9" stroke="#000" stroke-width="3.4" opacity=".55"/><path d="M-9 0H-3M3 0H9" stroke="#fff" stroke-width="1.6"/><text x="13" y="4" font-size="13" font-weight="700" fill="#fff" stroke="#000" stroke-width="2.6" paint-order="stroke">${q.m} m</text></g>`).join('');
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);

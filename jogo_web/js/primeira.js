@@ -25,6 +25,9 @@ const Primeira = (() => {
     besta_improvisada:T('besta', {pente:1, intervalo:.5, coice:.5, dano:70, abre:.05, abreMira:.01, recarga:2.6, voo:34}), besta_tatica:T('besta', {pente:1, intervalo:.4, coice:.4, dano:85, abre:.035, abreMira:.002, recarga:1.9, voo:52, zoom:2.2}),
     arco:T('flecha', {pente:1, intervalo:.3, coice:.25, dano:60, abre:.05, abreMira:.008, recarga:.55, voo:38, zoom:1.25}), estilingue:T('flecha', {pente:1, intervalo:.25, coice:.2, dano:18, abre:.06, abreMira:.015, recarga:.45, voo:27, pedra:true, zoom:1.15}),
   };
+  /* as armas de armas-novas.js trazem os próprios números */
+  const NOVAS = typeof ARMAS_NOVAS === 'object' ? ARMAS_NOVAS : {};
+  for (const [id, d] of Object.entries(NOVAS)){ const {modo, ...resto} = d.fogo; FOGO[id] = T(modo, resto); }
   /* de perto: golpes em sequência; "forte" sai quando se segura o botão */
   const G = (golpes, mais) => ({tipo:'golpe', golpes, forte:'pesado', dano:30, alcance:1.7, ritmo:1, ...mais});
   const PERTO = {
@@ -45,14 +48,28 @@ const Primeira = (() => {
     const f = {...ficha(id)}, vale = slot => mods[slot] && mods[slot] !== 'nenhum' && modServe(id, slot, mods[slot]) ? mods[slot] : null;
     const mira = vale('mira'), ponta = vale('ponta'), baixo = vale('baixo'), pente = vale('carregador');
     f.mira = id === 'nenhum' ? null : 'ferro';
-    if (['rifle_precisao', 'besta_tatica'].includes(id)) f.mira = 'luneta';
+    if (['rifle_precisao', 'besta_tatica'].includes(id) || NOVAS[id]?.luneta) f.mira = 'luneta';
     if (id === 'gamb_precisao') f.mira = 'luneta_gamb';
-    if (mira){ f.mira = mira; f.zoom = {ponto:1.35, holografica:1.3, luneta:4, arame:1.3}[mira]; if (mira === 'ponto' || mira === 'holografica') f.abreMira *= .8; }
-    if (pente){ if (pente === 'estendido') f.pente = Math.round(f.pente * 1.5) + 1; if (pente === 'tambor'){ f.pente = Math.round(f.pente * 2.4); f.recarga *= 1.35; } if (pente === 'duplo') f.recarga *= .65; }
-    f.silencio = ponta === 'silenciador'; f.poucoClarao = ponta === 'quebra_chama'; f.lamina = ponta === 'baioneta' || ponta === 'faca_amarrada';
-    f.lanterna = baixo === 'lanterna' || baixo === 'lanterna_fita'; f.piscando = baixo === 'lanterna_fita'; f.laser = baixo === 'laser';
+    const peca = (slot, mod) => mod ? MODS_ARMA[slot][mod] : {}, fam = (slot, mod) => mod ? MODS_ARMA[slot][mod].como || mod : null;
+    if (mira){
+      const M = peca('mira', mira), como = fam('mira', mira);
+      f.mira = como; f.zoom = M.zoom || {ponto:1.35, holografica:1.3, luneta:4, arame:1.3}[como]; f.reticulo = M.reticulo;
+      if (como === 'ponto' || como === 'holografica') f.abreMira *= .8;
+      if (M.firme) f.abreMira *= M.firme;
+    }
+    if (pente){
+      const M = peca('carregador', pente);
+      if (M.cap !== undefined){ f.pente = Math.max(1, Math.round(f.pente * M.cap)); f.recarga *= M.rec; }
+      else { if (pente === 'estendido') f.pente = Math.round(f.pente * 1.5) + 1; if (pente === 'tambor'){ f.pente = Math.round(f.pente * 2.4); f.recarga *= 1.35; } if (pente === 'duplo') f.recarga *= .65; }
+    }
+    const naPonta = fam('ponta', ponta), embaixo = fam('baixo', baixo), B = peca('baixo', baixo);
+    f.silencio = naPonta === 'silenciador'; f.poucoClarao = naPonta === 'quebra_chama'; f.lamina = naPonta === 'baioneta' || naPonta === 'faca_amarrada';
+    if (peca('ponta', ponta).coice) f.coice = (f.coice || 0) * peca('ponta', ponta).coice;
+    f.lanterna = embaixo === 'lanterna' || embaixo === 'lanterna_fita' || !!B.luz; f.piscando = embaixo === 'lanterna_fita'; f.laser = embaixo === 'laser' || !!B.aponta;
+    f.corLaser = B.corLaser;
     if (f.laser) f.abre = (f.abre || 0) * .55;
-    if (baixo === 'punho_frontal' || baixo === 'bipe'){ f.coice = (f.coice || 0) * .75; f.abreMira = (f.abreMira || 0) * .75; }
+    const firme = embaixo === 'punho_frontal' || embaixo === 'bipe' ? .75 : B.firme;
+    if (firme){ f.coice = (f.coice || 0) * firme; f.abreMira = (f.abreMira || 0) * firme; }
     return f;
   }
 
@@ -61,19 +78,18 @@ const Primeira = (() => {
     if (id === 'nenhum') return {boca:[0, 0], mira:3, ponta:4};
     const caixas = [];
     comModificacoes(id, mods)((u0, u1, v0, v1, w0, w1, mat) => caixas.push([Math.min(u0, u1), Math.max(u0, u1), Math.min(v0, v1), Math.max(v0, v1), Math.min(w0, w1), Math.max(w0, w1), mat]));
-    const meio = caixas.filter(c => c[2] < .3 && c[3] > -.3 && c[6] !== 'a_laser');
+    const meio = caixas.filter(c => c[2] < .3 && c[3] > -.3 && !String(c[6]).startsWith('a_laser'));
     const fim = Math.max(...meio.map(c => c[1]));
     const naPonta = meio.filter(c => c[1] > fim - .6);
     const E = ENCAIXES[id];
     let boca = [fim, (Math.min(...naPonta.map(c => c[4])) + Math.max(...naPonta.map(c => c[5]))) / 2];
     if (E?.ponta && !(mods?.ponta && mods.ponta !== 'nenhum')) boca = E.ponta.slice();
-    else if (E?.ponta && mods?.ponta === 'silenciador') boca = [E.ponta[0] + 7.2, E.ponta[1]];
-    else if (E?.ponta) boca = [E.ponta[0] + 2.8, E.ponta[1]];
+    else if (E?.ponta) boca = [E.ponta[0] + (mods.ponta === 'silenciador' ? 7.2 : MODS_ARMA.ponta[mods.ponta]?.comprimento || 2.8), E.ponta[1]];
     /* altura da linha de mira: o centro da peça de mira, ou o alto da própria arma */
     const topo = Math.max(...meio.filter(c => c[1] > -4).map(c => c[5]));
     let mira = topo + (Animacao.classeDaArma(id) === 'curta' ? .55 : .3);
     const peca = mods?.mira && modServe(id, 'mira', mods.mira) ? mods.mira : null;
-    if (peca && E?.mira) mira = E.mira[1] + {ponto:1.4, holografica:1.85, luneta:1.8, arame:2.15}[peca];
+    if (peca && E?.mira) mira = E.mira[1] + {ponto:1.4, holografica:1.85, luneta:1.8, arame:2.15}[MODS_ARMA.mira[peca].como || peca];
     return {boca, mira, ponta:fim};
   }
 
@@ -130,7 +146,8 @@ const Primeira = (() => {
             armado:0, coice:{z:0, vz:0, x:0, vx:0, z2:0, vz2:0}, clarao:0, ciclo:0, travada:false, gira:[0, 0], balanco:[0, 0], camera:{x:0, y:0}, eventos:[]};
   }
   /* armas com pente que sai. As outras armas de fogo recebem os cartuchos um a um */
-  const COM_PENTE = new Set(['pistola', 'submetralhadora', 'fuzil_assalto', 'fuzil_madeira', 'rifle_precisao', 'metralhadora', 'gamb_pistola', 'gamb_submetralhadora', 'gamb_fuzil']);
+  const COM_PENTE = new Set(['pistola', 'submetralhadora', 'fuzil_assalto', 'fuzil_madeira', 'rifle_precisao', 'metralhadora', 'gamb_pistola', 'gamb_submetralhadora', 'gamb_fuzil',
+    ...Object.keys(NOVAS).filter(id => NOVAS[id].pente)]);
   /* por onde o pente passa: arma = encaixado; fora = logo abaixo do encaixe; ver = perto dos olhos; baixo = guardando e pegando outro */
   const ROTEIRO_PENTE = {
     vazio:{troca:.67, encaixou:.87, pontos:[[0, 'arma'], [.12, 'arma'], [.22, 'fora'], [.33, 'ver'], [.56, 'ver'], [.65, 'baixo'], [.7, 'baixo'], [.81, 'fora'], [.87, 'arma'], [1, 'arma']]},

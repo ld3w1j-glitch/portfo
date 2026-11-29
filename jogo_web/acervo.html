@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WO · Acervo de itens</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#1a1a1a;color:#f5f5ef;font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+  header{padding:18px 20px 0;max-width:1500px;margin:0 auto}
+  header a{color:#f16a32;text-decoration:none;font-size:14px;font-weight:700}
+  h1{font-size:28px;text-transform:uppercase;margin-top:4px}
+  h1 span{color:#f16a32}
+  header p{color:#bdbdbd;margin-top:2px;font-size:14px}
+  .barra{position:sticky;top:0;z-index:3;background:#1a1a1a;padding:12px 20px 10px;max-width:1500px;margin:0 auto}
+  #busca{width:100%;max-width:420px;background:#262626;border:2px solid #3a3a3a;color:#fff;padding:10px 12px;font:600 15px 'Segoe UI',system-ui,sans-serif}
+  #busca:focus{border-color:#f16a32;outline:none}
+  #categorias{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  #categorias button{background:#262626;color:#e9e9e4;border:1px solid #3a3a3a;padding:7px 11px;font:700 13px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
+  #categorias button[aria-pressed="true"]{background:#f16a32;border-color:#f16a32;color:#17171a}
+  #categorias small{opacity:.7;margin-left:5px}
+  main{max-width:1500px;margin:0 auto;padding:4px 20px 40px;display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:18px;align-items:start}
+  #lista h2{font-size:15px;text-transform:uppercase;color:#f2c230;margin:18px 0 8px;letter-spacing:.03em}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .carta{background:#242424;border:2px solid transparent;color:inherit;cursor:pointer;text-align:left;font:inherit;padding:0}
+  .carta:hover,.carta:focus-visible{border-color:#f16a32;outline:none}
+  .carta[aria-current="true"]{border-color:#f2c230;background:#2c2a22}
+  .carta canvas{display:block;width:100%;aspect-ratio:4/3;background:#454b54}
+  .carta strong{display:block;font-size:13px;line-height:1.25;padding:7px 8px 9px}
+  #detalhe{position:sticky;top:var(--topo,150px);background:#222;border:1px solid #333;display:flex;flex-direction:column;max-height:calc(100vh - var(--topo,150px) - 12px)}
+  #palco{position:relative;background:#3d424a;flex:0 0 auto}
+  #palco.claro{background:#d7dbe0}
+  #visor{display:block;width:100%;height:360px;touch-action:none;cursor:grab}
+  #visor:active{cursor:grabbing}
+  #fechar{position:absolute;right:8px;top:8px;display:none;background:#17171a;color:#fff;border:1px solid #555;padding:7px 12px;font-weight:700;cursor:pointer}
+  .acoes{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid #333}
+  .acoes button{background:#2e2e2e;color:#fff;border:1px solid #444;padding:7px 10px;font:700 12px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
+  .acoes button[aria-pressed="true"]{background:#f2c230;color:#17171a;border-color:#f2c230}
+  .acoes button[hidden]{display:none}
+  #texto{padding:12px 14px 18px;overflow:auto}
+  #texto h3{font-size:21px;line-height:1.2}
+  #texto .sub{color:#f16a32;font-weight:700;font-size:13px;margin-top:3px;text-transform:uppercase}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  td{padding:6px 0;border-bottom:1px solid #303030;vertical-align:top}
+  td:first-child{color:#a9a9a9;width:44%;padding-right:8px}
+  #nota{color:#bdbdbd;font-size:13px;margin-top:10px}
+  #vazio{color:#bdbdbd;padding:30px 0}
+  @media (max-width:1000px){
+    main{grid-template-columns:1fr;padding:4px 16px 30px}
+    header,.barra{padding-left:16px;padding-right:16px}
+    .barra{position:static}
+    .grade{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+    #detalhe{display:none;position:fixed;inset:0;top:0;max-height:none;z-index:10;border:0}
+    #detalhe.aberto{display:flex}
+    #visor{height:46vh}
+    #fechar{display:block}
+  }
+</style>
+</head>
+<body>
+<header>
+  <a href="inicio.html">← Ferramentas do jogo</a>
+  <h1>Acervo de <span>itens</span></h1>
+  <p>Tudo o que dá para pegar no jogo, com o mesmo desenho que aparece na partida. Arraste o modelo para girar e use a rodinha (ou dois dedos) para aproximar. Os números são os do jogo e ainda são provisórios.</p>
+</header>
+<div class="barra">
+  <input id="busca" type="search" placeholder="Procurar: machado, pão, drone, mochila…" aria-label="Procurar item">
+  <div id="categorias" role="group" aria-label="Categorias"></div>
+</div>
+<main>
+  <div id="lista"></div>
+  <aside id="detalhe" aria-live="polite">
+    <div id="palco"><canvas id="visor" tabindex="0" aria-label="Modelo em 3D"></canvas><button type="button" id="fechar">Fechar ✕</button></div>
+    <div class="acoes">
+      <button type="button" id="anterior" title="Seta para a esquerda">◀ Anterior</button>
+      <button type="button" id="proximo" title="Seta para a direita">Próximo ▶</button>
+      <button type="button" id="outraVista" hidden aria-pressed="false">Ver na mão</button>
+      <button type="button" id="girar" aria-pressed="true">Girando</button>
+      <button type="button" id="fundo" aria-pressed="false">Fundo claro</button>
+      <button type="button" id="foto">Salvar imagem</button>
+    </div>
+    <div id="texto"><h3 id="nome"></h3><div class="sub" id="sub"></div><table id="dados"></table><p id="nota"></p></div>
+  </aside>
+</main>
+<script src="js/dados.js"></script>
+<script src="js/opcoes.js"></script>
+<script src="js/rosto.js"></script>
+<script src="js/roupas.js"></script>
+<script src="js/equipamentos.js"></script>
+<script src="js/variacoes.js"></script>
+<script src="js/conjuntos.js"></script>
+<script src="js/faccoes.js"></script>
+<script src="js/pesados.js"></script>
+<script src="js/policia.js"></script>
+<script src="js/quimicos.js"></script>
+<script src="js/armas.js"></script>
+<script src="js/armas-fogo.js"></script>
+<script src="js/armas-detalhes.js"></script>
+<script src="js/armas-extras.js"></script>
+<script src="js/armas-mods.js"></script>
+<script src="js/modelo.js"></script>
+<script src="js/armas-finas.js"></script>
+<script src="js/armas-novas.js"></script>
+<script src="js/armas-acessorios.js"></script>
+<script src="js/animacao.js"></script>
+<script src="js/maos.js"></script>
+<script src="js/protecao.js"></script>
+<script src="js/primeira.js"></script>
+<script src="js/combate.js"></script>
+<script src="js/armadilhas.js"></script>
+<script src="js/armadilhas-voxel.js"></script>
+<script src="js/controle-drone.js"></script>
+<script src="js/vox-embutido.js"></script>
+<script src="js/drone-fpv.js"></script>
+<script src="js/baus.js"></script>
+<script src="js/pecas.js"></script>
+<!-- o catálogo de itens só existe dentro de uma partida: aqui ele recebe o mínimo para entregar a lista e os desenhos -->
+<script>var NPCCena = {gancho:{extras:[]}}, Cena = {ofertasExtras:[]};</script>
+<script src="js/comida-voxel.js"></script>
+<script src="js/itens.js"></script>
+<script src="js/acervo.js"></script>
+</body>
+</html>

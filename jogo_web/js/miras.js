@@ -121,12 +121,68 @@ const Miras = (() => {
     o.chapa(u - 4.28, o.circulo(h, .5, 32), '#2E5A74', 'solido'); o.chapa(u + 5.0, o.circulo(h, .78, 32), '#3C7390', 'solido'); o.chapa(u - 4.29, o.circulo(h + .16, .16, 16).map(([a, b]) => [a - .14, b]), C.lente2, 'luz');
     return {h, ...o.m, janela:null};
   }
+  /* ---------------------------------------------------------------- as miras novas, também vazadas */
+  function ponto_tubo(E){
+    const o = oficina(), [u, w] = E, h = w + 2.1, r = 1.02;
+    o.base(u - 1.7, u + 1.7, w);
+    for (const x of [-1.15, .7]){ o.caixa(u + x, u + x + .42, -.4, .4, w + .4, h - r - .2, C.metal); o.anel(u + x, u + x + .42, h, r + .16, r + .36, C.fosco); }
+    o.anel(u - 1.5, u + 1.6, h, r, r + .17, C.preto);
+    o.anel(u - 1.9, u - 1.5, h, r + .02, r + .3, C.metal, C.borracha); o.anel(u + 1.6, u + 2.05, h, r + .02, r + .34, C.preto, C.borracha); o.anel(u - 1.95, u - 1.9, h, r + .2, r + .26, C.laranja, C.laranja);
+    o.pino('w', [u, 0, 0], h + r + .12, h + r + .6, .36, C.metal); o.pino('v', [u, 0, h], r + .12, r + .55, .32, C.metal);
+    o.chapa(u + 1.55, o.circulo(h, r), C.lente); o.chapa(u + 1.54, o.circulo(h - r * .5, r * .4, 24).map(([a, b]) => [a * 1.9, b]), C.lente2, 'brilho');
+    return {h, ...o.m, janela:{u:u + 1.55, pts:o.circulo(h, r * .985)}};
+  }
+  function ponto_aberto(E){
+    const o = oficina(), [u, w] = E, h = w + 1.65, mv = .96, mw = .76;
+    o.base(u - 1.15, u + 1.1, w, .55);
+    o.caixa(u - 1.1, u + .2, -.7, .7, w + .42, h - mw - .24, C.fosco); o.caixa(u - 1.16, u - 1.1, -.2, .2, w + .55, w + .72, C.verde);
+    o.moldura(u + .2, u + .42, o.arredondado(h, mv + .17, mw + .17, .46), o.arredondado(h, mv, mw, .34), C.preto);
+    o.moldura(u + .08, u + .2, o.arredondado(h, mv + .2, mw + .2, .5), o.arredondado(h, mv + .03, mw + .03, .36), C.metal);
+    o.pino('v', [u - .5, 0, w + .62], .72, 1.0, .19, C.metal, 12);
+    const vidro = o.arredondado(h, mv, mw, .34);
+    o.chapa(u + .4, vidro, C.lente); o.chapa(u + .39, [[-mv * .9, h - mw * .1], [-mv * .7, h - mw * .1], [mv * .02, h + mw * .86], [-mv * .22, h + mw * .86]], C.lente2, 'brilho');
+    return {h, ...o.m, janela:{u:u + .4, pts:o.arredondado(h, mv * .985, mw * .98, .33)}};
+  }
+  function holo_larga(E){
+    const o = oficina(), [u, w] = E, h = w + 2.05, mv = 1.74, mw = .94, areia = '#9C8A66', areia2 = '#7C6D50';
+    o.base(u - 1.5, u + 1.5, w, .9);
+    o.caixa(u - 1.5, u - .1, -1.1, 1.1, w + .42, h - mw - .24, areia); o.caixa(u - 1.35, u - .25, -.9, .9, h - mw - .24, h - mw - .1, areia2);
+    for (const v of [-.45, .45]) o.caixa(u - 1.56, u - 1.5, v - .18, v + .18, w + .6, w + .88, C.laranja);
+    o.caixa(u + .05, u + 1.3, -mv - .06, mv + .06, w + .42, h - mw - .1, areia2);
+    o.moldura(u + .15, u + 1.05, o.arredondado(h, mv + .22, mw + .22, .52), o.arredondado(h, mv, mw, .34), areia);
+    o.moldura(u + 1.05, u + 1.28, o.arredondado(h, mv + .32, mw + .32, .58), o.arredondado(h, mv + .02, mw + .02, .35), C.preto);
+    for (const s of [-1, 1]){ o.caixa(u + .12, u + 1.2, s * (mv + .22) - .09, s * (mv + .22) + .09, w + .42, h + .06, areia2); o.pino('v', [u + .65, 0, w + .7], s * (mv + .28), s * (mv + .5), .2, C.metal, 14); }
+    const vidro = o.arredondado(h, mv, mw, .34);
+    o.chapa(u + 1.03, vidro, C.lente); o.chapa(u + 1.02, [[-mv * .94, h - mw * .1], [-mv * .76, h - mw * .1], [-mv * .12, h + mw * .88], [-mv * .34, h + mw * .88]], C.lente2, 'brilho');
+    return {h, ...o.m, janela:{u:u + 1.03, pts:o.arredondado(h, mv * .985, mw * .98, .33)}};
+  }
+  /* as lunetas curta e longa: a de sempre, encurtada ou esticada (mirando, a tela mostra a lente) */
+  function esticar(E, k){
+    const m = luneta(E), u0 = E[0], p = ([u, v, w]) => [u0 + (u - u0) * k, v, w];
+    for (const parte of ['solido', 'luz', 'vidro', 'brilho']) m[parte] = m[parte].map(f => ({...f, v:f.v.map(p)}));
+    return m;
+  }
+  const luneta_curta = E => esticar(E, .66), luneta_longa = E => esticar(E, 1.34);
+  function argola(E){
+    const o = oficina(), [u, w] = E, h = w + 1.9, f = u + 3.55;
+    o.base(u - 1.5, u - .4, w, .55);
+    o.caixa(u - 1.15, u - .75, -.2, .2, w + .4, h - .84, C.metal);
+    o.anel(u - 1.12, u - .8, h, .52, .82, C.preto, C.preto);
+    for (const s of [-1, 1]){ o.caixa(u - 1.18, u - .74, s * .96 - .1, s * .96 + .1, w + .55, h + .2, C.fosco); o.caixa(u - 1.1, u - .82, s * .5 - .1, s * .5 + .1, w + .4, h - .78, C.fosco); }
+    o.pino('v', [u - .95, 0, w + .85], .9, 1.22, .2, C.metal, 12);
+    o.base(f - .55, f + .55, w, .42);
+    o.caixa(f - .12, f + .12, -.09, .09, w + .4, h + .02, C.preto);
+    for (const s of [-1, 1]) o.caixa(f - .16, f + .16, s * .6 - .07, s * .6 + .07, w + .4, h + .42, C.metal);
+    o.ponto(f - .13, 0, h, .13, C.verde);
+    return {h, ...o.m, janela:null};
+  }
+
   /* miras de ferro no alto da própria arma: alça atrás e massa na frente, com pontos */
   const TIPO_FERRO = {fuzil_assalto:'argola', fuzil_madeira:'argola', fuzil_ferrolho:'argola', submetralhadora:'argola', metralhadora:'argola',
                       escopeta:'conta', gamb_escopeta:'conta', gamb_guardachuva:'conta'};
   function ferro(id, caixasArma, boca){
-    const o = oficina(), tipo = TIPO_FERRO[id] || 'entalhe', curta = Animacao.classeDaArma(id) === 'curta', gamb = ARMAS[id].tipo === 'gambiarra';
-    const meio = caixasArma.filter(c => c[2] < .3 && c[3] > -.3 && c[6] !== 'a_laser' && c[1] > -4);
+    const o = oficina(), tipo = TIPO_FERRO[id] || (typeof ARMAS_NOVAS === 'object' && ARMAS_NOVAS[id]?.ferro) || 'entalhe', curta = Animacao.classeDaArma(id) === 'curta', gamb = ARMAS[id].tipo === 'gambiarra';
+    const meio = caixasArma.filter(c => c[2] < .3 && c[3] > -.3 && !String(c[6]).startsWith('a_laser') && c[1] > -4);
     const topo = Math.max(...meio.map(c => c[5]));
     const chao = u => { const a = meio.filter(c => c[0] <= u + .35 && c[1] >= u - .35); return a.length ? Math.max(...a.map(c => c[5])) : Math.min(topo, boca[1] + .4); };
     const h = topo + (tipo === 'conta' ? 1.0 : .72), E = ENCAIXES[id];
@@ -164,7 +220,7 @@ const Miras = (() => {
   }
 
   /* encolhe a peça em volta do encaixe, sem tirar a linha de mira do eixo */
-  const TAMANHO = {ponto:.6, holografica:.6, arame:.66, luneta:.78};
+  const TAMANHO = {ponto:.6, holografica:.6, arame:.66, luneta:.78, ponto_tubo:.6, ponto_aberto:.62, holo_larga:.56, luneta_curta:.78, luneta_longa:.78, argola:.66};
   function encolher(m, [u0, w0], k){
     const p = ([u, v, w]) => [u0 + (u - u0) * k, v * k, w0 + (w - w0) * k];
     for (const parte of ['solido', 'luz', 'vidro', 'brilho']) m[parte] = m[parte].map(f => ({...f, v:f.v.map(p)}));
@@ -174,13 +230,18 @@ const Miras = (() => {
   }
 
   /* ---------------------------------------------------------------- escolha */
-  const PECAS = {ponto, holografica, arame, luneta};
-  const DE_FABRICA = ['rifle_precisao', 'besta_tatica', 'gamb_precisao'];          /* já vêm com luneta: ficam como são */
+  const PECAS = {ponto, holografica, arame, luneta, ponto_tubo, ponto_aberto, holo_larga, luneta_curta, luneta_longa, argola};
+  const DE_FABRICA = ['rifle_precisao', 'besta_tatica', 'gamb_precisao', ...(typeof ARMAS_NOVAS === 'object' ? Object.keys(ARMAS_NOVAS).filter(id => ARMAS_NOVAS[id].luneta) : [])];          /* já vêm com luneta: ficam como são */
   /* monta o personagem com a arma sem a mira de voxel, para a nossa entrar no lugar */
   function semMiraDeVoxel(id, monta){
     /* sai também a massa de mira de fábrica lá na frente, que ficaria no meio do vidro */
     const A = ARMAS[id], original = A.desenhar, [mu, mw] = ENCAIXES[id].mira;
-    A.desenhar = b => original((u0, u1, v0, v1, w0, w1, mat) => { if (Math.min(u0, u1) > mu + 6 && Math.max(w0, w1) > mw + 1.05) return; b(u0, u1, v0, v1, w0, w1, mat); });
+    A.desenhar = b => original((u0, u1, v0, v1, w0, w1, mat) => {
+      if (Math.min(u0, u1) > mu + 6 && Math.max(w0, w1) > mw + 1.05) return;
+      /* e a alça de trás, que ficaria na frente da janela (o cão do revólver, bem mais atrás, continua) */
+      if (Math.min(u0, u1) > mu - 6 && Math.max(u0, u1) < mu - 1.8 && Math.max(w0, w1) > mw + .3) return;
+      b(u0, u1, v0, v1, w0, w1, mat);
+    });
     MODS_ARMA.mira.__fps = {nome:'', desenhar(){}};
     try { return monta('__fps'); } finally { delete MODS_ARMA.mira.__fps; A.desenhar = original; }
   }

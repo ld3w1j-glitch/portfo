@@ -226,7 +226,21 @@ const Arena = (() => {
     if (x.visto) api.cubo(x.topo, x.q, x.comMunicao ? [.04, .03, .055] : [.045, .008, .065], x.comMunicao ? '#D9A636' : '#0E0E10', 0);
   }
 
-  /* o arco e o estilingue, em blocos, desenhados entre as duas mãos */
+  /* o arco, o estilingue, a flecha e o couro: as mesmas esculturas da primeira pessoa (armas-finas.js) */
+  const pecasDeCorda = new Map();
+  function pecaDeCorda(nome, faz){
+    let p = pecasDeCorda.get(nome);
+    if (!p){ const f = faz(); p = f.quads ? {...f, malha:api.malha(f.quads)} : {malha:api.malha(f)}; delete p.quads; pecasDeCorda.set(nome, p); }
+    return p;
+  }
+  const vetorial = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unitario = v => { const t = Math.hypot(...v) || 1; return v.map(x => x / t); };
+  /* uma matriz a partir dos três eixos da peça */
+  const nosEixos = (t, X, Y, Z, s) => new Float32Array([X[0] * s, X[1] * s, X[2] * s, 0, Y[0] * s, Y[1] * s, Y[2] * s, 0, Z[0] * s, Z[1] * s, Z[2] * s, 0, t[0], t[1], t[2], 1]);
+  function apontada(t, dir, s){
+    const Z = unitario(dir); let X = vetorial([0, 1, 0], Z); if (Math.hypot(...X) < 1e-4) X = [1, 0, 0]; X = unitario(X);
+    return nosEixos(t, X, vetorial(Z, X), Z, s);
+  }
   function desenharCorda3(){
     const a = armaDeCorda; if (!a) return;
     const {segura:G, puxa:H, f, cima} = a, lado = [f[1] * cima[2] - f[2] * cima[1], f[2] * cima[0] - f[0] * cima[2], f[0] * cima[1] - f[1] * cima[0]];
@@ -235,22 +249,25 @@ const Arena = (() => {
     const puxado = a.naCorda && a.apontar > .5;
     if (a.tipo === 'arco'){
       const quanto = puxado ? preso((Math.hypot(H[0] - G[0], H[1] - G[1], H[2] - G[2]) - .15) / .4, 0, 1) : 0;
-      /* as hastes curvam para trás, mais ainda quando a corda está puxada */
-      const ponto = s => em(s * (.56 - .035 * quanto), .035 - s * s * (.085 + .11 * quanto));
-      for (let i = -6; i < 6; i++){ const s0 = i / 6, s1 = (i + 1) / 6, meio = Math.abs(s0 + s1) / 2; api.risco(ponto(s0), ponto(s1), .045 - meio * .022, meio < .17 ? '#3B2A1C' : meio < .6 ? '#8A5E33' : '#6E4B2C', 0); }
-      const alto = ponto(1), baixo = ponto(-1), nock = puxado ? H : em(treme, -.05 - .085);
-      api.risco(alto, nock, .008, '#E6DEC6', 0); api.risco(nock, baixo, .008, '#E6DEC6', 0);
-      const flecha = (de, dir) => { const p = k => [de[0] + dir[0] * k, de[1] + dir[1] * k, de[2] + dir[2] * k]; api.risco(de, p(.7), .016, '#B99366', 0); api.risco(p(.66), p(.76), .032, '#9AA0A8', 0); api.risco(p(.02), p(.13), .05, '#C0362C', 0); };
+      /* as hastes curvam para trás, mais ainda quando a corda está puxada: 12 estágios, cada um montado uma vez */
+      const estagio = Math.round(quanto * 12), peca = pecaDeCorda('arco' + estagio, () => ArmaFina.arcoDeMao(estagio / 12));
+      const T = em(0, .035), esq = lado.map(v => -v), S3 = 1.12;
+      const daPeca = p => [0, 1, 2].map(i => T[i] + (esq[i] * p[0] + cima[i] * p[1] + f[i] * p[2]) * S3);
+      api.desenha(peca.malha, nosEixos(T, esq, cima, f, S3));
+      const alto = daPeca(peca.topo), baixo = daPeca(peca.base), nock = puxado ? H : alto.map((v, i) => (v + baixo[i]) / 2 + cima[i] * treme);
+      api.risco(alto, nock, .006, '#E6DEC6', 0); api.risco(nock, baixo, .006, '#E6DEC6', 0);
+      const flecha = (de, dir) => api.desenha(pecaDeCorda('flecha', () => ArmaFina.flechaDeMao(.68)).malha, apontada(de, dir, 1.05));
       if (puxado){ const d = G.map((v, i) => v - H[i]), n = Math.hypot(...d) || 1; flecha(H, d.map(v => v / n)); }
       else if (a.naMao){ const d = G.map((v, i) => v - H[i] + cima[i] * .25), n = Math.hypot(...d) || 1; flecha(H, d.map(v => v / n)); }
     } else {
-      api.risco(em(-.13), em(.035), .042, '#6E4B2C', 0);
-      const pontas = [-1, 1].map(s => em(.15, .01, s * .062));
-      for (const [i, s] of [-1, 1].entries()){ api.risco(em(.03), em(.075, .005, s * .06), .034, '#7A5430', 0); api.risco(em(.07, .005, s * .06), pontas[i], .03, '#6E4B2C', 0); }
-      const bolsa = puxado ? H : em(.075 + treme * 2, -.05);
-      for (const p of pontas) api.risco(p, bolsa, .012, '#C29A55', 0);
-      api.cubo(bolsa, null, [.042, .042, .03], '#1C1B1A', 0);
-      if (a.naMao || puxado) api.cubo(puxado ? bolsa.map((v, i) => v + f[i] * .018) : H, null, [.035, .035, .035], '#8A8F96', 0);
+      const peca = pecaDeCorda('estilingue', () => ArmaFina.estilingueDeMao());
+      const T = em(0), esq = lado.map(v => -v), S3 = 1.3;
+      const daPeca = p => [0, 1, 2].map(i => T[i] + (esq[i] * p[0] + cima[i] * p[1] + f[i] * p[2]) * S3);
+      api.desenha(peca.malha, nosEixos(T, esq, cima, f, S3));
+      const bolsa = puxado ? H : daPeca(peca.repouso).map((v, i) => v + cima[i] * treme * 2);
+      for (const ponta of peca.pontas){ const p = daPeca(ponta); api.risco(p, bolsa, .011, '#C29A55', 0); api.risco(p, p.map((v, i) => v + (bolsa[i] - v) * .12), .014, '#1C1B1A', 0); }
+      api.desenha(pecaDeCorda(puxado ? 'bolsa-cheia' : 'bolsa', () => ArmaFina.bolsaDeMao(!!puxado)).malha, apontada(bolsa, f, S3));
+      if (a.naMao && !puxado) api.cubo(H, null, [.03, .028, .03], '#858A90', 0);
     }
   }
   let meuRag = null, chaveDoMeuModelo = 'nenhum:andando';
@@ -274,7 +291,8 @@ const Arena = (() => {
       armaDeCorda = null; hasteNaMao = null; maoDaArma = null;
       return;
     }
-    const est = api.estado(), jog = api.jog, armado = meuModelo(est.id);
+    /* besta descarregada: o corpo é montado sem o virote */
+    const est = api.estado(), jog = api.jog, semVirote = est.f.modo === 'besta' && est.municao <= 0, armado = meuModelo(est.id, 'andando', semVirote);
     const q = Terceira.posar(corpo, dt, {jog, est, m, arma:est.id, mods:armado.mods, recarga:api.recarga()});
     const junto = naCena ? Cena.compor(dt, q, corpo, {jog, est, m}) : null;
     /* conversando, o corpo segue a animação da conversa */
@@ -301,7 +319,7 @@ const Arena = (() => {
     /* trocando o pente: a arma é desenhada sem ele, e ele à parte */
     const noChaoOuNoAr = !junto || ['chao', 'ar'].includes(Cena.estado().modo);
     const recarga = q.recarga && noChaoOuNoAr && !j_inteiro() && !semArma ? q.recarga : null, soltoDaArma = recarga?.pente ? api.recarga() : null;
-    const md = outroCorpo ? meuModelo('nenhum', 'andando', false, outroCorpo) : semArma || q.corda || q.haste ? meuModelo('nenhum') : soltoDaArma ? meuModelo(est.id, 'andando', true) : q.apontando > .5 ? meuModelo(est.id, 'mirando') : armado, g = Animacao.globais(junto ? junto.rot : q.rot);
+    const md = outroCorpo ? meuModelo('nenhum', 'andando', false, outroCorpo) : semArma || q.corda || q.haste ? meuModelo('nenhum') : soltoDaArma ? meuModelo(est.id, 'andando', true) : q.apontando > .5 ? meuModelo(est.id, 'mirando', semVirote) : armado, g = Animacao.globais(junto ? junto.rot : q.rot);
     const tombo = junto ? junto.tombo : q.tombo, deitado = preso(Math.abs(tombo) / 1.35, 0, 1);
     /* de pé, o pé mais baixo encosta no chão */
     const chaoPe = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
@@ -893,7 +911,16 @@ const Arena = (() => {
       }
       const aoClicar = (id, faz) => $(id).addEventListener('click', () => { api.parar(); if (aguardando) liberar(); faz(); $(id).blur(); });
       aoClicar('interagirTela', () => { if (!Cena.interagir(m)) api.aviso('Nada para usar aqui: chegue perto de uma porta, janela ou monte de tábuas', 1.6); });
-      for (const b of document.querySelectorAll('[data-armadilha]')) aoClicar(b.id, () => Cena.escolherArmadilha(b.dataset.armadilha));
+      const lista = document.getElementById('escolhaArmadilha');
+      if (lista && typeof Armadilhas === 'object'){
+        const GRUPOS = {isca:'Iscas (arremessar)', urso:'Que prendem', tabua:'Que machucam e atrasam', fio:'Que derrubam ou avisam', pregos:'Que estouram'};
+        for (const [fam, titulo] of Object.entries(GRUPOS)){
+          const g = document.createElement('optgroup'); g.label = titulo;
+          for (const [tipo, T] of Object.entries(Armadilhas.TIPOS)) if (Armadilhas.familia(tipo) === fam){ const o = document.createElement('option'); o.value = tipo; o.textContent = T.nome; g.append(o); }
+          lista.append(g);
+        }
+        lista.addEventListener('change', () => { Cena.escolherArmadilha(lista.value); lista.blur(); });
+      }
       aoClicar('usarArmadilhaTela', () => Cena.usarArmadilha(m));
       aoClicar('reporArmadilhas', () => Cena.reporArmadilhas());
       aoClicar('madeiraTeste', () => api.aviso('Tábuas: ' + Cena.madeira(10), 1.2));

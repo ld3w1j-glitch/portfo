@@ -187,6 +187,12 @@
       <div class="so-arena">
         <button type="button" class="larga so-cena" id="droneFpv">🚁 Operar drone FPV (O)</button>
         <div class="so-cena">
+          <label class="rotulo" for="escolhaDrone">Testar um drone (não gasta nada da mochila)</label>
+          <select id="escolhaDrone" style="margin-bottom:6px"></select>
+          <p class="nota" id="fichaDrone" style="margin:0 0 8px"></p>
+          <button type="button" class="larga" id="voarDrone">Voar com o escolhido (teste)</button>
+        </div>
+        <div class="so-cena">
           <label class="rotulo" for="modoJogo">Modo de jogo (a página recarrega)</label>
           <select id="modoJogo"><option value="sobrevivencia">Sobrevivência: começa sem nada</option><option value="criativo">Criativo: tudo liberado, sem dano</option></select>
           <label class="rotulo" for="mapaCena">Mapa (a página recarrega)</label>
@@ -212,12 +218,10 @@
           <p class="nota">As portas começam fechadas. Chegue perto e aperte <b>E</b> para abrir, pegar madeira, tapar ou consertar. Um golpe ou tiro quebra o vidro; <b>Espaço</b> pula a janela quebrada. Casa tapada segura zumbi comum; o grandalhão tira <b>4</b> por pancada das tábuas (20) e da porta (20).</p>
           <span class="rotulo">Armadilhas (escolha e use)</span>
           <div class="botoes so-cena">
-            <button type="button" id="armIsca" data-armadilha="isca">Isca de barulho</button><button type="button" id="armPregos" data-armadilha="pregos">Lata de pregos</button>
-            <button type="button" id="armUrso" data-armadilha="urso">Armadilha de urso</button><button type="button" id="armTabua" data-armadilha="tabua">Tábua com pregos</button>
-            <button type="button" id="armFio" data-armadilha="fio">Fio com latas</button><button type="button" id="usarArmadilhaTela">Usar (X)</button>
-            <button type="button" id="reporArmadilhas">Repor (teste)</button>
+            <select id="escolhaArmadilha" aria-label="Armadilha escolhida" style="grid-column:1/-1;margin:0"></select>
+            <button type="button" id="usarArmadilhaTela">Usar (X)</button><button type="button" id="reporArmadilhas">Repor (teste)</button>
           </div>
-          <p class="nota"><b>Z</b> troca de armadilha e <b>X</b> usa. A isca é arremessada para onde você olha; as outras são postas no chão à sua frente (andar cancela). <b>E</b> perto recolhe. Só inimigo dispara, mas o <b>estouro da lata machuca você</b> se estiver perto, quebra vidros e faz muito barulho.</p>
+          <p class="nota"><b>Z</b> passa para a próxima que você tem e <b>X</b> usa. As iscas são arremessadas para onde você olha; as outras são postas no chão à sua frente (andar cancela). <b>E</b> perto recolhe. Só inimigo dispara, mas o <b>estouro da lata machuca você</b> se estiver perto, quebra vidros e faz muito barulho.</p>
           <span class="rotulo">Fortes dos Donos do Asfalto (no mapa do bairro)</span>
           <p class="nota">São três postos (acampamento, povoado e vilarejo) e a <b>masmorra</b>, o Reduto de Graxa, com o portão trancado até os três serem seus. Para tomar um forte: derrube <b>todos os defensores</b> e hasteie a sua bandeira no mastro (<b>E</b>). Tomando a masmorra, a comunidade é sua e você escolhe as <b>regras</b>. Escolha o mapa <b>Bairro, 180 m</b>.</p>
           <div class="botoes so-cena">
@@ -230,6 +234,9 @@
           <label class="rotulo" for="grdNivel">Nível do chefe de teste (fora do bairro)</label>
           <select id="grdNivel"><option value="1">1 · sem reforço</option><option value="2">2 · colete reforçado</option><option value="3">3 · colete, capacete e ombreiras</option><option value="4">4 · armadura completa</option></select>
           <div class="botoes so-cena"><button type="button" id="grdChefe">Soltar um chefe da facção escolhida (teste)</button></div>
+          <span class="rotulo">Cachorros</span>
+          <p class="nota">Os <b>vira-latas</b> andam pelo bairro. Dê comida a um deles (<b>E</b>) três vezes e ele vira o seu <b>companheiro</b>: segue você, rosna avisando de que lado vem o perigo e ajuda contra zumbis. Olhando para ele, <b>E</b> manda ficar ou seguir. Machucado, ele deita: dê comida ou fique perto. Os fortes têm <b>cães de guarda</b>, que latem e chamam os guardas; abaixado você chega mais perto. Chocolate e doce não se dá a cachorro.</p>
+          <div class="botoes so-cena"><button type="button" id="caoSoltar">Soltar um vira-lata aqui (teste)</button><button type="button" id="caoAmigo">Ganhar um companheiro (teste)</button><button type="button" id="caoDispensar">Dispensar o companheiro (teste)</button></div>
           <div id="blocoNpcs">
             <span class="rotulo">Facções e NPCs (teste)</span>
             <label class="rotulo" for="npcFaccao">Facção</label>
@@ -328,85 +335,93 @@
     </div>
   </aside>
 </main>
-<script src="js/erros.js?v=2912k"></script>
-<script src="js/controles.js?v=2912k"></script>
-<script src="js/modo.js?v=2912k"></script>
-<script src="js/dados.js?v=2912k"></script>
-<script src="js/opcoes.js?v=2912k"></script>
-<script src="js/rosto.js?v=2912k"></script>
-<script src="js/roupas.js?v=2912k"></script>
-<script src="js/equipamentos.js?v=2912k"></script>
-<script src="js/variacoes.js?v=2912k"></script>
-<script src="js/conjuntos.js?v=2912k"></script>
-<script src="js/faccoes.js?v=2912k"></script>
-<script src="js/pesados.js?v=2912k"></script>
-<script src="js/policia.js?v=2912k"></script>
-<script src="js/quimicos.js?v=2912k"></script>
-<script src="js/armas.js?v=2912k"></script>
-<script src="js/armas-fogo.js?v=2912k"></script>
-<script src="js/armas-detalhes.js?v=2912k"></script>
-<script src="js/armas-extras.js?v=2912k"></script>
-<script src="js/armas-mods.js?v=2912k"></script>
-<script src="js/modelo.js?v=2912k"></script>
-<script src="js/protecao.js?v=2912k"></script>
-<script src="js/animacao.js?v=2912k"></script>
-<script src="js/maos.js?v=2912k"></script>
-<script src="js/locomocao.js?v=2912k"></script>
-<script src="js/zumbi.js?v=2912k"></script>
-<script src="js/validar.js?v=2912k"></script>
-<script src="js/primeira.js?v=2912k"></script>
-<script src="js/miras.js?v=2912k"></script>
-<script src="js/bracos.js?v=2912k"></script>
-<script src="js/som.js?v=2912k"></script>
-<script src="js/combate.js?v=2912k"></script>
-<script src="js/npcs.js?v=2912k"></script>
-<script src="js/terceira.js?v=2912k"></script>
-<script src="js/parkour.js?v=2912k"></script>
-<script src="js/rapel.js?v=2912k"></script>
-<script src="js/saude.js?v=2912k"></script>
+<script src="js/erros.js?v=2912x"></script>
+<script src="js/controles.js?v=2912x"></script>
+<script src="js/modo.js?v=2912x"></script>
+<script src="js/dados.js?v=2912x"></script>
+<script src="js/opcoes.js?v=2912x"></script>
+<script src="js/rosto.js?v=2912x"></script>
+<script src="js/roupas.js?v=2912x"></script>
+<script src="js/equipamentos.js?v=2912x"></script>
+<script src="js/variacoes.js?v=2912x"></script>
+<script src="js/conjuntos.js?v=2912x"></script>
+<script src="js/faccoes.js?v=2912x"></script>
+<script src="js/pesados.js?v=2912x"></script>
+<script src="js/policia.js?v=2912x"></script>
+<script src="js/quimicos.js?v=2912x"></script>
+<script src="js/armas.js?v=2912x"></script>
+<script src="js/armas-fogo.js?v=2912x"></script>
+<script src="js/armas-detalhes.js?v=2912x"></script>
+<script src="js/armas-extras.js?v=2912x"></script>
+<script src="js/armas-mods.js?v=2912x"></script>
+<script src="js/modelo.js?v=2912x"></script>
+<script src="js/armas-finas.js?v=2912x"></script>
+<script src="js/armas-novas.js?v=2912x"></script>
+<script src="js/armas-acessorios.js?v=2912x"></script>
+<script src="js/protecao.js?v=2912x"></script>
+<script src="js/animacao.js?v=2912x"></script>
+<script src="js/maos.js?v=2912x"></script>
+<script src="js/locomocao.js?v=2912x"></script>
+<script src="js/zumbi.js?v=2912x"></script>
+<script src="js/validar.js?v=2912x"></script>
+<script src="js/primeira.js?v=2912x"></script>
+<script src="js/miras.js?v=2912x"></script>
+<script src="js/bracos.js?v=2912x"></script>
+<script src="js/som.js?v=2912x"></script>
+<script src="js/combate.js?v=2912x"></script>
+<script src="js/npcs.js?v=2912x"></script>
+<script src="js/terceira.js?v=2912x"></script>
+<script src="js/parkour.js?v=2912x"></script>
+<script src="js/rapel.js?v=2912x"></script>
+<script src="js/saude.js?v=2912x"></script>
 <!-- o relevo e as ruas do bairro só são carregados quando o mapa é o do bairro -->
 <script>if (/[?&]mapa=bairro\b/.test(location.search)) document.write('<script src="dados-mundo/relevo-bairro.js"><\/script><script src="dados-mundo/ruas-bairro.js"><\/script>');</script>
-<script src="js/mundo-nucleo.js?v=2912k"></script>
-<script src="js/mundo-carros.js?v=2912k"></script>
-<script src="js/mundo-casas.js?v=2912k"></script>
-<script src="js/mundo-objetos.js?v=2912k"></script>
-<script src="js/mapa-bairro.js?v=2912k"></script>
-<script src="js/construcoes.js?v=2912k"></script>
-<script src="js/fortes-planta.js?v=2912k"></script>
-<script src="js/fisica.js?v=2912k"></script>
-<script src="js/abrigo.js?v=2912k"></script>
-<script src="js/armadilhas.js?v=2912k"></script>
-<script src="js/cena.js?v=2912k"></script>
-<script src="js/ragdoll.js?v=2912k"></script>
-<script src="js/arena.js?v=2912k"></script>
-<script src="js/efeitos.js?v=2912k"></script>
-<script src="js/estande.js?v=2912k"></script>
-<script src="js/multijogador.js?v=2912k"></script>
-<script src="js/multi-mundo.js?v=2912k"></script>
-<script src="js/vozes-dados.js?v=2912k"></script>
-<script src="js/vozes.js?v=2912k"></script>
-<script src="js/controle-drone.js?v=2912k"></script>
-<script src="js/npc-cena.js?v=2912k"></script>
-<script src="js/drone-fpv.js?v=2912k"></script>
-<script src="js/eventos-falas.js?v=2912k"></script>
-<script src="js/situacoes.js?v=2912k"></script>
-<script src="js/eventos.js?v=2912k"></script>
-<script src="js/pecas.js?v=2912k"></script>
-<script src="js/itens.js?v=2912k"></script>
-<script src="js/inventario.js?v=2912k"></script>
-<script src="js/materiais.js?v=2912k"></script>
-<script src="js/caca.js?v=2912k"></script>
-<script src="js/energia.js?v=2912k"></script>
-<script src="js/lenha.js?v=2912k"></script>
-<script src="js/progressao.js?v=2912k"></script>
-<script src="js/comunidade.js?v=2912k"></script>
-<script src="js/fortes.js?v=2912k"></script>
-<script src="js/guerra.js?v=2912k"></script>
-<script src="js/rotinas.js?v=2912k"></script>
-<script src="js/baus.js?v=2912k"></script>
-<script src="js/cobertura.js?v=2912k"></script>
-<script src="js/celular.js?v=2912k"></script>
-<script src="js/partida.js?v=2912k"></script>
-<script src="js/hud-celular.js?v=2912k"></script>
+<script src="js/mundo-nucleo.js?v=2912x"></script>
+<script src="js/mundo-carros.js?v=2912x"></script>
+<script src="js/mundo-casas.js?v=2912x"></script>
+<script src="js/mundo-objetos.js?v=2912x"></script>
+<script src="js/mapa-bairro.js?v=2912x"></script>
+<script src="js/construcoes.js?v=2912x"></script>
+<script src="js/muro-voxel.js?v=2912x"></script>
+<script src="js/fortes-planta.js?v=2912x"></script>
+<script src="js/fisica.js?v=2912x"></script>
+<script src="js/abrigo.js?v=2912x"></script>
+<script src="js/armadilhas.js?v=2912x"></script>
+<script src="js/armadilhas-voxel.js?v=2912x"></script>
+<script src="js/cena.js?v=2912x"></script>
+<script src="js/ragdoll.js?v=2912x"></script>
+<script src="js/arena.js?v=2912x"></script>
+<script src="js/efeitos.js?v=2912x"></script>
+<script src="js/estande.js?v=2912x"></script>
+<script src="js/multijogador.js?v=2912x"></script>
+<script src="js/multi-mundo.js?v=2912x"></script>
+<script src="js/vozes-dados.js?v=2912x"></script>
+<script src="js/vozes.js?v=2912x"></script>
+<script src="js/controle-drone.js?v=2912x"></script>
+<script src="js/npc-cena.js?v=2912x"></script>
+<script src="js/drone-fpv.js?v=2912x"></script>
+<script src="js/eventos-falas.js?v=2912x"></script>
+<script src="js/situacoes.js?v=2912x"></script>
+<script src="js/eventos.js?v=2912x"></script>
+<script src="js/pecas.js?v=2912x"></script>
+<script src="js/comida-voxel.js?v=2912x"></script>
+<script src="js/itens.js?v=2912x"></script>
+<script src="js/inventario.js?v=2912x"></script>
+<script src="js/materiais.js?v=2912x"></script>
+<script src="js/caca.js?v=2912x"></script>
+<script src="js/cachorro-modelo.js?v=2912x"></script>
+<script src="js/cachorro.js?v=2912x"></script>
+<script src="js/energia.js?v=2912x"></script>
+<script src="js/lenha.js?v=2912x"></script>
+<script src="js/progressao.js?v=2912x"></script>
+<script src="js/comunidade.js?v=2912x"></script>
+<script src="js/fortes.js?v=2912x"></script>
+<script src="js/guerra.js?v=2912x"></script>
+<script src="js/rotinas.js?v=2912x"></script>
+<script src="js/baus.js?v=2912x"></script>
+<script src="js/cobertura.js?v=2912x"></script>
+<script src="js/celular.js?v=2912x"></script>
+<script src="js/partida.js?v=2912x"></script>
+<script src="js/hud-celular.js?v=2912x"></script>
 </body>
 </html>

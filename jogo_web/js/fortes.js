@@ -285,6 +285,28 @@ const Fortes = (() => {
     if (!malhas.has(id)){ const q = [], api = f().api; for (const [x0, x1, y0, y1, z0, z1, cor] of blocos) api.bloco(q, x0, x1, y0, y1, z0, z1, cor); malhas.set(id, api.malha(q)); }
     return malhas.get(id);
   }
+  /* o muro: peças em voxel repetidas. De perto, o modelo fino; de longe, o grosso; muito longe, nada.
+     Os modelos finos são montados um por quadro, para a tela não travar; enquanto isso aparece o grosso */
+  const pecasDoMuro = new Map();
+  function pecaDoMuro(nome, fino, podeMontar){
+    const chave = nome + (fino ? '+' : '-');
+    if (!pecasDoMuro.has(chave)){
+      if (fino && !podeMontar.n) return null;
+      if (fino) podeMontar.n--;
+      const lista = MuroVoxel.quads(nome, fino);
+      pecasDoMuro.set(chave, lista.length ? f().api.malha(lista) : false); MuroVoxel.largar(nome, fino);
+    }
+    return pecasDoMuro.get(chave);
+  }
+  function desenharMuro(F, api, olho, podeMontar){
+    if (typeof MuroVoxel !== 'object') return;
+    const deCelular = document.body.classList.contains('celular'), perto = deCelular ? 15 : 32, longe = deCelular ? 70 : 100;
+    for (const p of F.muro){
+      const d = Math.hypot(p.x - olho.x, p.z - olho.z); if (d > longe) continue;
+      const m = d < perto ? pecaDoMuro(p.nome, true, podeMontar) ?? pecaDoMuro(p.nome, false) : pecaDoMuro(p.nome, false);
+      if (m) api.desenha(m, p.M);
+    }
+  }
   const cores = () => FACCOES[FAC]?.cores || ['#17171A', '#3A3D45', '#F2C230'];
   function bandeira(F, tempo){
     const api = f().api, m = F.mastro, rumo = Math.atan2(F.portaoEm.x - F.x, F.portaoEm.z - F.z), q = api.qy(rumo), lado = [Math.cos(rumo), -Math.sin(rumo)];
@@ -338,15 +360,22 @@ const Fortes = (() => {
   function desenhar(){
     if (!P.ativa) return;
     const api = f().api, jog = api.jog, tempo = relogioDoDesenho;
+    const olho = typeof DroneFPV === 'object' && DroneFPV?.ativo?.() && DroneFPV.posicao?.() || jog, podeMontar = {n:1};
     for (const F of P.fortes){
-      if (dist(F, jog) > 100) continue;
+      if (dist(F, olho) > 100 + F.meio && dist(F, jog) > 100) continue;
       api.desenha(malhaDe(F, 'forte', F.visual), api.matriz([0, 0, 0]));
+      desenharMuro(F, api, olho, podeMontar);
       desenharCasas(F, api, jog);
       if (E.tomados[F.id]) api.desenha(malhaDe(F, 'pintura', F.pintura), api.matriz([0, 0, 0]));
       if (F.portao){
         /* portão de correr: aberto, ele fica encostado ao lado do vão, um pouco para fora do muro */
         const rumo = Math.atan2(F.portaoEm.x - F.x, F.portaoEm.z - F.z), foraX = Math.sin(rumo), foraZ = Math.cos(rumo), abriu = liberado(F) ? 1 : 0;
-        api.desenha(malhaDe(F, 'portao', F.portao.visual), api.matriz([abriu * (foraZ * 3.45 + foraX * .55), 0, abriu * (-foraX * 3.45 + foraZ * .55)]));
+        const some = [abriu * (foraZ * 3.45 + foraX * .55), 0, abriu * (-foraX * 3.45 + foraZ * .55)], peca = F.portao.peca;
+        if (peca){
+          const malha = (dist(peca, olho) < 40 ? pecaDoMuro(peca.nome, true, podeMontar) : null) ?? pecaDoMuro(peca.nome, false), M_ = new Float32Array(peca.M);
+          M_[12] += some[0]; M_[14] += some[2];
+          if (malha) api.desenha(malha, M_);
+        } else api.desenha(malhaDe(F, 'portao', F.portao.visual), api.matriz(some));
       }
       bandeira(F, tempo);
       for (const [i, fogo] of F.fogos.entries()) for (let k = 0; k < 3; k++){

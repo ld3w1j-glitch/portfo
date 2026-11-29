@@ -352,7 +352,7 @@ const Cena = (() => {
   function oferta(){
     if (!e || !jogo || e.modo !== 'chao' || pregando || pondo) return null;
     const item = arm && Armadilhas.perto(arm, e.x, e.z, .95);
-    if (item) return {tipo:'recolher', item, pode:true, texto:item.estado === 'gasta' ? 'E: tirar a tábua gasta do chão' : 'E: recolher ' + Armadilhas.TIPOS[item.tipo].curto + (item.estado === 'pronta' ? ' (está armada)' : '')};
+    if (item) return {tipo:'recolher', item, pode:true, texto:item.estado === 'gasta' ? 'E: tirar do chão (' + Armadilhas.TIPOS[item.tipo].curto + ', gasta)' : 'E: recolher ' + Armadilhas.TIPOS[item.tipo].curto + (item.estado === 'pronta' ? ' (está armada)' : '')};
     for (const fn of ofertasExtras){ try { const o = fn(e, jogo); if (o) return o; } catch (erro){ console.error(erro); } }
     return abrigo ? abrigo.ofertar(e.x, e.z, jogo.rumo, mochila.madeira, e.y) : null;
   }
@@ -363,7 +363,7 @@ const Cena = (() => {
     const of = oferta(); if (!of || m.jog.agarrado || m.jog.morto) return false;
     const aviso = (t, d) => luta_?.aviso(t, d);
     if (of.tipo === 'extra'){ try { of.faz(); } catch (erro){ console.error(erro); aviso('Erro ao usar: ' + erro.message, 4); } return true; }
-    if (of.tipo === 'recolher'){ const voltou = Armadilhas.recolher(arm, of.item); aviso(voltou ? 'Recolheu: ' + Armadilhas.TIPOS[of.item.tipo].curto : 'Tábua gasta jogada fora', 1.3); luta_?.tocar('material', [of.item.x, .2, of.item.z], 'corrente'); }
+    if (of.tipo === 'recolher'){ const voltou = Armadilhas.recolher(arm, of.item); aviso(voltou ? 'Recolheu: ' + Armadilhas.TIPOS[of.item.tipo].curto : 'Jogado fora: ' + Armadilhas.TIPOS[of.item.tipo].curto + ' (gasta)', 1.3); luta_?.tocar('material', [of.item.x, .2, of.item.z], 'corrente'); }
     else if (of.tipo === 'pilha'){ of.p.pega = true; mochila.madeira += abrigo.NUM.madeiraPorPilha; aviso('Pegou ' + abrigo.NUM.madeiraPorPilha + ' tábuas (agora são ' + mochila.madeira + ')', 1.4); luta_?.tocar('material', [of.p.x, .3, of.p.z], 'taco_pregos'); }
     else if (of.tipo === 'porta'){
       const erro = abrigo.usarPorta(of.o, [{x:e.x, z:e.z}, ...m.zumbis.filter(Combate.vivo)]);
@@ -374,7 +374,7 @@ const Cena = (() => {
   }
   /* ---- armadilhas: X usa a escolhida, Z troca ---- */
   const nomeDaArmadilha = () => Armadilhas.TIPOS[arm.tipo];
-  function escolherArmadilha(tipo){ if (!arm) return; if (tipo) arm.tipo = tipo; else Armadilhas.trocar(arm); luta_?.aviso(nomeDaArmadilha().nome + ' (' + arm.estoque[arm.tipo] + ')', 1.2); }
+  function escolherArmadilha(tipo){ if (!arm) return; if (tipo) arm.tipo = tipo; else Armadilhas.trocar(arm); const lista = document.getElementById('escolhaArmadilha'); if (lista) lista.value = arm.tipo; luta_?.aviso(nomeDaArmadilha().nome + ' (' + arm.estoque[arm.tipo] + ')', 1.2); }
   function reporArmadilhas(){ if (arm){ Armadilhas.repor(arm); luta_?.aviso('Armadilhas repostas (teste)', 1.1); } }
   function usarArmadilha(m){
     if (!arm || !e || !jogo || pondo || pregando || salto || jogando > 0) return false;
@@ -382,10 +382,10 @@ const Cena = (() => {
     if (j.agarrado || j.morto || j.levantando > 0 || e.modo !== 'chao'){ aviso('Agora não dá'); return false; }
     if (arm.estoque[arm.tipo] <= 0){ aviso('Acabou: ' + A.curto + ' (Z troca)'); return false; }
     const s = Math.sin(jogo.rumo), c = Math.cos(jogo.rumo);
-    if (arm.tipo === 'isca'){
+    if (Armadilhas.familia(arm.tipo) === 'isca'){
       const sobe = preso(jogo.olha + .38, -.15, .85), v = 9.5;
-      Armadilhas.arremessar(arm, [e.x + s * .3, e.y + 1.45, e.z + c * .3], [s * Math.cos(sobe) * v, Math.sin(sobe) * v, c * Math.cos(sobe) * v]);
-      jogando = .45; aviso('Isca arremessada'); return true;
+      Armadilhas.arremessar(arm, [e.x + s * .3, e.y + 1.45, e.z + c * .3], [s * Math.cos(sobe) * v, Math.sin(sobe) * v, c * Math.cos(sobe) * v], arm.tipo);
+      jogando = .45; aviso('Arremessou: ' + A.curto); return true;
     }
     const x = e.x + s * .85, z = e.z + c * .85;
     if (Math.abs(Parkour.chaoEm(CAIXAS, x, z, e.y + .1) - e.y) > .12 || !Armadilhas.cabeNoChao(CAIXAS, x, z, e.y) || Math.abs(x) > MEIO - .3 || Math.abs(z) > MEIO - .3){ aviso('Não cabe aqui: ache um chão livre à frente'); return false; }
@@ -415,15 +415,16 @@ const Cena = (() => {
   function efeitosDeArmadilha(lista, m){
     if (!e) return;
     for (const ev of lista){
-      if (ev.tipo === 'toque') luta_?.tocar('toqueCelular', [ev.i.x, ev.i.y + .1, ev.i.z]);
+      const T = ev.i ? Armadilhas.TIPOS[ev.i.tipo] : null;
+      if (ev.tipo === 'toque') luta_?.tocar(T.som || 'toqueCelular', [ev.i.x, ev.i.y + .1, ev.i.z]);
       else if (ev.tipo === 'caiu') luta_?.tocar('material', [ev.i.x, ev.i.y, ev.i.z], 'cano');
-      else if (ev.tipo === 'acabou') luta_?.aviso('A bateria da isca acabou', 1.2);
+      else if (ev.tipo === 'acabou') luta_?.aviso(ev.i.tipo === 'isca' ? 'A bateria da isca acabou' : T.nome + ': parou', 1.2);
       else if (ev.tipo === 'vidro') luta_?.estilhacar(ev.o);
       else if (ev.tipo === 'ferido') Efeitos.sangue([ev.z.x, 1.1, ev.z.z], ev.dir, ev.forca);
-      else if (ev.tipo === 'prendeu'){ luta_?.tocar('mandibula', [ev.i.x, .2, ev.i.z]); Efeitos.sangue([ev.i.x, .25, ev.i.z], [0, 1, 0], 1.1); luta_?.aviso(ev.z.t.bruto ? 'O grandalhão pisou: segura por pouco tempo' : 'Preso na armadilha de urso', 1.5); }
-      else if (ev.tipo === 'furou'){ luta_?.tocar('material', [ev.i.x, .1, ev.i.z], 'taco_pregos'); Efeitos.sangue([ev.z.x, .15, ev.z.z], [0, 1, 0], .6); }
-      else if (ev.tipo === 'gastou') luta_?.aviso('A tábua de pregos se acabou', 1.2);
-      else if (ev.tipo === 'tropecou'){ luta_?.tocar('latas', [ev.i.x, .2, ev.i.z]); luta_?.aviso(ev.z.t.bruto ? 'O grandalhão arrebentou o fio' : 'Tropeçou no fio: derrubado', 1.4); }
+      else if (ev.tipo === 'prendeu'){ if (T.dano){ luta_?.tocar('mandibula', [ev.i.x, .2, ev.i.z]); Efeitos.sangue([ev.i.x, .25, ev.i.z], [0, 1, 0], 1.1); } else luta_?.tocar('material', [ev.i.x, .2, ev.i.z], 'corrente'); luta_?.aviso(ev.z.t.bruto ? 'O grandalhão pisou: segura por pouco tempo' : 'Preso: ' + T.nome, 1.5); }
+      else if (ev.tipo === 'furou'){ luta_?.tocar('material', [ev.i.x, .1, ev.i.z], 'taco_pregos'); if (T.dano > 3) Efeitos.sangue([ev.z.x, .15, ev.z.z], [0, 1, 0], .6); }
+      else if (ev.tipo === 'gastou') luta_?.aviso(T.nome + ': acabou', 1.2);
+      else if (ev.tipo === 'tropecou'){ if (T.som === 'material') luta_?.tocar('material', [ev.i.x, .2, ev.i.z], 'corrente'); else luta_?.tocar(T.som || 'latas', [ev.i.x, .2, ev.i.z]); luta_?.aviso(ev.i.tipo === 'fio' ? (ev.z.t.bruto ? 'O grandalhão arrebentou o fio' : 'Tropeçou no fio: derrubado') : !T.queda ? 'Alarme: ' + T.nome : ev.z.t.bruto ? 'O grandalhão passou: ' + T.curto : 'Derrubado: ' + T.curto, 1.4); }
       else if (ev.tipo === 'explodiu'){
         const p = [ev.onde.x, .45, ev.onde.z];
         luta_?.tocar('explosao', p);

@@ -320,7 +320,7 @@ const NPCs = (() => {
       const d = dist(n, isca); if (d > N.ouveIsca || n.iscaVista === isca) continue;
       const grupo = S.lista.filter(o => vivo(o) && !parado(o) && o.fac === n.fac && dist(o, isca) < N.ouveIsca);
       if (grupo.filter(o => dist(o, isca) < d).length >= N.vaoNaIsca) continue;
-      n.iscaVista = isca; n.ouviu = {x:isca.x, z:isca.z, t:S.tempo, isca:true}; n.nivel = Math.max(n.nivel, .5); muda(n, 'investigando'); fala(S, n, 'Que barulho é esse? Um celular?', 2);
+      n.iscaVista = isca; n.ouviu = {x:isca.x, z:isca.z, t:S.tempo, isca:true}; n.nivel = Math.max(n.nivel, .5); muda(n, 'investigando'); fala(S, n, !isca.item || isca.item.tipo === 'isca' ? 'Que barulho é esse? Um celular?' : 'Que barulho é esse?', 2);
       return;
     }
   }
@@ -332,23 +332,24 @@ const NPCs = (() => {
       virarHostil(S, n.fac, 'agressao');
     }
     conhecidas(S, n.fac).add(item);
+    const familia = A.como || tipo;
     const dano = tipo === 'pregos' ? N.danoLata * forca : A.dano || 0;                 /* o fio só derruba */
     const antes = n.estado; if (IMPEDIDO.includes(antes)) n.estado = 'combate';
     const r = ferir(S, n, dano, 'perna', 'armadilha', w);
     if (r.matou) return true;
     n.equilibrio = 70; n.contraZumbi = null;
-    if (tipo === 'urso'){ n.travado = A.prende; muda(n, 'preso'); fala(S, n, 'AAH! Meu pé!', 2, 'voz'); }
-    else if (tipo === 'fio'){ muda(n, 'derrubado', A.queda); fala(S, n, 'Opa! Um fio!', 1.6, 'voz'); }
-    else if (tipo === 'tabua'){ if (IMPEDIDO.includes(antes)) n.estado = antes; n.lento = A.lento; fala(S, n, 'Ai! Prego!', 1.6, 'voz'); }
+    if (familia === 'urso'){ n.travado = A.prende; muda(n, 'preso'); fala(S, n, A.grito || 'AAH! Meu pé!', 2, 'voz'); }
+    else if (familia === 'fio'){ if (A.queda) muda(n, 'derrubado', A.queda); else if (IMPEDIDO.includes(antes)) n.estado = antes; fala(S, n, A.grito || 'Opa! Um fio!', 1.6, 'voz'); }
+    else if (familia === 'tabua'){ if (IMPEDIDO.includes(antes)) n.estado = antes; n.lento = A.lento; fala(S, n, A.grito || 'Ai! Prego!', 1.6, 'voz'); }
     else { n.lento = 8; muda(n, 'derrubado', N.derrubadoPelaLata); }
     /* alguém pôs isso aqui: ele procura quem foi */
-    const procuraJa = tipo === 'tabua' && !parado(n) && !OCUPADO.includes(n.estado);
+    const procuraJa = (familia === 'tabua' || familia === 'fio' && !A.queda) && !parado(n) && !OCUPADO.includes(n.estado);
     /* o grupo fica sabendo e vem procurar */
     if (!parado(n)){
       n.alvo = 'eu'; n.ultimo = {x:item.x, z:item.z, t:S.tempo}; memoria(n, 'eu').sabe = true;
-      if (S.tempo - n.avisouEm > 3) avisar(S, n, 'eu', item, w, tipo !== 'tabua');             /* um prego no pé não é caso de socorro */
+      if (S.tempo - n.avisouEm > 3) avisar(S, n, 'eu', item, w, familia !== 'tabua');             /* um prego no pé não é caso de socorro */
       /* quem está preso ganha um companheiro para ajudar a soltar */
-      if (tipo === 'urso'){
+      if (familia === 'urso'){
         const ajuda = S.lista.filter(o => o !== n && vivo(o) && !parado(o) && !IMPEDIDO.includes(o.estado) && o.fac === n.fac && dist(o, n) < 24).sort((a, b) => dist(a, n) - dist(b, n))[0];
         if (ajuda){ ajuda.socorre = n.id; muda(ajuda, 'socorrendo'); fala(S, ajuda, 'Aguenta, vou te soltar!', 2.2, 'voz'); }
       }
@@ -359,13 +360,45 @@ const NPCs = (() => {
   /* depois de se soltar ou levantar, procura quem armou */
   const retomar = (S, n) => { n.busca = null; n.vaga = null; muda(n, n.ultimo ? 'procurando' : 'voltando'); };
 
+  /* ---------------------------------------------------------------- o caminho de volta de quem saiu do forte
+     Longe das comunidades não há cálculo de caminho. Quem sai vai deixando pontos por onde passou
+     e volta por eles: se o corpo coube na ida, cabe na volta */
+  const RASTRO = {folga:.3, passo:.6, perto:.55, atalho:14};
+  /* o rastro só acaba do lado de dentro dos muros: assim a volta passa pelo mesmo portão da ida */
+  const noForte = (n, p) => Math.abs(p.x - n.cerca.x) < n.cerca.meio - RASTRO.folga && Math.abs(p.z - n.cerca.z) < n.cerca.meio - RASTRO.folga;
+  function marcarRastro(n){
+    if (noForte(n, n)){ n.trilha = null; n.dentroEm = {x:n.x, z:n.z}; return; }
+    /* "trilha" é o caminho de volta; "rastro", mais abaixo, é a última pista de quem ele persegue: nomes diferentes de propósito */
+    if (!n.trilha) n.trilha = [n.dentroEm || {x:n.cerca.x, z:n.cerca.z}];
+    const R = n.trilha;
+    if (dist(n, R[R.length - 1]) < RASTRO.passo) return;
+    /* passou de novo por um lugar: a volta que ele deu sai do rastro */
+    for (let i = 0; i < R.length - 3; i++) if (dist(n, R[i]) < RASTRO.passo){ R.length = i + 1; return; }
+    R.push({x:n.x, z:n.z});
+  }
+  /* o próximo ponto da volta, ou null quando o rastro não serve (ele não está voltando para casa) */
+  function pontoDaVolta(n, meta, w){
+    const R = n.trilha;
+    if (!R || !noForte(n, meta)) return null;
+    while (R.length > 1 && dist(n, R[R.length - 1]) < RASTRO.perto) R.pop();
+    /* corta caminho: mira o ponto mais adiantado que dá para alcançar em linha reta, e esquece o resto */
+    if (w.passaReto){
+      let k = R.length - 1;
+      while (k > 0 && R.length - k < RASTRO.atalho && w.passaReto(n, R[k - 1])) k--;
+      R.length = k + 1;
+    }
+    return R[R.length - 1];
+  }
+
   /* ---------------------------------------------------------------- andar até um ponto, desviando das paredes */
   function andar(S, n, meta, velocidade, dt, w, olhar){
     const d = dist(n, meta);
     let rumo = olhar ?? null, quer = 0;
     if (d > .3){
       let alvo = meta, parado = false;
-      const guia = w.guiar(n, meta);
+      const volta = n.cerca ? pontoDaVolta(n, meta, w) : null;
+      const guia = volta ? null : w.guiar(n, meta);
+      if (volta) alvo = volta;
       if (guia){
         if (guia.pular){ n.salto = {de:{x:n.x, z:n.z}, ate:guia.pular.ate, sill:guia.pular.sill, volta:n.estado}; muda(n, 'pulando', 1.2); return d; }
         alvo = guia.alvo;
@@ -980,6 +1013,7 @@ const NPCs = (() => {
       if (!j.morto && d < .66 && Math.abs(j.y || 0) < .8){ a.x = j.x + dx / d * .66; a.z = j.z + dz / d * .66; }
       w.empurra(a, .3);
     }
+    for (const n of S.lista) if (n.cerca && vivo(n) && n.estado !== 'pulando') marcarRastro(n);
   }
 
   /* nivel = 1 a 4 (o domínio da facção). tipo = 'chefao', 'chefe' ou 'elite' (a escolta fica um nível abaixo).
