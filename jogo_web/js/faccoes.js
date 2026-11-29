@@ -188,7 +188,9 @@ function emblemaNoCorpo(c, cx){
   /* no peito, quando não há colete */
   if (c.colete.estilo === 'nenhum' && c.mochila.estilo === 'nenhum'){
     const y = c.corpo === 'feminino' ? -1.1 : -.1;
-    pintaEmblema(id, (u0, u1, v0, v1, k, m) => cx('torax', 8.6 + u0, 8.6 + u1, y - .28 - k * .12, y - .16 - k * .12, 5.9 + v0, 5.9 + v1, m), .3);
+    /* grande = estampado no meio da camisa (roupa comum); passa à frente de zíper e botões */
+    const grande = !!c.emblema.grande, tam = grande ? .58 : .3, de = grande ? 7 - tam * 4.5 : 8.6, base = grande ? 3.4 : 5.9, fora = grande ? .34 : 0;
+    pintaEmblema(id, (u0, u1, v0, v1, k, m) => cx('torax', de + u0, de + u1, y - fora - .28 - k * .12, y - fora - .16 - k * .12, base + v0, base + v1, m), tam);
   }
 }
 

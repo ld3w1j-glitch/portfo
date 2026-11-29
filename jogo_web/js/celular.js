@@ -231,9 +231,10 @@ const Celular = (() => {
   /* ---------------------------------------------------------------- o menu ☰ em abas */
   const ABAS = [
     ['sala', 'Multiplayer', ['#blocoSala']],
-    ['jogo', 'Jogo', ['#demo', 'label[for=camera]', '#camera', 'label[for=cenario]', '#cenario', 'label[for=estadoJogador]', '#estadoJogador', '#dormir', '#recomecar', '#outraCena', '#arrumarObjetos', '#avisoVisual^']],
+    ['jogo', 'Jogo', ['#demo', 'label[for=camera]', '#camera', '#blocoCamera', 'label[for=cenario]', '#cenario', 'label[for=estadoJogador]', '#estadoJogador', '#dormir', '#invRitmo', 'label[for=invRitmo]', '#invTeste', '#recomecar', '#outraCena', '#arrumarObjetos', '#avisoVisual^']],
     ['arma', 'Arma', ['label[for=arma]', '#arma', 'label[for=peca_mira]', '#peca_mira', 'label[for=peca_ponta]', '#peca_ponta', 'label[for=peca_baixo]', '#peca_baixo', 'label[for=peca_carregador]', '#peca_carregador', '#todas^']],
     ['zumbis', 'Zumbis', ['#soltarUm<']],
+    ['npcs', 'NPCs', ['#blocoNpcs']],
     ['abrigo', 'Abrigo', ['#irAbrigo<', '#irAbrigo<+']],
     ['armadilhas', 'Armadilhas', ['#armIsca<', '#armIsca<+']],
     ['ajustes', 'Som e tela', ['#somLigado^', 'label[for=volume]', '#volume', '#noite^', 'label[for=ritmo]', '#ritmo', 'label[for=sensibilidade]', '#sensibilidade']],
@@ -250,7 +251,7 @@ const Celular = (() => {
   const mudados = [];
   function montarMenu(){
     gaveta = document.createElement('div'); gaveta.id = 'gaveta';
-    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="moverNoTopo">✥ Mover botões</button><button type="button" id="sairNoTopo">⏏ Sair</button><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
+    gaveta.innerHTML = '<div class="topo"><b>Opções</b><button type="button" id="desativarNoTopo" title="Desativar o modo celular" aria-label="Desativar o modo celular">📵 Desativar</button><button type="button" id="moverNoTopo">✥ Mover</button><button type="button" id="sairNoTopo">⏏ Sair</button><button type="button" id="fecharMenu" aria-label="Fechar o menu">✕</button></div><nav></nav><div class="paginas"></div>';
     const nav = gaveta.querySelector('nav'), paginas = gaveta.querySelector('.paginas');
     /* primeiro acha tudo, depois move: assim os vizinhos ainda estão no lugar */
     const achados = ABAS.map(([id, nome, sels]) => [id, nome, sels.map(achar).filter(Boolean)]);
@@ -265,10 +266,11 @@ const Celular = (() => {
     const sanduiche = document.createElement('button'); sanduiche.type = 'button'; sanduiche.id = 'sanduiche'; sanduiche.setAttribute('aria-label', 'Abrir o menu'); sanduiche.innerHTML = '<i></i><i></i><i></i>';
     document.body.append(fundo, gaveta, sanduiche);
     sanduiche.addEventListener('click', () => menu(true)); fundo.addEventListener('click', () => menu(false)); $('fecharMenu').addEventListener('click', () => menu(false)); $('moverNoTopo').addEventListener('click', () => editar(true));
+    $('desativarNoTopo').addEventListener('click', () => mudar(false));
     $('sairNoTopo').hidden = typeof Partida !== 'object' && typeof Arena !== 'object';
     $('sairNoTopo').addEventListener('click', () => { if (typeof Partida === 'object') Partida.sairDaPartida(); });
     /* ações de teste fecham o menu, para voltar ao jogo; escolhas e ajustes deixam aberto */
-    gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(soltar|tirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
+    gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(soltar|tirar|evtAgora|npcSoltar|npcRivais|npcTirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
     abrirAba(aba);
   }
   function desmontarMenu(){
@@ -296,7 +298,7 @@ const Celular = (() => {
       + '<button type="button" class="larga" id="ctCheia">⛶ Tela cheia</button>'
       + '<span class="rotulo">Mapa dos controles</span><table><thead><tr><th>Botão</th><th>O que faz</th><th>No teclado</th><th>Lugar</th></tr></thead><tbody>'
       + BOTOES.map(b => `<tr><td>${b.nome}</td><td>${b.faz}</td><td>${b.tecla}</td><td><button type="button" class="moverUm" data-botao="${b.id}" aria-label="Mudar de lugar: ${b.nome}">Mover</button></td></tr>`).join('') + '<tr><td>Arrastar na tela</td><td>Olhar em volta</td><td>Mouse</td><td></td></tr></tbody></table>'
-      + '<button type="button" class="larga" id="ctSair">Sair do modo celular</button>';
+      + '<button type="button" class="larga" id="ctSair">📵 Desativar o modo celular</button>';
     const em = id => pg.querySelector('#' + id);
     em('ctEditar').addEventListener('click', () => editar(true));
     for (const m of pg.querySelectorAll('.moverUm')) m.addEventListener('click', () => editar(true, m.dataset.botao));
@@ -313,7 +315,11 @@ const Celular = (() => {
   let textoAntes = null, relogio = 0;
   const AJUDA = 'Analógico à esquerda para andar (até a borda corre). Arraste na tela para olhar. Os botões da direita atacam, pulam e usam. O menu ☰ tem as opções e o mapa dos controles.';
   function mudar(sim, lembrar = true){
-    if (lembrar){ guardado.ligado = sim; guardar(); }
+    if (lembrar){
+      guardado.ligado = sim; guardar();
+      try { const u = new URL(location.href); if (u.searchParams.has('celular')){ u.searchParams.delete('celular'); history.replaceState(null, '', u.pathname + u.search.replace(/=(?=&|$)/g, '') + u.hash); } } catch (e){}
+    }
+    setTimeout(() => { if (typeof Partida === 'object') Partida.arrumarTela(); }, 0);           /* em tela cheia, o menu se ajusta */
     if (sim === ligado) return;
     ligado = sim; document.body.classList.toggle('celular', sim);
     if (sim){
@@ -358,6 +364,8 @@ const Celular = (() => {
   body.editando #fim,body.editando #ativarSom,body.editando #mensagem,body.editando #agarrao{display:none!important}
   #recadoToque{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:max-content;max-width:90%;background:#17171a;color:#fff;border-left:5px solid #2fbf55;padding:11px 14px;font:700 14px Inter,system-ui,sans-serif;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:11}
   #recadoToque.aparece{opacity:1}
+  #desativarNoTopo{margin-right:auto;height:40px;background:var(--grafite);color:inherit;border:1px solid var(--linha);padding:0 10px;font:800 12px Inter,system-ui,sans-serif;cursor:pointer}
+  #gaveta .topo{gap:0;flex-wrap:wrap;row-gap:6px}#gaveta .topo #moverNoTopo,#gaveta .topo #sairNoTopo{margin-right:5px;padding:0 8px}#gaveta .topo #moverNoTopo{margin-left:0}
   #sairNoTopo{margin-right:8px;height:40px;background:#8f2a20;color:#fff;border:0;padding:0 10px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}
   #gaveta .topo b{display:none}
   #moverNoTopo{margin-left:auto;margin-right:8px;height:40px;background:#f16a32;color:#17171a;border:0;padding:0 12px;font:800 13px Inter,system-ui,sans-serif;cursor:pointer}

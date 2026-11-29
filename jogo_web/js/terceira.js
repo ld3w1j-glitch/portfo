@@ -24,33 +24,54 @@ const Terceira = (() => {
   /* braço: [frente(-)/trás, torção, abre] · cotovelo (negativo dobra) */
   const braços = (d, cd, e, ce, mais = {}) => ({braco_d:d, antebraco_d:[cd], mao_d:[0], braco_e:e, antebraco_e:[ce], mao_e:[0], ...mais});
 
-  /* ---------------------------------------------------------------- os golpes: preparar, acertar, seguir */
-  const G = (preparo, acerto, fim) => ({preparo, acerto, fim});
+  /* ---------------------------------------------------------------- os golpes: preparar, acertar, seguir
+     Como um golpe de verdade: o peso vai para a perna de trás enquanto a arma é armada; um passo à frente planta o pé;
+     a pancada começa no quadril, passa pela cintura e pelo tronco e só então chega ao braço e ao punho (o "chicote").
+     passo = quanto o corpo avança, em metros, no instante do acerto. */
+  const G = (preparo, acerto, fim, passo = .2) => ({preparo, acerto, fim, passo});
+  /* quadril e cintura: [inclina, gira, tomba] */
+  const tronco_ = (q, c) => ({quadril:q, cintura:c});
+  /* as pernas em cada momento. frente = a perna que dá o passo; a outra empurra o chão */
+  const lado_ = l => l === 'e' ? ['e', 'd', 1] : ['d', 'e', -1];
+  const armando = (l, k = 1) => { const [f, t, s] = lado_(l); return {['coxa_' + f]:[-.5 * k, 0, .06 * s], ['canela_' + f]:[1.0 * k], ['coxa_' + t]:[-.12 * k, 0, -.1 * s], ['canela_' + t]:[.5 * k]}; };
+  const plantado = (l, k = 1) => { const [f, t, s] = lado_(l); return {['coxa_' + f]:[-.86 * k, 0, .08 * s], ['canela_' + f]:[.92 * k], ['coxa_' + t]:[.52 * k, 0, -.1 * s], ['canela_' + t]:[.24 * k]}; };
+  const assentado = (l, k = 1) => { const [f, t, s] = lado_(l); return {['coxa_' + f]:[-.95 * k, 0, .08 * s], ['canela_' + f]:[1.12 * k], ['coxa_' + t]:[.5 * k, 0, -.1 * s], ['canela_' + t]:[.38 * k]}; };
   const pernas = (frente, k = 1) => frente === 'e' ? {coxa_e:[-.55 * k], canela_e:[.45 * k], coxa_d:[.38 * k], canela_d:[.22 * k]} : {coxa_d:[-.55 * k], canela_d:[.45 * k], coxa_e:[.38 * k], canela_e:[.22 * k]};
   const GOLPES = {
-    golpe_d:G({torax:[-.05, -.62], cabeca:[0, .4], ...braços([-2.15, 0, -.75], -1.35, [-.55, 0, .35], -.9), ...pernas('e', .5)},
-              {torax:[.26, .42], cabeca:[0, -.2], ...braços([-1.35, 0, .38], -.25, [-.3, 0, .5], -.7), ...pernas('e', 1)},
-              {torax:[.36, .72], cabeca:[0, -.35], ...braços([-.55, 0, .75], -.35, [-.1, 0, .55], -.6), ...pernas('e', 1)}),
-    golpe_e:G({torax:[-.02, .68], cabeca:[0, -.45], ...braços([-1.7, .3, .95], -1.55, [-.4, 0, .4], -.8), ...pernas('d', .5)},
-              {torax:[.2, -.3], cabeca:[0, .15], ...braços([-1.5, -.1, -.35], -.2, [-.35, 0, .3], -.7), ...pernas('d', 1)},
-              {torax:[.24, -.65], cabeca:[0, .35], ...braços([-.95, -.2, -.85], -.35, [-.2, 0, .3], -.6), ...pernas('d', 1)}),
-    pesado:G({torax:[-.36, -.18], cabeca:[.15], ...braços([-2.95, 0, -.12], -.95, [-2.9, 0, .12], -.95), ...pernas('e', .4)},
-             {torax:[.52], cabeca:[-.35], ...braços([-1.2, 0, .18], -.18, [-1.2, 0, -.18], -.18), ...pernas('e', 1.15)},
-             {torax:[.78], cabeca:[-.5], ...braços([-.55, 0, .2], -.22, [-.55, 0, -.2], -.22), ...pernas('e', 1.25)}),
-    estocada_longa:G({torax:[.02, -.5], cabeca:[0, .35], ...braços([-.35, 0, -.3], -1.75, [-1.35, 0, -.25], -.8), ...pernas('e', .35)},
-                     {torax:[.34, .08], cabeca:[-.15], ...braços([-1.5, 0, .1], -.08, [-1.55, 0, -.2], -.12), ...pernas('e', 1.2)},
-                     {torax:[.34, .1], cabeca:[-.15], ...braços([-1.48, 0, .1], -.1, [-1.52, 0, -.2], -.16), ...pernas('e', 1.15)}),
-    corte:G({torax:[0, -.4], ...braços([-1.5, 0, -.8], -1.3, [-.4, 0, .3], -.9)}, {torax:[.14, .3], ...braços([-1.4, 0, .4], -.35, [-.4, 0, .35], -.9), ...pernas('e', .5)}, {torax:[.18, .45], ...braços([-.9, 0, .6], -.5, [-.3, 0, .35], -.8)}),
-    estocada:G({torax:[0, -.35], ...braços([-.4, 0, -.25], -1.8, [-.7, 0, .25], -1.1)}, {torax:[.24, .35], ...braços([-1.55, 0, .12], -.08, [-.4, 0, .35], -1.0), ...pernas('e', .8)}, {torax:[.2, .25], ...braços([-1.3, 0, .1], -.4, [-.45, 0, .35], -1.0)}),
-    soco_d:G({torax:[.05, -.42], ...braços([-.55, 0, -.2], -2.15, [-.95, 0, .15], -1.8)}, {torax:[.2, .48], cabeca:[0, -.25], ...braços([-1.58, 0, .18], -.06, [-.85, 0, .15], -1.9), ...pernas('e', .75)}, {torax:[.16, .3], ...braços([-1.2, 0, .1], -.8, [-.9, 0, .15], -1.85)}),
-    soco_e:G({torax:[.05, .42], ...braços([-.95, 0, -.15], -1.8, [-.55, 0, .2], -2.15)}, {torax:[.2, -.48], cabeca:[0, .25], ...braços([-.85, 0, -.15], -1.9, [-1.58, 0, -.18], -.06), ...pernas('d', .75)}, {torax:[.16, -.3], ...braços([-.9, 0, -.15], -1.85, [-1.2, 0, -.1], -.8)}),
+    /* lateral da direita: arma atrás do ombro, passo com a perna esquerda, atravessa até o outro lado */
+    golpe_d:G({...tronco_([0, -.3], [-.06, -.24]), torax:[-.1, -.38, -.08], cabeca:[.06, .78], ...braços([-2.2, 0, -1.0], -1.55, [-1.2, 0, .25], -1.0), ...armando('e')},
+              {...tronco_([.08, .22], [.14, .2]), torax:[.16, .16, .06], cabeca:[-.12, -.42], ...braços([-1.42, 0, .3], -.18, [-.15, 0, .75], -.8), ...plantado('e')},
+              {...tronco_([.1, .28], [.18, .24]), torax:[.2, .2, .08], cabeca:[-.14, -.56], ...braços([-1.2, 0, .6], -.45, [.35, 0, .7], -.55), ...assentado('e')}, .26),
+    /* a volta: da esquerda para a direita, passo com a perna direita */
+    golpe_e:G({...tronco_([0, .3], [-.04, .24]), torax:[-.06, .4, .08], cabeca:[.04, -.8], ...braços([-2.05, .2, .72], -1.3, [-.9, 0, .35], -1.1), ...armando('d')},
+              {...tronco_([.08, -.22], [.12, -.18]), torax:[.14, -.14, -.05], cabeca:[-.1, .4], ...braços([-1.52, -.1, -.4], -.16, [-.35, 0, .55], -.9), ...plantado('d')},
+              {...tronco_([.1, -.28], [.16, -.22]), torax:[.18, -.2, -.08], cabeca:[-.12, .54], ...braços([-1.2, -.15, -.8], -.42, [.15, 0, .6], -.6), ...assentado('d')}, .24),
+    /* de cima para baixo com as duas mãos: sobe na ponta, e o corpo todo desce junto */
+    pesado:G({...tronco_([-.14, -.12], [-.22, -.08]), torax:[-.3, -.08], cabeca:[.42, .2], ...braços([-3.05, 0, -.16], -1.15, [-3.0, 0, .16], -1.15), ...armando('e', .8)},
+             {...tronco_([.2, .08], [.26, .06]), torax:[.34, .04], cabeca:[-.55], ...braços([-1.25, 0, .18], -.14, [-1.25, 0, -.18], -.14), ...plantado('e', 1.08)},
+             {...tronco_([.3, .1], [.36, .08]), torax:[.42, .05], cabeca:[-.7], ...braços([-.42, 0, .2], -.2, [-.42, 0, -.2], -.2), ...assentado('e', 1.22)}, .34),
+    estocada_longa:G({...tronco_([0, -.24], [-.04, -.2]), torax:[0, -.3], cabeca:[.02, .64], ...braços([-.3, 0, -.34], -1.85, [-1.3, 0, -.25], -.95), ...armando('e', .7)},
+                     {...tronco_([.1, .06], [.14, .04]), torax:[.14, .04], cabeca:[-.3, -.1], ...braços([-1.52, 0, .1], -.05, [-1.58, 0, -.2], -.1), ...plantado('e', 1.2)},
+                     {...tronco_([.1, .08], [.14, .06]), torax:[.14, .06], cabeca:[-.3, -.14], ...braços([-1.5, 0, .1], -.08, [-1.54, 0, -.2], -.14), ...plantado('e', 1.16)}, .42),
+    corte:G({...tronco_([0, -.2], [0, -.16]), torax:[-.02, -.24], cabeca:[0, .5], ...braços([-1.65, 0, -.95], -1.5, [-.9, 0, .25], -1.2), ...armando('e', .45)},
+            {...tronco_([.04, .18], [.08, .14]), torax:[.08, .12], cabeca:[-.06, -.34], ...braços([-1.42, 0, .42], -.25, [-.45, 0, .45], -1.2), ...plantado('e', .6)},
+            {...tronco_([.06, .28], [.1, .24]), torax:[.1, .22], cabeca:[-.08, -.56], ...braços([-.85, 0, .75], -.5, [-.3, 0, .45], -1.0), ...assentado('e', .55)}, .18),
+    estocada:G({...tronco_([0, -.2], [0, -.14]), torax:[0, -.22], cabeca:[0, .46], ...braços([-.25, 0, -.28], -2.0, [-1.1, 0, .25], -1.2), ...armando('e', .45)},
+               {...tronco_([.08, .16], [.12, .12]), torax:[.14, .18], cabeca:[-.2, -.34], ...braços([-1.62, 0, .12], -.05, [-.35, 0, .4], -1.35), ...plantado('e', .82)},
+               {...tronco_([.06, .1], [.1, .08]), torax:[.1, .1], cabeca:[-.14, -.2], ...braços([-1.3, 0, .1], -.45, [-.45, 0, .4], -1.25), ...plantado('e', .7)}, .28),
+    soco_d:G({...tronco_([0, -.2], [0, -.16]), torax:[.04, -.22], cabeca:[0, .46], ...braços([-.5, 0, -.22], -2.25, [-1.05, 0, .15], -1.85), ...armando('e', .35)},
+             {...tronco_([.06, .24], [.1, .2]), torax:[.14, .2], cabeca:[-.1, -.46], ...braços([-1.62, 0, .18], -.04, [-.8, 0, .2], -2.1), ...plantado('e', .62)},
+             {...tronco_([.04, .16], [.08, .14]), torax:[.1, .12], cabeca:[-.06, -.32], ...braços([-1.2, 0, .1], -.85, [-.9, 0, .15], -1.9), ...plantado('e', .55)}, .18),
+    soco_e:G({...tronco_([0, .2], [0, .16]), torax:[.04, .22], cabeca:[0, -.46], ...braços([-1.05, 0, -.15], -1.85, [-.5, 0, .22], -2.25), ...armando('d', .35)},
+             {...tronco_([.06, -.24], [.1, -.2]), torax:[.14, -.2], cabeca:[-.1, .46], ...braços([-.8, 0, -.2], -2.1, [-1.62, 0, -.18], -.04), ...plantado('d', .62)},
+             {...tronco_([.04, -.16], [.08, -.14]), torax:[.1, -.12], cabeca:[-.06, .32], ...braços([-.9, 0, -.15], -1.9, [-1.2, 0, -.1], -.85), ...plantado('d', .55)}, .18),
   };
   GOLPES.pesado_lado = GOLPES.golpe_d; GOLPES.pesado_volta = GOLPES.golpe_e; GOLPES.coronhada = GOLPES.golpe_e; GOLPES.baioneta = GOLPES.estocada;
   GOLPES.estocada_forte = GOLPES.estocada; GOLPES.estocada_longa_forte = GOLPES.estocada_longa; GOLPES.soco_forte = GOLPES.soco_d;
 
   /* o punho gira para a arma chegar apontada certo: armada para trás, de frente na pancada, para baixo depois.
      Os números são a direção final da arma (0 = para a frente; negativo = para cima/trás). Hastes são desenhadas em pé. */
-  const PONTARIA = {mao:[-2.5, -.05, .6], haste:[1.4, 1.5, 1.5], curta:[-.4, -.1, .1], longa:[-.2, 0, .1]};
+  const PONTARIA = {mao:[-2.5, -.05, .12], haste:[1.4, 1.5, 1.5], curta:[-.4, -.1, .1], longa:[-.2, 0, .1]};
   function comPunho(parcial, alvo){
     if (alvo === null || !parcial.braco_d || !parcial.antebraco_d) return parcial;
     return {...parcial, mao_d:[alvo - parcial.braco_d[0] - parcial.antebraco_d[0]]};
@@ -64,10 +85,39 @@ const Terceira = (() => {
     if (alvos) g = {preparo:comPunho(g.preparo, alvos[0]), acerto:comPunho(g.acerto, alvos[1]), fim:comPunho(g.fim, alvos[2])};
     const ref = Primeira.GOLPES[nome], bate = ref?.acerta ?? .48, prepara = bate * .62, segue = Math.min(.82, bate + .18);
     const a = {...rot, ...rotDe(g.preparo)}, b = {...rot, ...rotDe(g.acerto)}, c = {...rot, ...rotDe(g.fim)};
-    if (u < prepara) return Animacao.misturar(rot, a, suave(u / prepara));
-    if (u < bate){ const t = (u - prepara) / (bate - prepara); return Animacao.misturar(a, b, t * t * .55 + t * .45); }       /* a pancada acelera */
-    if (u < segue) return Animacao.misturar(b, c, suave((u - bate) / (segue - bate)));
-    return Animacao.misturar(c, rot, suave((u - segue) / (1 - segue)));
+    const no = v => {
+      if (v < prepara) return Animacao.misturar(rot, a, suave(v / prepara));
+      if (v < bate){ const t = (v - prepara) / (bate - prepara); return Animacao.misturar(a, b, Math.pow(t, 1.9)); }              /* arranca devagar e chega com tudo */
+      if (v < segue){ const t = (v - bate) / (segue - bate); return Animacao.misturar(b, c, 1 - Math.pow(1 - t, 2.4)); }          /* a arma ainda leva o corpo */
+      return Animacao.misturar(c, rot, suave((v - segue) / (1 - segue)));                                                          /* volta à guarda sem tranco */
+    };
+    /* o chicote: o quadril vai na frente, o tronco logo atrás, e o antebraço e o punho chegam por último
+       (todas se encontram no instante do acerto, para a pancada bater na hora certa) */
+    const quando = adianta => preso(u + adianta * Math.max(0, 1 - Math.abs(u - bate) / .34) * (u < bate ? 1 : .4), 0, 1);
+    const cedo = no(quando(.085)), meio = no(quando(.045)), certo = no(u), tarde = no(quando(-.055));
+    const saida = {...certo};
+    for (const n of Object.keys(saida)){
+      if (/^(quadril|coxa|canela|pe)/.test(n)) saida[n] = cedo[n];
+      else if (n === 'cintura' || n === 'torax') saida[n] = meio[n];
+      else if (/^(antebraco|mao)/.test(n)) saida[n] = tarde[n];
+    }
+    return pesPlantados(saida);
+  }
+  /* o pé fica plano no chão: desfaz o giro do quadril e da perna */
+  function pesPlantados(r){
+    for (const l of ['d', 'e']){
+      const q = mul(mul(r.quadril || [0, 0, 0, 1], r['coxa_' + l] || [0, 0, 0, 1]), r['canela_' + l] || [0, 0, 0, 1]);
+      r['pe_' + l] = [-q[0], -q[1], -q[2], q[3]];
+    }
+    return r;
+  }
+  /* quanto o corpo vai à frente no golpe (metros): entra no passo, segura no acerto e volta */
+  function avancoDoGolpe(nome, u){
+    const g = GOLPES[nome] || GOLPES.golpe_d, bate = Primeira.GOLPES[nome]?.acerta ?? .48, prepara = bate * .62, segue = Math.min(.82, bate + .18);
+    if (u < prepara) return -g.passo * .22 * Math.sin(Math.PI * suave(u / prepara) * .5);                       /* o peso vai para trás */
+    if (u < bate){ const t = (u - prepara) / (bate - prepara); return g.passo * (-.22 + 1.22 * t * t); }
+    if (u < segue) return g.passo * (1 + .08 * Math.sin(Math.PI * (u - bate) / (segue - bate)));
+    return g.passo * (1 - suave((u - segue) / (1 - segue)));
   }
 
   /* ---------------------------------------------------------------- arco e estilingue */
@@ -269,11 +319,21 @@ const Terceira = (() => {
 
     if (!arma || arma === 'nenhum'){ if (!g && !est.golpe) peso(braços([-.75, 0, -.18], -1.75, [-.75, 0, .18], -1.75, {torax:[.1]}), .85 - c.corre * .6); }      /* guarda de punhos */
     /* golpe carregando e golpe */
+    let avanco = 0;
     if (!g && !deHaste && est.segurando && est.carga > .18){
+      avanco = -.07 * suave((est.carga - .18) / .75);
       const forte = est.f.forte, base_ = GOLPES[forte] || GOLPES.pesado, gg = {preparo:comPunho(base_.preparo, quem === 'nenhum' ? null : PONTARIA[Animacao.classeDaArma(quem)]?.[0] ?? null)}, k = suave((est.carga - .18) / .75), treme = Math.sin(c.tempo * 38) * .02;
       peso({...gg.preparo, torax:[(gg.preparo.torax?.[0] || 0) + treme, gg.preparo.torax?.[1] || 0]}, k);
     }
-    if (!g && !deHaste && est.golpe){ const u = preso(est.golpe.t / (est.golpe.g.dura / (est.ritmoGolpe || 1)), 0, 1); rot = aplicarGolpe(rot, est.golpe.nome, u, quem === 'nenhum' ? null : Animacao.classeDaArma(quem)); pressa = 34; }
+    if (!g && !deHaste && est.golpe){
+      const u = preso(est.golpe.t / (est.golpe.g.dura / (est.ritmoGolpe || 1)), 0, 1), antesDoGolpe = rot;
+      rot = aplicarGolpe(rot, est.golpe.nome, u, quem === 'nenhum' ? null : Animacao.classeDaArma(quem)); pressa = 46;
+      /* andando, as pernas continuam andando; o passo do golpe só aparece parado */
+      const andando = suave(preso((c.mexe - .15) / .5, 0, 1));
+      if (andando > 0){ const pernas_ = Animacao.misturar(rot, antesDoGolpe, andando * .9); for (const n of Object.keys(rot)) if (/^(coxa|canela|pe)/.test(n)) rot[n] = pernas_[n]; }
+      avanco = avancoDoGolpe(est.golpe.nome, u) * (1 - andando);
+    }
+    c.avanco = puxa(c.avanco || 0, avanco, 30, dt);
     /* defesa: a arma atravessada na frente, corpo um pouco atrás */
     if (!g && !deHaste && est.bloqueio > .02) peso(braços([-1.35, 0, .28], -1.35, [-1.35, 0, -.28], -1.35, {torax:[-.06], cabeca:[.08], coxa_e:[-.3], canela_e:[.35], coxa_d:[.25], canela_d:[.3]}), suave(est.bloqueio));
     if (c.empurrao > 0 && !deHaste){
@@ -354,20 +414,44 @@ const Terceira = (() => {
     const k = 1 - Math.exp(-pressa * dt);
     c.rot = c.rot ? Animacao.misturar(c.rot, rot, k) : rot;
     c.tombo = puxa(c.tombo, tombo, g?.noChao ? 9 : 14, dt);
-    return {rot:c.rot, tombo:c.tombo, semArma:!!g, apontando:haste ? haste.pronto : c.apontar || 0, corda, haste, recarga};
+    return {rot:c.rot, tombo:c.tombo, avanco:g || j.morto ? 0 : c.avanco, semArma:!!g, apontando:haste ? haste.pronto : c.apontar || 0, corda, haste, recarga};
   }
 
   /* ---------------------------------------------------------------- as câmeras
      devolve {olho, dir} olhando para o sobrevivente. rumo = para onde ele está virado */
   const CAMERAS = {primeira:'1ª pessoa', ombro:'3ª pessoa: por cima do ombro', lado:'3ª pessoa: de lado', frente:'3ª pessoa: de frente'};
-  function camera(tipo, jog, c, dt, noChao){
+  /* a câmera do ombro é livre: o mouse (ou o dedo) olha para cima e para baixo, e dá para ajustar distância, altura e ombro */
+  const PADRAO_CAM = {dist:3.2, lado:.7, altura:.35};
+  const AJUSTE = {...PADRAO_CAM};
+  try { const g = JSON.parse(localStorage.getItem('wo-camera-3p')); if (g) for (const k of Object.keys(AJUSTE)) if (Number.isFinite(g[k])) AJUSTE[k] = g[k]; } catch (e){}
+  const guardarCam = () => { try { localStorage.setItem('wo-camera-3p', JSON.stringify(AJUSTE)); } catch (e){} };
+  function ombro(jog, c, dt, noChao, bloqueio){
+    const emPe = typeof window === 'object' && window.WO_EM_PE;
+    const F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)];
+    const p = preso((c.olhaCam ?? -.3) + (noChao ? -.15 : 0), -1.2, .85);
+    /* o ponto em que a câmera gira: acima do ombro. Só ele é suavizado; girar o olhar responde na hora */
+    const quer = [jog.x, (noChao ? .8 : 1.55) + (jog.y || 0), jog.z];
+    c.pivo = c.pivo && c.camTipo === 'ombro' && Math.hypot(quer[0] - c.pivo[0], quer[2] - c.pivo[2]) < 2.5 ? c.pivo.map((v, i) => lerp(v, quer[i], 1 - Math.exp(-(i === 1 ? 10 : 22) * dt))) : quer;
+    /* inclinando para espiar, a câmera vai junto para aquele lado */
+    const incl = jog.incl || 0, lado = AJUSTE.lado * (emPe ? .4 : 1) - incl * .75, dist = (AJUSTE.dist + (noChao ? .4 : 0)) * (emPe ? 1.2 : 1);
+    const dir = [F[0] * Math.cos(p), Math.sin(p), F[2] * Math.cos(p)];
+    const base = [c.pivo[0] + D[0] * lado * .45, c.pivo[1], c.pivo[2] + D[2] * lado * .45];
+    let olho = [c.pivo[0] - dir[0] * dist + D[0] * lado, c.pivo[1] - dir[1] * dist + AJUSTE.altura, c.pivo[2] - dir[2] * dist + D[2] * lado];
+    if (olho[1] < (jog.y || 0) + .28) olho[1] = (jog.y || 0) + .28;
+    /* parede no caminho: a câmera chega para perto na hora e se afasta devagar */
+    const livre = bloqueio ? preso(bloqueio(base, olho), 0, 1) : 1, cabe = livre >= 1 ? 1 : Math.max(.16, livre - .06);
+    c.folga = c.folga === undefined || cabe < c.folga ? cabe : lerp(c.folga, cabe, 1 - Math.exp(-5 * dt));
+    if (c.folga < .999) olho = base.map((v, i) => v + (olho[i] - v) * c.folga);
+    c.cam = null; c.camTipo = 'ombro';
+    return {olho, dir};
+  }
+  function camera(tipo, jog, c, dt, noChao, bloqueio){
+    if (tipo === 'ombro') return ombro(jog, c, dt, noChao, bloqueio);
     const F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)];           /* frente e direita dele */
     const em = (frente, direita, alto) => [jog.x + F[0] * frente + D[0] * direita, alto + (jog.y || 0), jog.z + F[2] * frente + D[2] * direita];
     let olho, mira;
     if (tipo === 'lado'){ olho = em(.5, noChao ? 2.6 : 3.5, noChao ? 1.75 : 1.65); mira = em(noChao ? -.1 : .55, 0, noChao ? .35 : .98); }
-    else if (tipo === 'frente'){ olho = em(2.7, 3.2, 2.35); mira = em(.35, 0, noChao ? .35 : .95); }
-    else if (typeof window === 'object' && window.WO_EM_PE){ olho = em(noChao ? -2.2 : -2.9, noChao ? 1.0 : .55, noChao ? 2.4 : 2.5); mira = em(noChao ? .05 : 1.3, .12, noChao ? .3 : .95); }   /* tela em pé: mais atrás e no meio */
-    else { olho = em(noChao ? -1.9 : -2.25, noChao ? 1.75 : 1.5, noChao ? 2.25 : 2.35); mira = em(noChao ? .05 : 1.45, noChao ? .15 : .42, noChao ? .3 : 1.02); }          /* ele fica à esquerda, o zumbi aparece */
+    else { olho = em(2.7, 3.2, 2.35); mira = em(.35, 0, noChao ? .35 : .95); }
     const k = c.cam && c.camTipo === tipo ? 1 - Math.exp(-11 * dt) : 1;
     c.cam = c.cam && k < 1 ? {olho:c.cam.olho.map((v, i) => lerp(v, olho[i], k)), mira:c.cam.mira.map((v, i) => lerp(v, mira[i], k))} : {olho, mira};
     c.camTipo = tipo;
@@ -375,5 +459,5 @@ const Terceira = (() => {
     return {olho:c.cam.olho, dir:dir.map(v => v / n)};
   }
 
-  return {GOLPES, CAMERAS, criar, avisar, posar, camera, aplicarGolpe};
+  return {AJUSTE, PADRAO_CAM, guardarCam, GOLPES, CAMERAS, criar, avisar, posar, camera, aplicarGolpe, avancoDoGolpe};
 })();

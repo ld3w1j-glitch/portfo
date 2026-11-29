@@ -178,7 +178,7 @@ const Estande = (() => {
 
   /* ---------------------------------------------------------------- jogador */
   const jog = {x:0, z:0, rumo:0, olha:0, tranco:0, alto:1.62};
-  const olhoDe = () => [jog.x, (jog.y || 0) + jog.alto + (est ? Math.abs(Math.sin(est.passo)) * .028 * est.anda * (1 - est.mira * .8) : 0), jog.z];
+  const olhoDe = () => [jog.x + Math.cos(jog.rumo) * (jog.incl || 0) * .45, (jog.y || 0) + jog.alto - Math.abs(jog.incl || 0) * .07 + (est ? Math.abs(Math.sin(est.passo)) * .028 * est.anda * (1 - est.mira * .8) : 0), jog.z - Math.sin(jog.rumo) * (jog.incl || 0) * .45];
   function direcao(){ const v = jog.olha + jog.tranco, c = Math.cos(v); return [Math.sin(jog.rumo) * c, Math.sin(v), Math.cos(jog.rumo) * c]; }
   function base(){ const f = direcao(), direita = unit(cruz(f, [0, 1, 0])), cima = cruz(direita, f); return {f, direita, cima}; }
   /* de um ponto da visão (+X esquerda) para o mundo */
@@ -632,7 +632,7 @@ const Estande = (() => {
     let lanterna = est.f.lanterna ? 1 : 0;
     if (lanterna && est.f.piscando) lanterna = Math.sin(est.tempo * 23) + Math.sin(est.tempo * 7.3) > -1.1 ? .75 : .08;
     const clarao = est.clarao > 0 ? (est.f.poucoClarao ? .35 : .85) : 0;
-    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, fora ? 0 : jog.rola || 0);
+    ultimaVista = visaoProj(olho, dir, fovAtual, asp, .08, 140, fora ? 0 : (jog.rola || 0) - (jog.incl || 0) * .11);
     gl.uniformMatrix4fv(U.vp, false, ultimaVista);
     gl.uniform3fv(U.ceu, ceu); gl.uniform3fv(U.olho, olho); gl.uniform3fv(U.frente, dir);
     gl.uniform1f(U.noite, noite); gl.uniform1f(U.lanterna, lanterna * (noite ? 1 : .22)); gl.uniform1f(U.clarao, Math.max(clarao * .8, clareia)); gl.uniform1f(U.neblina, 1);
@@ -826,6 +826,7 @@ const Estande = (() => {
   function girarVisao(dx, dy){
     const s = Number($('sensibilidade').value) * .0023 / (1 + ((est.f.zoom || 1) - 1) * est.mira);     /* armas de perto não têm zoom */
     jog.rumo = Locomocao.angulo(jog.rumo - dx * s); jog.olha = preso(jog.olha - dy * s, -1.1, 1.1); olharX += dx * s; olharY += dy * s;
+    arena?.olharCamera?.(-dy * s);
   }
   function pedirTrava(){
     try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { semTrava = true; }); } catch (e){ semTrava = true; }
@@ -834,18 +835,26 @@ const Estande = (() => {
   document.addEventListener('pointerlockchange', () => { if (!travado()){ mouseAtira = mouseMira = false; teclas.clear(); } else semTrava = false; $('convite').hidden = travado(); });
   document.addEventListener('pointerlockerror', () => { semTrava = true; });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  /* os botões do mouse são ouvidos por mousedown/mouseup: com um botão já apertado (mirando), o navegador não manda
+     outro "pointerdown" quando o segundo é apertado, e o clique de atirar se perdia */
+  let tipoDoToque = 'mouse', cliqueDaTrava = false;
   canvas.addEventListener('pointerdown', e => {
-    canvas.focus(); parar();
-    if (!travado() && !semTrava && e.pointerType === 'mouse'){ pedirTrava(); return; }
-    if (!travado()){ arrasto = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch (x){} if (e.pointerType !== 'mouse') return; }
+    canvas.focus(); parar(); tipoDoToque = e.pointerType; cliqueDaTrava = false;
+    if (!travado() && (!semTrava || document.fullscreenElement) && e.pointerType === 'mouse'){ cliqueDaTrava = true; pedirTrava(); return; }
+    if (!travado()){ arrasto = [e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch (x){} }
+  });
+  canvas.addEventListener('mousedown', e => {
+    if (tipoDoToque !== 'mouse') return;                              /* o toque na tela gera um "mouse" de mentira depois */
+    if (cliqueDaTrava){ cliqueDaTrava = false; return; }              /* o clique que prende o mouse não ataca */
+    e.preventDefault();
     if (e.button === 0){ mouseAtira = true; toques++; } else if (e.button === 2) mouseMira = true;
   });
+  addEventListener('mouseup', e => { if (e.button === 2) mouseMira = false; else if (e.button === 0) mouseAtira = false; });
   canvas.addEventListener('pointermove', e => {
     if (travado()) girarVisao(e.movementX, e.movementY);
     else if (arrasto){ girarVisao((e.clientX - arrasto[0]) * 1.6, (e.clientY - arrasto[1]) * 1.6); arrasto = [e.clientX, e.clientY]; }
   });
-  const soltaMouse = e => { if (e.button === 2) mouseMira = false; else mouseAtira = false; arrasto = null; };
-  addEventListener('pointerup', soltaMouse); addEventListener('pointercancel', () => { mouseAtira = mouseMira = false; arrasto = null; });
+  addEventListener('pointerup', () => { arrasto = null; }); addEventListener('pointercancel', () => { mouseAtira = mouseMira = false; arrasto = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); parar(); trocarArma(e.deltaY > 0 ? 1 : -1); }, {passive:false});
   const USADAS = ['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'v', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ...(typeof Cena === 'object' && Cena.ativa ? ['c', 'g', 't', 'x', 'z'] : [])];
   addEventListener('keydown', e => {
@@ -863,6 +872,15 @@ const Estande = (() => {
   function trocarArma(sentido){
     const s = $('arma'); s.selectedIndex = (s.selectedIndex + sentido + s.options.length) % s.options.length; pecas(); montarArma();
   }
+  const DE_VESTIR = ['roupa', 'chapeu', 'mascara', 'colete', 'mochila', 'cinto', 'bolsaPerna', 'joelheiras', 'cotoveleiras', 'luvas', 'emblema', 'ombreiras', 'facial', 'broquel'];
+  let meuOriginal = null;
+  function vestir(roupa){
+    if (!meuOriginal) meuOriginal = structuredClone(boneco);
+    const novo = structuredClone(meuOriginal);
+    if (roupa){ for (const k of DE_VESTIR) if (roupa[k] !== undefined) novo[k] = structuredClone(roupa[k]); novo.cores = {...novo.cores, ...structuredClone(roupa.cores || {})}; }
+    boneco = novo; coresDoBoneco = null; arena?.limparModelos(); montarArma(); pecas();
+  }
+
   function pecas(){
     const id = $('arma').value;
     for (const slot of ['mira', 'ponta', 'baixo', 'carregador']){
@@ -1018,7 +1036,10 @@ const Estande = (() => {
   mostrarSom();
   requestAnimationFrame(laco);
 
-  return {naTelaDoMundo, olhar:girarVisao, quadro, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
+  const travarMouse = () => { if (!travado()){ semTrava = false; parar(); canvas.focus(); pedirTrava(); } };
+  const soltarMouse = () => { if (travado()) document.exitPointerLock(); };
+
+  return {vestir, travarMouse, soltarMouse, naTelaDoMundo, olhar:girarVisao, quadro, esconderArma:v => { escondeArma = v; }, redesenhar:() => desenhar(pos, mm), iniciarDemo, usarSom:s => { som = s; }, som:() => som, parar, montarArma, pecas, trocarArma, raio, jog, zumbis, placar, tela,
           estado:() => est, posicao:() => pos, maos:() => mm, boca:() => boca(mm),
           pausar:() => { parado = true; }, continuar:() => { if (parado){ parado = false; anterior = 0; requestAnimationFrame(laco); } }};
 })();

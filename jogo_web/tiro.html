@@ -152,6 +152,11 @@
       <button type="button" class="larga" id="demo">▶ Demonstração automática</button>
       <div class="so-arena">
         <div class="so-cena">
+          <label class="rotulo" for="mapaCena">Mapa (a página recarrega)</label>
+          <select id="mapaCena"><option value="teste">Área de teste</option><option value="130">Bairro, mundo aberto: 130 m (mais leve)</option><option value="180">Bairro, mundo aberto: 180 m</option><option value="240">Bairro, mundo aberto: 240 m (pesado)</option></select>
+          <label class="marcar" id="rotuloPatrulhas" hidden><input id="npcPatrulhas" type="checkbox" checked> Cada facção patrulha o seu território (vale ao recomeçar)</label>
+          <p class="nota">No bairro o chão ainda é plano e não há portas nem janelas que fecham. Se você salvou um mundo no Gerador de mundo neste navegador, é ele que aparece.</p>
+          <p class="nota"><b>Novidades:</b> <b>K</b> habilidades, fabricar, comunidade e diário. <b>⌨ Teclas</b>, na tela, troca os controles (há um pronto com <b>Q/E</b> para inclinar). Há uma <b>machadinha</b> e uma <b>mochila</b> no chão perto do começo: <b>E</b> pega. Bata numa árvore para derrubar.</p>
           <span class="rotulo">Zumbis (aparecem na área marcada em vermelho)</span>
           <div class="botoes so-cena">
             <button type="button" id="soltarUm">Soltar 1</button><button type="button" id="soltarTres">Soltar 3</button>
@@ -176,11 +181,56 @@
             <button type="button" id="reporArmadilhas">Repor (teste)</button>
           </div>
           <p class="nota"><b>Z</b> troca de armadilha e <b>X</b> usa. A isca é arremessada para onde você olha; as outras são postas no chão à sua frente (andar cancela). <b>E</b> perto recolhe. Só inimigo dispara, mas o <b>estouro da lata machuca você</b> se estiver perto, quebra vidros e faz muito barulho.</p>
+          <div id="blocoNpcs">
+            <span class="rotulo">Facções e NPCs (teste)</span>
+            <label class="rotulo" for="npcFaccao">Facção</label>
+            <select id="npcFaccao"></select>
+            <label class="rotulo" for="npcRelacao">Relação dela com você</label>
+            <select id="npcRelacao"><option value="amiga">Amiga</option><option value="desconfiada">Desconfiada (avisa antes de atacar)</option><option value="hostil" selected>Hostil</option></select>
+            <label class="rotulo" for="npcArmas">Armas deles (vale para os próximos)</label>
+            <select id="npcArmas"><option value="padrao">Só o chefe com pistola (4 balas)</option><option value="perto">Só armas de perto</option><option value="fogo">Todos com pistola (6 balas)</option></select>
+            <label class="rotulo" for="npcRadio">Rádio (vale para os próximos)</label>
+            <select id="npcRadio"><option value="chefe">Só o chefe tem rádio</option><option value="todos">Todos têm rádio</option><option value="ninguem">Ninguém: só no grito</option></select>
+            <div class="botoes">
+              <button type="button" id="npcSoltar">Soltar grupo (3)</button><button type="button" id="npcSoltarUm">Soltar 1</button>
+              <button type="button" id="npcRivais">Rivais: Asfalto × Serra</button><button type="button" id="npcTirar">Tirar NPCs</button>
+            </div>
+            <label class="marcar"><input id="npcVisao" type="checkbox"> Mostrar o raio de visão dos NPCs</label>
+            <label class="marcar"><input id="npcPensa" type="checkbox" checked> Mostrar o que eles pensam</label>
+            <p class="nota">Eles aparecem de costas e longe. A barra em cima enche quando te veem: <b>abaixado</b> enche mais devagar. Visto <b>de longe</b>, avisam o grupo e cercam o último lugar visto; <b>de perto e de repente</b>, levam um susto, fogem e pedem reforço. No raio de visão, <b>verde</b> é calmo, <b>amarelo</b> desconfiado e <b>vermelho</b> alerta; o arco tracejado é a distância do susto.</p>
+            <p class="nota" id="npcResumo"></p>
+            <span class="rotulo">Eventos e brasões (teste)</span>
+            <label class="marcar"><input id="evtAuto" type="checkbox" checked> Eventos programados enquanto você explora</label>
+            <label class="campoEvento">Um evento a cada (segundos)<input id="evtIntervalo" type="number" min="10" max="1800" step="5" inputmode="numeric"></label>
+            <label class="campoEvento">Some se você se afastar (metros)<input id="evtSumir" type="number" min="26" max="60" step="2" inputmode="numeric"></label>
+            <label class="campoEvento">Tarefas para ganhar o brasão<input id="evtTarefas" type="number" min="2" max="10" step="1" inputmode="numeric"></label>
+            <p id="evtRelogio"></p>
+            <label class="rotulo" for="evtTipo">Qual situação (para testar)</label>
+            <select id="evtTipo"><option value="acaso">Ao acaso (histórias, pedidos e recrutas)</option><option value="ferido">Faccionado ferido</option><option value="socorro">Sem arma, cercado por zumbis</option><option value="entrega">Levar um pacote</option><option value="madeira">Precisa de madeira</option></select>
+            <label class="rotulo" for="evtTraicao">Traição (para testar)</label>
+            <select id="evtTraicao"><option value="chance">Pela chance de cada facção</option><option value="sempre">Sempre traem</option><option value="nunca">Nunca traem</option></select>
+            <label class="rotulo" for="evtCompanhia">Companheiros do ferido por perto</label>
+            <select id="evtCompanhia"><option value="acaso">Ao acaso</option><option value="sozinho">Nenhum: ele está sozinho</option><option value="patrulha">Uma patrulha dele</option></select>
+            <div class="botoes"><button type="button" id="evtAgora">Gerar evento agora</button><button type="button" id="evtZerar">Apagar brasões</button></div>
+            <p class="nota">Siga a seta. Na conversa, pergunte antes de decidir (clique ou teclas <b>1 a 9</b>): só depois de saber o que a facção defende dá para concordar ou discordar. Na hora da recompensa, repare no jeito dele: <b>manter distância</b> evita o golpe de surpresa de quem trai.</p>
+            <p class="nota" id="evtChances"></p>
+            <div id="listaBrasoes"></div>
+          </div>
           <button type="button" class="larga" id="outraCena">⟳ Gerar outro cenário</button>
           <p class="nota"><b>WASD</b> anda, <b>Shift</b> corre, <b>C</b> abaixa, <b>Espaço</b> pula ou agarra, <b>G</b> corda, <b>T</b> trata. <b>Clique</b> ataca ou atira, <b>botão direito</b> defende ou mira, <b>Q + direção</b> esquiva, <b>F</b> empurra, <b>E</b> usa porta e janela ou pisa no caído, <b>R</b> recarrega, <b>V</b> câmera, rodinha troca de arma. Perto de zumbi, atacando ou mirando, ele fica <b>em guarda</b>; correndo para a frente, sai dela.</p>
         </div>
         <label class="rotulo" for="camera">Câmera (tecla V troca)</label>
         <select id="camera"></select>
+        <div id="blocoCamera">
+          <label class="rotulo" for="camDist">Câmera de ombro: distância <small>(teclas + e −)</small></label>
+          <input id="camDist" type="range" min="1.4" max="6.5" step="0.1">
+          <label class="rotulo" for="camLado">De lado: esquerda · acima da cabeça · direita <small>(B troca de ombro)</small></label>
+          <input id="camLado" type="range" min="-1.4" max="1.4" step="0.1">
+          <label class="rotulo" for="camAltura">Altura</label>
+          <input id="camAltura" type="range" min="-0.2" max="1.6" step="0.05">
+          <button type="button" class="larga" id="camPadrao">Câmera padrão</button>
+          <p class="nota">O mouse (ou o dedo) olha para cima e para baixo.</p>
+        </div>
         <label class="rotulo" for="cenario">Situação</label>
         <select id="cenario"></select>
         <label class="rotulo" for="estadoJogador">Como o sobrevivente começa (<b id="condicao"></b>)</label>
@@ -188,6 +238,13 @@
         <div class="botoes">
           <button type="button" id="empurrarTela">Empurrar (F)</button><button type="button" id="esquivarTela">Esquivar (espaço)</button>
           <button type="button" id="pisarTela">Pisar (E)</button><button type="button" id="dormir">Dormir</button>
+        </div>
+        <div class="so-cena">
+          <label class="rotulo" for="invRitmo">Fome, sede e sono</label>
+          <select id="invRitmo"><option value="normal">Ritmo normal (15 a 30 min)</option><option value="rapido">Rápido, 8× (para testar)</option><option value="parado">Parados</option></select>
+          <button type="button" class="larga" id="invTeste">Deixar com fome, sede e sono (teste)</button>
+          <p class="nota"><b>C</b> anda esgueirado. <b>2</b> pega ou solta a cobertura (<b>A</b>/<b>D</b> deslizam, <b>S</b> sai; mire para se levantar ou espiar na ponta). Segure <b>1</b> ou <b>3</b> para inclinar.</p>
+          <p class="nota"><b>I</b> abre a mochila (comer, beber, equipar, vestir, dormir). <b>E</b> revista o corpo de quem caiu. Vestindo a roupa de uma facção, os membros primeiro estranham e, se você ficar perto, cobram o brasão. A rival dela ataca.</p>
         </div>
         <button type="button" class="larga" id="recomecar">↻ Recomeçar a luta</button>
         <label class="marcar"><input id="avisoVisual" type="checkbox" checked> Ajuda visual: zumbi pisca antes de atacar</label>
@@ -220,6 +277,7 @@
     </div>
   </aside>
 </main>
+<script src="js/controles.js"></script>
 <script src="js/dados.js"></script>
 <script src="js/opcoes.js"></script>
 <script src="js/rosto.js"></script>
@@ -228,6 +286,7 @@
 <script src="js/variacoes.js"></script>
 <script src="js/conjuntos.js"></script>
 <script src="js/faccoes.js"></script>
+<script src="js/pesados.js"></script>
 <script src="js/policia.js"></script>
 <script src="js/quimicos.js"></script>
 <script src="js/armas.js"></script>
@@ -246,14 +305,18 @@
 <script src="js/bracos.js"></script>
 <script src="js/som.js"></script>
 <script src="js/combate.js"></script>
+<script src="js/npcs.js"></script>
 <script src="js/terceira.js"></script>
 <script src="js/parkour.js"></script>
 <script src="js/rapel.js"></script>
 <script src="js/saude.js"></script>
+<!-- o relevo e as ruas do bairro só são carregados quando o mapa é o do bairro -->
+<script>if (/[?&]mapa=bairro\b/.test(location.search)) document.write('<script src="dados-mundo/relevo-bairro.js"><\/script><script src="dados-mundo/ruas-bairro.js"><\/script>');</script>
 <script src="js/mundo-nucleo.js"></script>
 <script src="js/mundo-carros.js"></script>
 <script src="js/mundo-casas.js"></script>
 <script src="js/mundo-objetos.js"></script>
+<script src="js/mapa-bairro.js"></script>
 <script src="js/fisica.js"></script>
 <script src="js/abrigo.js"></script>
 <script src="js/armadilhas.js"></script>
@@ -264,6 +327,18 @@
 <script src="js/estande.js"></script>
 <script src="js/multijogador.js"></script>
 <script src="js/multi-mundo.js"></script>
+<script src="js/vozes-dados.js"></script>
+<script src="js/vozes.js"></script>
+<script src="js/npc-cena.js"></script>
+<script src="js/eventos-falas.js"></script>
+<script src="js/situacoes.js"></script>
+<script src="js/eventos.js"></script>
+<script src="js/itens.js"></script>
+<script src="js/inventario.js"></script>
+<script src="js/lenha.js"></script>
+<script src="js/progressao.js"></script>
+<script src="js/comunidade.js"></script>
+<script src="js/cobertura.js"></script>
 <script src="js/celular.js"></script>
 <script src="js/partida.js"></script>
 </body>

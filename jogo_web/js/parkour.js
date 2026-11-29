@@ -372,7 +372,7 @@ const Parkour = (() => {
         const dir = e.guardaDir || [0, 0];
         m = {dx:dir[0] * e.loco.vel * dt, dz:dir[1] * e.loco.vel * dt, falta:0};
       } else m = Locomocao.avancar(e.loco, dt, c.quer, c.correndo && e.agacha < .3 && !(temSaude && Saude.quanto(e) > .15));
-      const teto_v = Math.min(e.agacha > .3 ? 1.15 : e.atordoado > 0 ? .5 : 99, temSaude ? Saude.limite(e) : 99);
+      const teto_v = Math.min(e.agacha > .3 ? 1.15 : e.atordoado > 0 ? .5 : 99, temSaude ? Saude.limite(e) : 99, c.teto ?? 99);
       if (e.loco.vel > teto_v) e.loco.vel = Math.max(teto_v, e.loco.vel - A.gravidade * dt);
       const x0 = e.x, z0 = e.z, k = e.loco.vel > 0 ? Math.min(1, e.loco.vel * dt / (Math.hypot(m.dx, m.dz) || 1)) : 0;
       const partes = Math.max(1, Math.ceil(Math.hypot(m.dx, m.dz) / .08));

@@ -239,7 +239,20 @@ const Som = (() => {
     function mandibula(onde){ const r = rota({onde, volume:1.8, molhado:.14}); metal(r, 0, 620, .9, .28); metal(r, .018, 910, .7, .2); baque(r, 0, 130, .8, .08); }
     function latas(onde){ const r = rota({onde, volume:1.8, molhado:.2}); for (let i = 0; i < 12; i++) metal(r, i * entre(.035, .07), entre(900, 2600), .3 - i * .015, .09); }
 
-    const todos = {toqueCelular, explosao, mandibula, latas, tiro, puxarCorda, ciclo, seco, falha, destravar, recarga, sacar, capsula, golpe, carne, material, impacto, alvo, zumbi, passo, marcador, dor, ofegar, forca, agarrado, queda, mordida, empurrao, quebrar};
+    /* a fala de um NPC, vinda de onde ele está. No rádio, o som fica estreito e com os estalos do aparelho; no grito, mais forte e com eco */
+    function voz(audio, onde, {radio, grito, tom = 1} = {}){
+      const r = rota({onde, volume:grito ? 3 : radio ? 2 : 2.2, molhado:grito ? .3 : .05});
+      const s = ctx.createBufferSource(); s.buffer = audio; s.playbackRate.value = tom;
+      let fim = s;
+      if (radio){
+        for (const [tipo, f] of [['highpass', 520], ['lowpass', 2900]]){ const fl = ctx.createBiquadFilter(); fl.type = tipo; fl.frequency.value = f; fim.connect(fl); fim = fl; }
+        const dura = audio.duration / tom;
+        for (const t of [0, dura + .04]) chiado(r, {t, dura:.07, pico:.16, tipo:'bandpass', f:2300, q:1.4});
+      }
+      fim.connect(r.entra); s.start(r.quando + (radio ? .07 : 0));
+    }
+
+    const todos = {voz, toqueCelular, explosao, mandibula, latas, tiro, puxarCorda, ciclo, seco, falha, destravar, recarga, sacar, capsula, golpe, carne, material, impacto, alvo, zumbi, passo, marcador, dor, ofegar, forca, agarrado, queda, mordida, empurrao, quebrar};
     const contados = Object.fromEntries(Object.entries(todos).map(([n, fn]) => [n, (...a) => { contagem[n] = (contagem[n] || 0) + 1; return fn(...a); }]));
     return {...contados, trocarGrupo, contagem, ctx, volume:v => { geral.gain.value = v; }, ouvir:(p, direita) => { ouvinte = {p, direita}; }};
   }

@@ -76,6 +76,12 @@ const Armadilhas = (() => {
       z.pernas -= A.perna * f; if (z.pernas <= 0) z.rastejando = true;
       Combate.derrubar(m, z, 2.8); z.empurrado = {vx:Math.sin(r) * 4 * f, vz:Math.cos(r) * 4 * f, t:.3};
     }
+    for (const n of w.npcs?.todos() || []){
+      if (!alcanca(n)) continue;
+      const d = longe(onde, n), f = 1 - d / (A.raio + .5), r = Math.atan2(n.x - i.x, n.z - i.z), dir = [Math.sin(r), .55, Math.cos(r)];
+      pegos++; evento(S, 'ferido', {z:n, dir, forca:1.6 * f + .6});
+      if (w.npcs.pegou(n, i, A, f)){ mortos++; n.impulso = {dir, forca:3 + 4 * f}; }
+    }
     /* quem pôs a lata também se machuca se estiver perto e sem parede no meio */
     if (alcanca(w.p)){ const f = 1 - longe(onde, w.p) / (A.raio + .5); evento(S, 'meAcertou', {dano:Math.round(A.emMim * f), de:onde}); }
     /* vidros, tábuas e portas em volta */
@@ -96,8 +102,35 @@ const Armadilhas = (() => {
     evento(S, 'explodiu', {onde, y:i.y, pegos, mortos});
   }
 
+  /* os NPCs inimigos disparam como os zumbis; o que acontece com cada um é decidido por eles (npcs.js) */
+  function pegarNPC(S, i, A, w){
+    for (const n of w.npcs.disparam()){
+      if (i.y > .6) break;
+      const dx = n.x - i.x, dz = n.z - i.z, d = Math.hypot(dx, dz);
+      if (i.tipo === 'pregos'){
+        if (d < A.gatilho && (!w.abrigo || d < .5 || w.abrigo.visao(i, n, i.y + .5))){ estourar(S, i, w); break; }
+      } else if (i.tipo === 'urso'){
+        if (d >= A.gatilho || n.travado > 0) continue;
+        i.estado = 'disparada'; i.preso = n; n.x = i.x; n.z = i.z; n.vel = 0;
+        w.npcs.pegou(n, i, A); evento(S, 'prendeu', {i, z:n}); break;
+      } else {
+        const u = dx * Math.cos(i.rumo) - dz * Math.sin(i.rumo), v = dx * Math.sin(i.rumo) + dz * Math.cos(i.rumo);
+        if (i.tipo === 'tabua'){
+          if (Math.abs(u) > .55 || Math.abs(v) > .3 || n.vel < .12 || S.tempo - (i.passou.get(n) ?? -9) < 2.5) continue;
+          i.passou.set(n, S.tempo); w.npcs.pegou(n, i, A); evento(S, 'furou', {i, z:n});
+          if (--i.usos <= 0){ i.estado = 'gasta'; evento(S, 'gastou', {i}); break; }
+        } else if (i.tipo === 'fio'){
+          const antes = i.lado.get(n); i.lado.set(n, v);
+          const cruzou = antes !== undefined && Math.sign(antes) !== Math.sign(v) && Math.abs(antes) < .5;
+          if (Math.abs(u) > A.largura / 2 || !(cruzou || Math.abs(v) < .1)) continue;
+          i.estado = 'disparada'; w.npcs.pegou(n, i, A); Combate.barulho(w.m, i, A.barulho); evento(S, 'tropecou', {i, z:n}); break;
+        }
+      }
+    }
+  }
+
   /* ------------------------------------------------------------ um passo de tempo
-     w = {m (a luta), p (o sobrevivente), CAIXAS, abrigo, chao(x,z,y), meio} */
+     w = {m (a luta), p (o sobrevivente), CAIXAS, abrigo, chao(x,z,y), meio, npcs (os humanos, se houver)} */
   function passo(S, dt, w){
     S.eventos.length = 0; S.tempo += dt;
     const m = w.m;
@@ -153,6 +186,7 @@ const Armadilhas = (() => {
           break;
         }
       }
+      if (w.npcs && i.estado === 'pronta' && S.itens.includes(i)) pegarNPC(S, i, A, w);
     }
     /* o combate precisa saber quais iscas estão tocando */
     if (!w.espelho) m.iscas = S.itens.filter(i => i.tipo === 'isca' && i.estado === 'tocando').map(i => (i.alvo || (i.alvo = {x:i.x, z:i.z, raio:TIPOS.isca.raio, item:i})));

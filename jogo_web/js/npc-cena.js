@@ -1,0 +1,533 @@
+/* NPCs na Cena única: o corpo de cada um (o mesmo personagem do criador, com a roupa da facção), as animações,
+   o letreiro com a barra de percepção, o raio de visão e o painel de teste. As decisões estão em npcs.js.
+   Ainda não entram no multiplayer. Carregado depois de arena.js, estande.js e multi-mundo.js, antes de celular.js. */
+const NPCCena = (() => {
+  if (!(typeof Cena === 'object' && Cena.ativa && typeof Arena === 'object' && typeof NPCs === 'object')) return null;
+  const $ = id => document.getElementById(id);
+  const preso = (v, a, b) => Math.max(a, Math.min(b, v));
+  const suave = x => { const t = preso(x, 0, 1); return t * t * (3 - 2 * t); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mais = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], tira = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const eixo = (n, t) => { const r = [0, 0, 0, Math.cos(t / 2)]; r[n] = Math.sin(t / 2); return r; };
+  const mul = (p, o) => [p[3]*o[0] + p[0]*o[3] + p[1]*o[2] - p[2]*o[1], p[3]*o[1] - p[0]*o[2] + p[1]*o[3] + p[2]*o[0],
+                         p[3]*o[2] + p[0]*o[1] - p[1]*o[0] + p[2]*o[3], p[3]*o[3] - p[0]*o[0] - p[1]*o[1] - p[2]*o[2]];
+  const giro = g => mul(eixo(1, g[1] || 0), mul(eixo(0, g[0] || 0), eixo(2, g[2] || 0)));
+  const em = (rot, parcial, peso) => peso <= 0 ? rot : Animacao.misturar(rot, {...rot, ...Object.fromEntries(Object.entries(parcial).map(([n, g]) => [n, giro(g)]))}, Math.min(1, peso));
+
+  let S = NPCs.criar(), f = null, ultimaPos = null;          /* f = o que a arena empresta: {api, meuModelo, tratarEventos, mundo} */
+  const naSala = () => typeof Multijogador === 'object' && Multijogador.estado().eu !== null;
+  const mundo = () => f.mundo();
+
+  /* ---------------------------------------------------------------- aparência: roupa da facção e um rosto próprio */
+  const PELES = ['#F1C9A5', '#DDAA80', '#C68E65', '#AE7851', '#8D5A3A', '#6B422B'], FIOS = ['#1A1210', '#3B241A', '#6B4226', '#1A1210', '#B9B9BD'];
+  const CORTES = ['raspado', 'crespo', 'topete', 'careca', 'moicano', 'raspado'], BARBAS_ = ['nenhuma', 'porfazer', 'cheia', 'cavanhaque', 'nenhuma', 'bigode'];
+  /* quem está embaixo na hierarquia usa roupa do dia a dia, sorteada: o que mostra a facção é o brasão estampado e
+     um acessório na cor dela. Só quem manda (o chefe) usa equipamento tático, todo combinando nos tons da facção */
+  const escurecer = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+  function tatico(c, fac, um){
+    const [escura, media, viva] = FACCOES[fac].cores, calca = escurecer(escura, .82), equip = escurecer(escura, .66), luva_ = '#1C1D1F';
+    c.roupa = 'soldado'; c.cores = {...c.cores, soldado:{camisa:um([escura, media]), calca, calcado:luva_, detalhe:equip}};
+    c.colete = {...c.colete, estilo:um(['tatico', 'assalto', 'placas', 'caveira']), cor:equip, camo:false};
+    const cabeca = um(['tatico', 'boina', 'bone', 'combate', 'caveira']);
+    c.chapeu = {...c.chapeu, estilo:cabeca, cor:cabeca === 'boina' ? media : equip, camo:false, visao:false, fones:cabeca === 'tatico', goggles:false};
+    c.cinto = {...c.cinto, usa:true, cor:equip}; c.bolsaPerna = {...c.bolsaPerna, usa:true};
+    c.joelheiras = {...c.joelheiras, usa:true, cor:luva_}; c.cotoveleiras = {...c.cotoveleiras, usa:um([true, false])};
+    c.luvas = {...c.luvas, estilo:'taticas', cor:luva_};
+    c.mascara = {...c.mascara, usa:false}; c.facial = {...c.facial, estilo:'nenhum'}; c.ombreiras = {...c.ombreiras, usa:false}; c.broquel = {...c.broquel, usa:false};
+    /* o brasão vai no braço e nas costas (o colete cobre o peito) */
+    c.emblema = {estilo:fac};
+  }
+  const PECAS = ['casual', 'moletom', 'polo', 'xadrez', 'jaqueta_jeans', 'regata', 'agasalho', 'couro', 'oficina', 'listrado', 'sobrevivente'];
+  const DE_CIMA = ['#B8B2A6', '#D9D4C7', '#7A8794', '#3E5C86', '#8A3B34', '#5C6B4F', '#2F3138', '#A6793F', '#6E4A63', '#4C6E6E', '#C26B3A', '#4A4E55'];
+  const CALCAS = ['#3E5C86', '#2B2D33', '#6B5A3E', '#4A4E55', '#33475E', '#55503F'];
+  const CALCADOS = ['#E8E6DF', '#1A1A1A', '#5A3F2A', '#7B6047', '#8A3B34'];
+  const ACESSORIOS = ['bandana', 'gorro', 'bone', 'bone_virado', 'lenco'];
+  const VARIANTES = 24;                                   /* por facção: dá variedade sem montar um corpo novo a cada NPC */
+  const donos = {};
+  function sorteio(texto){                                /* o mesmo NPC sai sempre igual */
+    let x = 2166136261; for (const ch of texto) x = Math.imul(x ^ ch.charCodeAt(0), 16777619);
+    return lista => { x = Math.imul(x ^ (x >>> 13), 1274126177) >>> 0; return lista[(x >>> 7) % lista.length]; };
+  }
+  function dono(n){
+    const jeito = Math.floor(n.semente * VARIANTES) % VARIANTES, civil = !!n.civil, fardado = !civil && n.fac === 'mantiqueira';       /* unidade especial: continua de farda */
+    const manda = !civil && n.papel === 'chefe', chave = (civil ? 'civil' : fardado ? n.kit : n.fac + (manda ? ':chefe' : '')) + '#' + jeito;
+    if (donos[chave]) return donos[chave];
+    const um = sorteio(chave), c = structuredClone(PADRAO_WASHINGTON);
+    if (civil){
+      aplicarKit(c, 'nada');
+      c.roupa = um(PECAS); c.cores = {...c.cores, [c.roupa]:{camisa:um(DE_CIMA), calca:um(CALCAS), calcado:um(CALCADOS), detalhe:um(DE_CIMA)}};
+      c.facial = {...c.facial, estilo:'nenhum'}; c.ombreiras = {...c.ombreiras, usa:false}; c.broquel = {...c.broquel, usa:false}; c.emblema = {estilo:'nenhum'};
+    }
+    else if (fardado) aplicarKit(c, n.kit);
+    else if (manda){ aplicarKit(c, 'nada'); tatico(c, n.fac, um); }
+    else {
+      aplicarKit(c, 'nada');
+      c.roupa = um(PECAS); c.cores = {...c.cores, [c.roupa]:{camisa:um(DE_CIMA), calca:um(CALCAS), calcado:um(CALCADOS), detalhe:um(DE_CIMA)}};
+      const [escura, media, viva] = FACCOES[n.fac].cores, cor = um([viva, viva, media, escura]), qual = um(ACESSORIOS);
+      if (qual === 'lenco') c.mascara = {...c.mascara, usa:true, cor};
+      else c.chapeu = {...c.chapeu, estilo:qual, cor, camo:false, visao:false, fones:false, goggles:false};
+      c.facial = {...c.facial, estilo:'nenhum'}; c.ombreiras = {...c.ombreiras, usa:false}; c.broquel = {...c.broquel, usa:false};
+      c.emblema = {estilo:n.fac, grande:true};
+    }
+    c.pele = um(PELES); c.cabelo = {estilo:um(CORTES), cor:um(FIOS)}; c.barba = {estilo:um(BARBAS_), cor:c.cabelo.cor};
+    c.oculos = {...c.oculos, estilo:'nenhum'}; c.lapis = {...c.lapis, usa:false};
+    return (donos[chave] = {boneco:c, modelos:{}});
+  }
+
+  /* ---------------------------------------------------------------- a pose de cada um */
+  function pose(n){
+    const arma = n.arma, gesto = n.estado, t = n.tempo, tempo = S.tempo + n.semente * 9;
+    const mods = f.meuModelo(arma, 'andando', false, dono(n)).mods;
+    const parado = Animacao.parado(arma, mods), mexe = preso(n.vel / 1.3, 0, 1), corre = preso((n.vel - 2.4) / 1.6, 0, 1);
+    let rot = mexe > .02 ? Animacao.misturar(parado, Animacao.passada(n.fase, corre, arma, mods), mexe) : {...parado}, jeito = 'andando', pressa = 14;
+    const respira = Math.sin(tempo * 2.1);
+    if (gesto === 'rotina') rot = em(rot, {cabeca:[0, Math.sin(tempo * .7) * .35]}, .8);
+    if (gesto === 'curioso' || gesto === 'investigando' && mexe < .2) rot = em(rot, {cabeca:[-.08, Math.sin(tempo * 1.9) * .4], torax:[.08, Math.sin(tempo * 1.9) * .12]}, 1);
+    if (gesto === 'procurando') rot = em(rot, {cabeca:[0, Math.sin(tempo * 3.1) * .75], torax:[.14, Math.sin(tempo * 3.1) * .2]}, .9);
+    /* mão esquerda aberta para a frente: "parado aí" */
+    if (gesto === 'desconfiado') rot = em(rot, {torax:[.04, -.2], braco_e:[-1.45, 0, .1], antebraco_e:[-.25], mao_e:[-1.1]}, suave(t / .3));
+    if (gesto === 'susto') rot = em(rot, {torax:[-.34, 0], cabeca:[-.28, 0], braco_d:[-1.7, 0, -.85], antebraco_d:[-1.2], braco_e:[-1.7, 0, .85], antebraco_e:[-1.2], coxa_d:[.3], canela_d:[.5], coxa_e:[-.25], canela_e:[.55]}, suave(t / .14)), pressa = 28;
+    /* aviso: com rádio, a mão no ouvido; sem rádio, o braço acena e a cabeça sobe para gritar */
+    const falando = n.balao && (n.balao.meio === 'radio' || n.balao.texto.startsWith('📻')), gritando = n.balao && /!$/.test(n.balao.texto) && n.balao.texto === n.balao.texto.toUpperCase() && n.balao.texto.length > 3;
+    if (gesto === 'avisando' || (falando || gritando) && !['combate', 'preparando', 'atacando', 'mirando'].includes(gesto)){
+      rot = n.radio ? em(rot, {braco_e:[-.75, .25, .55], antebraco_e:[-2.25], cabeca:[.1, -.2, .14]}, 1)
+        : em(rot, {torax:[-.14, 0], cabeca:[-.34, Math.sin(tempo * 8) * .12], braco_e:[-2.75, 0, .5 + Math.sin(tempo * 11) * .25], antebraco_e:[-.35]}, 1);
+    }
+    if (gesto === 'abrigado') rot = em(rot, {torax:[.5, 0], cabeca:[-.4, Math.sin(tempo * 2.7) * .5], coxa_d:[-1.35, 0, -.12], canela_d:[1.95], coxa_e:[-.75, 0, .12], canela_e:[1.85]}, suave(t / .35));
+    if (gesto === 'combate' && mexe < .4 && arma !== 'pistola') rot = em(rot, {torax:[.14, -.18], coxa_e:[-.34], canela_e:[.3], coxa_d:[.22], canela_d:[.22]}, .8);
+    if (gesto === 'mirando' || gesto === 'combate' && arma === 'pistola' && mexe < .3){
+      const mira = Animacao.mirar(arma, 'mirando', mods);
+      rot = Animacao.misturar(rot, {...rot, ...mira}, gesto === 'mirando' ? suave(t / .4) : .75); jeito = 'mirando';
+    }
+    if (gesto === 'preparando' || gesto === 'atacando' || gesto === 'recuperando'){
+      /* o golpe é um só, dividido em três momentos: armar, bater e voltar */
+      const u = gesto === 'preparando' ? preso(t / n.dura, 0, 1) * .34 : gesto === 'atacando' ? .34 + preso(t / n.dura, 0, 1) * .4 : .74 + preso(t / n.dura, 0, 1) * .26;
+      rot = Terceira.aplicarGolpe(rot, arma === 'nenhum' ? 'soco_d' : arma === 'faca_combate' ? 'estocada' : 'golpe_d', u, arma === 'nenhum' ? null : Animacao.classeDaArma(arma));
+      pressa = 32;
+    }
+    if (gesto === 'cambaleando'){ const k = 1 - suave(t / n.dura), vai = Math.sin(t * 11) * k; rot = em(rot, {torax:[-.42 * k, vai * .35, vai * .25], cabeca:[-.4 * k, vai * .3, -vai * .3], braco_e:[-.5 - vai * .6, 0, .25 + .7 * k]}, 1); pressa = 20; }
+    if (gesto === 'pulando'){ const k = Math.sin(Math.PI * preso(t / n.dura, 0, 1)); rot = em(rot, {torax:[.25 + k * .6], coxa_d:[-1.3 * k], canela_d:[1.6 * k], coxa_e:[-.7 * k], canela_e:[1.7 * k]}, 1); }
+    /* mancando: uma perna quase não dobra e o tronco pende para o lado dela */
+    if (n.lento > 0 && mexe > .1) rot = em(rot, {torax:[.2, 0, .12 + Math.sin(n.fase) * .06], coxa_d:[-.12, 0, -.06], canela_d:[.5]}, .65);
+    /* estranhando: cabeça inclinada, olhando de cima a baixo; cobrando: mão aberta esperando o brasão */
+    if (gesto === 'estranhando') rot = em(rot, {cabeca:[.1 + Math.sin(tempo * 2.2) * .16, 0, .16], torax:[.08, -.1], braco_e:[-.5, 0, .25], antebraco_e:[-1.5]}, suave(t / .4));
+    if (gesto === 'cobrando') rot = em(rot, {torax:[.06, -.15], cabeca:[.04, 0], braco_e:[-1.3, 0, .05], antebraco_e:[-.35], mao_e:[-.3]}, suave(t / .3));
+    if (gesto === 'preso'){
+      const puxa_ = Math.sin(tempo * 9);
+      rot = em(rot, {torax:[.7 + puxa_ * .1, .2], cabeca:[-.15, Math.sin(tempo * 2.3) * .5], coxa_d:[-1.1 + puxa_ * .14, 0, -.1], canela_d:[1.5], coxa_e:[-.45, 0, .14], canela_e:[1.35], braco_e:[-1.0 - puxa_ * .2, 0, .05], antebraco_e:[-.5]}, suave(t / .25));
+      pressa = 22;
+    }
+    if (gesto === 'derrubado') rot = em(rot, {torax:[-.05, Math.sin(tempo * 3) * .08], cabeca:[-.6, 0], braco_d:[-2.3, 0, -.35], antebraco_d:[-.6], braco_e:[-2.5, 0, .35], antebraco_e:[-.5], coxa_d:[.1, 0, -.12], canela_d:[.35], coxa_e:[-.1, 0, .12], canela_e:[.2]}, 1), pressa = 18;
+    if (gesto === 'levantando'){ const d = Math.sin(preso(t / n.dura, 0, 1) * Math.PI); rot = em(rot, {torax:[.25 + d * .55], coxa_d:[-.3 - d * 1.2], canela_d:[.2 + d * 1.7], coxa_e:[-d * .4], canela_e:[.2 + d * 1.1]}, 1); }
+    if (gesto === 'socorrendo' && mexe < .2) rot = em(rot, {torax:[.55], cabeca:[-.1], coxa_d:[-1.3, 0, -.1], canela_d:[1.9], coxa_e:[-.7, 0, .1], canela_e:[1.8], braco_d:[-1.0 + Math.sin(tempo * 8) * .2, 0, .1], antebraco_d:[-.6], braco_e:[-1.0 - Math.sin(tempo * 8) * .2, 0, -.1], antebraco_e:[-.6]}, 1);
+    if (!n.balao && mexe < .1) rot = em(rot, {cabeca:[respira * .012]}, .2);
+    if (gesto === 'ferido'){
+      /* sentado no chão, caído para trás, a mão no ferimento; cada reação mexe a cabeça e o braço livre */
+      const como = n.reacaoE || 'pede', ar = Math.sin(tempo * 2.6);
+      const o = {torax:[-.28 + ar * .035, .12], cabeca:[.3, .18, .2], coxa_d:[-1.5, 0, -.16], canela_d:[.35], coxa_e:[-1.38, 0, .2], canela_e:[.95], braco_e:[-.55, 0, -.32], antebraco_e:[-1.65], braco_d:[.35, 0, -.35], antebraco_d:[-.3]};
+      if (como === 'pede') Object.assign(o, {cabeca:[-.12 + ar * .08, .05, .08], braco_d:[-1.35 + ar * .12, 0, -.1], antebraco_d:[-.35]});
+      if (como === 'fala') Object.assign(o, {cabeca:[-.08 + Math.sin(tempo * 6) * .07, Math.sin(tempo * 2) * .15, 0], braco_d:[-.95 + Math.sin(tempo * 3.5) * .2, 0, -.2], antebraco_d:[-.8]});
+      if (como === 'medo') Object.assign(o, {torax:[-.55, .3], cabeca:[-.2, .5 + Math.sin(tempo * 14) * .06, 0], braco_d:[-2.1, 0, .25], antebraco_d:[-1.15], braco_e:[-1.9, 0, -.25], antebraco_e:[-1.25]});
+      if (como === 'entrega') Object.assign(o, {torax:[-.05, 0], cabeca:[-.2, 0, 0], braco_d:[-1.5, 0, .05], antebraco_d:[-.12]});
+      if (como === 'abandonado') Object.assign(o, {torax:[-.15, .1], cabeca:[.55, .3, .1], braco_d:[.2, 0, -.3], antebraco_d:[-.2]});
+      rot = em(Animacao.parado('nenhum', {}), o, 1); pressa = 9;
+    }
+    if (gesto === 'cliente'){
+      const como = n.reacaoE;
+      if (como === 'chama') rot = em(rot, {cabeca:[-.12, 0], braco_e:[-2.65, 0, .35 + Math.sin(tempo * 9) * .35], antebraco_e:[-.45]}, 1);
+      if (como === 'fala') rot = em(rot, {cabeca:[Math.sin(tempo * 5) * .07, Math.sin(tempo * 1.6) * .12], braco_e:[-.75 + Math.sin(tempo * 3.3) * .22, 0, .25], antebraco_e:[-1.05 + Math.sin(tempo * 4.1) * .25]}, 1);
+      if (como === 'entrega') rot = em(rot, {torax:[.08, 0], braco_e:[-1.4, 0, .02], antebraco_e:[-.2]}, 1);
+      if (como === 'medo') rot = em(rot, {torax:[-.2, 0], braco_d:[-1.7, 0, -.4], antebraco_d:[-1.3], braco_e:[-1.7, 0, .4], antebraco_e:[-1.3]}, 1);
+      if (como === 'escondido') rot = em(rot, {torax:[.55, 0], cabeca:[-.35, Math.sin(tempo * 3) * .6], coxa_d:[-1.35, 0, -.12], canela_d:[1.95], coxa_e:[-.75, 0, .12], canela_e:[1.85]}, 1);
+      pressa = 9;
+    }
+    return {rot, jeito, pressa};
+  }
+
+  function posar(n, dt){
+    if (!NPCs.vivo(n)){
+      if (!n.rag && n.partes){
+        const longe = Math.atan2(n.x - f.api.jog.x, n.z - f.api.jog.z);
+        n.rag = Ragdoll.criar(n.partes.map(p => ({nome:p.peca.nome, t:p.t, q:p.q})), n.impulso || {dir:[Math.sin(longe), .1, Math.cos(longe)], forca:2}, f.api.solidos());
+        n.pecasDoCorpo = n.partes.map(p => p.peca); n.parado = 0;
+      }
+      if (n.rag && (Ragdoll.passo(n.rag, dt) || !n.centro)){
+        n.partes = Ragdoll.pecas(n.rag).map((p, i) => ({peca:n.pecasDoCorpo[i], t:p.t, q:p.q}));
+        n.centro = Ragdoll.onde(n.rag, 'torax').slice(); n.x = n.centro[0]; n.z = n.centro[2];
+      }
+      return;
+    }
+    const p = pose(n), md = f.meuModelo(n.estado === 'ferido' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
+    const k = 1 - Math.exp(-p.pressa * dt);
+    n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
+    const g = Animacao.globais(n.rot), chao = n.estado === 'ferido' ? g.quadril.pos[1] - .17 : Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
+    /* tropeçou: o corpo inteiro cai de bruços e depois volta a ficar de pé */
+    const deita = n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : 0;
+    const q0 = deita ? f.api.qm(f.api.qy(n.rumo), f.api.qx(deita)) : f.api.qy(n.rumo);
+    const leva = v => f.api.girar(q0, [v[0], v[1] - chao, v[2]]);
+    let sobe = 0;
+    if (deita > .05){ let baixo = 9; for (const nome of ['quadril', 'torax', 'cabeca', 'mao_d', 'mao_e', 'pe_d', 'pe_e', 'canela_d', 'canela_e']) baixo = Math.min(baixo, leva(g[nome].pos)[1]); sobe = Math.max(0, .12 - baixo) * preso(deita / 1.35, 0, 1); }
+    const base = [n.x, sobe + (n.alto || 0), n.z];
+    n.partes = md.pecas.map(x => ({peca:x, t:mais(base, leva(g[x.nome].pos)), q:f.api.qm(q0, g[x.nome].q)}));
+    n.centro = mais(base, leva(g.torax.pos)); n.cabeca = mais(base, leva(g.cabeca.pos));
+    n.mao = mais(base, leva(g.mao_d.pos));
+  }
+
+  /* ---------------------------------------------------------------- o mundo visto pelos NPCs */
+  /* a primeira caixa no caminho, de A (altura ya) até B (altura yb). Devolve de 0 a 1 (1 = livre). Vidro inteiro não esconde ninguém */
+  let vidros = new Map();
+  function ateOnde(a, ya, b, yb){
+    const dx = b.x - a.x, dz = b.z - a.z, dy = yb - ya; let menor = 1;
+    for (const k of Cena.CAIXAS){
+      let t0 = 0, t1 = menor, fora = false;
+      for (const [o, d, mn, mx] of [[a.x, dx, k.x0, k.x1], [a.z, dz, k.z0, k.z1], [ya, dy, k.y0, k.y1]]){
+        if (Math.abs(d) < 1e-9){ if (o < mn || o > mx){ fora = true; break; } continue; }
+        let u = (mn - o) / d, v = (mx - o) / d; if (u > v) [u, v] = [v, u];
+        t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1){ fora = true; break; }
+      }
+      if (fora || t0 >= menor) continue;
+      const vao = k.folha && vidros.get(k); if (vao && !vao.tabuas) continue;
+      menor = t0;
+    }
+    return menor;
+  }
+  const livre = (x, z) => Math.abs(x) < Cena.MEIO - .8 && Math.abs(z) < Cena.MEIO - .8 && !Cena.CAIXAS.some(k => k.y0 < 1.2 && k.y1 > .45 && x > k.x0 - .36 && x < k.x1 + .36 && z > k.z0 - .36 && z < k.z1 + .36);
+  function mundoDosNPCs(ctx){
+    const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
+    const w = {
+      temBrasao:fac => typeof Eventos === 'object' && !!Eventos && Eventos.nivelDe(fac) >= 1,
+      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:true},
+      zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
+      armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => i.tipo !== 'isca' && i.estado === 'pronta'),
+      iscas:() => m.iscas || [],
+      visao:(a, b, altura) => ateOnde(a, 1.5 + (a.alto || 0), b, altura) >= 1,
+      guiar:(n, meta) => abrigo ? abrigo.guiar({t:n.t, x:n.x, z:n.z, rastejando:false}, meta, m.tempo, 'npc' + n.id) : null,
+      abrirPorta(o){
+        if (o.tipo !== 'porta' || o.tabuas) return false;
+        if (!o.aberta && !o.quebrada){ abrigo.usarPorta(o, []); f.api.tocar('material', [o.x, 1.1, o.z], 'taco_pregos'); }
+        return true;
+      },
+      livre, empurra:(n, r) => f.api.empurrar(n, r), barulho:(onde, raio) => Combate.barulho(m, onde, raio),
+      golpearJogador(n){ m.eventos.length = 0; Combate.golpearJogador(m, n, ultimaPos); f.tratarEventos(m.eventos); },
+      tiroNoJogador(n, dano){
+        if (m.jog.morto) return;
+        if (m.jog.esquiva > 0){ f.api.aviso('Você escapou do tiro', 1); return; }
+        m.eventos.length = 0; Combate.ferir(m, dano, n, ultimaPos, 'golpe'); f.tratarEventos(m.eventos);
+      },
+      golpearZumbi(n, z){ acertarZumbi(n, z, {arma:n.arma, dano:n.t.dano, forte:false, forca:.9}); },
+      tiroNoZumbi(n, z){ acertarZumbi(n, z, {arma:n.arma, dano:30, tiro:true}); },
+    };
+    /* coberto: quem está do outro lado não vê. Inclinado ou erguido, aparece um pedaço (a cabeça sai para o lado) */
+    const cob = gancho.cobertura?.paraOsNPCs();
+    if (cob){
+      const j = w.jogador, visaoNormal = w.visao;
+      j.espiando = cob.espiando; j.coberto = cob.coberto;
+      if (cob.coberto || cob.espiando){ j.x = cob.cabeca.x; j.z = cob.cabeca.z; }
+      if (cob.baixa) j.agachado = true;
+      w.visao = (a, b, altura) => (b === j || b.chave === 'eu') && gancho.cobertura.escondidoDe(a) ? false : visaoNormal(a, b, altura);
+    }
+    return w;
+  }
+  function acertarZumbi(n, z, golpe){
+    const m = mundo(), cabeca = Math.random() < .22; m.eventos.length = 0;
+    const r = Combate.acertar(m, z, cabeca ? 'cabeca' : 'torax', golpe); if (!r) return;
+    const onde = z.partes?.find(p => p.peca.nome === (cabeca ? 'cabeca' : 'torax'))?.t || [z.x, 1.3, z.z];
+    Efeitos.sangue(onde, [Math.sin(n.rumo), .2, Math.cos(n.rumo)], 1);
+    f.api.tocar('carne', onde, {cabeca, arma:n.arma});
+    if (r.matou) z.impulso = {dir:[Math.sin(n.rumo), .15, Math.cos(n.rumo)], forca:3};
+    f.tratarEventos(m.eventos);
+  }
+
+  /* o que acabou de acontecer entre eles */
+  function contar(){
+    for (const e of S.eventos.splice(0)){
+      if (e.tipo === 'tiro'){
+        const de = e.n.mao ? mais(e.n.mao, [Math.sin(e.n.rumo) * .35, .05, Math.cos(e.n.rumo) * .35]) : [e.n.x, 1.4, e.n.z];
+        const alvoY = e.alvo.chave === 'eu' ? 1.3 + (e.alvo.y || 0) : 1.3;
+        const ate = e.acertou ? [e.alvo.x, alvoY, e.alvo.z] : [e.alvo.x + (Math.random() - .5) * 1.4, alvoY + (Math.random() - .3) * .8, e.alvo.z + (Math.random() - .5) * 1.4];
+        f.api.tocar('tiro', 'pistola', Primeira.ficha('pistola')); f.api.traco(de, ate);
+      } else if (e.tipo === 'fala'){
+        Vozes?.dizer(Estande.som(), e.texto, e.n, e.meio);
+      } else if (e.tipo === 'morreu'){
+        f.api.tocar('zumbi', [e.n.x, 1.4, e.n.z], 'morte', false);
+      } else if (e.tipo === 'bloqueou') f.api.tocar('material', [e.n.x, 1.3, e.n.z], e.n.arma);
+      else if (e.tipo === 'relacao'){
+        f.api.aviso(NPCs.nomeDaFaccao(e.fac) + ' agora é hostil com você' + (e.motivo === 'agressao' ? ' (você agrediu)' : ''), 2.6);
+        atualizarPainel();
+      }
+    }
+  }
+
+  /* um módulo novo com defeito não derruba o jogo: ele é desligado e o erro aparece na tela, para ser corrigido */
+  function cadaExtra(nome, ...a){
+    for (const x of gancho.extras){
+      if (x.quebrado || !x[nome]) continue;
+      try { x[nome](...a); } catch (erro){ x.quebrado = true; console.error(erro); mostrarErro(erro); }
+    }
+  }
+  function mostrarErro(erro){
+    let el = $('erroDeModulo');
+    if (!el){ el = document.createElement('div'); el.id = 'erroDeModulo'; el.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#7a1f18;color:#fff;padding:8px 12px;font:700 12px/1.4 monospace;white-space:pre-wrap'; el.addEventListener('click', () => el.remove()); document.body.append(el); }
+    el.textContent += (el.textContent ? '\n' : 'Uma parte nova do jogo falhou (clique para fechar). Mande este texto: ') + erro.message + ' @ ' + String(erro.stack || '').split('\n')[1]?.trim();
+  }
+  /* ---------------------------------------------------------------- ligação com a arena */
+  const gancho = {
+    /* antes do combate: o multiplayer não pode herdar as sombras dos NPCs */
+    antes(m){ if (m.remotosDeNPC){ m.remotos = null; m.remotosDeNPC = false; } if (naSala() && S.lista.length){ S.lista.length = 0; S.recados.length = 0; } },
+    /* os zumbis tratam cada NPC de pé como mais um sobrevivente */
+    sombras(m){
+      if (naSala()) return;
+      const lista = S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && (n.estado !== 'cliente' || n.exposto));
+      if (!lista.length) return;
+      m.remotos = lista.map(n => ({id:n.sombra.remoto, p:{x:n.x, z:n.z, y:0, alto:false, rumo:n.rumo, defendendo:false, correndo:n.correndo, andando:n.andando}, jog:n.sombra}));
+      m.remotosDeNPC = true;
+    },
+    ataqueDeZumbi(e){
+      if (typeof e.quem !== 'string' || e.quem[0] !== 'n') return false;
+      if (ultimaPos) NPCs.atacadoPorZumbi(S, e.quem, e.z, mundoDosNPCs({p:ultimaPos}));
+      return true;
+    },
+    passo(dt, ctx){
+      ultimaPos = ctx.p;
+      gancho.eventos?.passo(dt);
+      gancho.vida?.passo(dt);
+      cadaExtra('passo', dt, ctx);
+      if (!S.lista.length) return;
+      vidros = new Map(Cena.abrigo()?.aberturas.filter(o => o.tipo === 'janela' && o.vidro > 0).map(o => [o.folha, o]) || []);
+      NPCs.passo(S, dt, mundoDosNPCs(ctx)); contar();
+    },
+    posar(dt){ for (const n of S.lista) posar(n, dt); },
+    /* o meu tiro chama a atenção de quem está longe */
+    tiroOuvido(jog){ if (S.lista.length && ultimaPos){ NPCs.ouvir(S, {x:jog.x, z:jog.z}, NPCs.N.ouveTiro, null); contar(); } },
+    raio(o, d, melhor){
+      for (const n of S.lista){
+        if (!NPCs.vivo(n) || n.estado === 'ferido' || !n.partes) continue;     /* o ferido só se resolve pela conversa */
+        for (const p of n.partes){
+          const inv = [-p.q[0], -p.q[1], -p.q[2], p.q[3]], r = f.api.raioCaixa(f.api.girar(inv, tira(o, p.t)), f.api.girar(inv, d), p.peca.caixa);
+          if (r && r.t < melhor.t) melhor = {t:r.t, tipo:'zumbi', zumbi:n, peca:p.peca.nome, n:f.api.girar(p.q, r.n)};
+        }
+      }
+      return melhor;
+    },
+    atingir(n, parte, golpe, ponto, dir){
+      const r = NPCs.acertar(S, n, parte, golpe, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}));
+      if (r?.matou) n.impulso = {dir:[dir[0], Math.max(.12, dir[1] + .1), dir[2]], forca:golpe.tiro ? 3 : golpe.forte ? 4.4 : 3};
+      contar();
+      return r;
+    },
+    paraArmadilhas(){
+      if (naSala() || !S.lista.length) return null;
+      const w = () => mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}});
+      return {
+        /* disparam os inimigos de pé. Amigos conhecem os seus truques e quem está num evento não sai do lugar */
+        disparam:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente' && n.estado !== 'pulando' && (n.traidor || (n.relacao || S.relacao[n.fac]) !== 'amiga')),
+        todos:() => S.lista.filter(NPCs.vivo),
+        pegou(n, i, A, forca){ const r = NPCs.armadilha(S, n, i, i.tipo, A, forca, w()); contar(); return r; },
+      };
+    },
+    vivos:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente'),
+    eventos:null,                                    /* eventos.js */
+    vida:null,                                       /* inventario.js */
+    cobertura:null,                                  /* cobertura.js */
+    lenha:null,                                      /* lenha.js */
+    extras:[],                                       /* itens, mochila, lenha, progressão, comunidade: {passo, desenhar, zerar} */
+    telas:[],                                        /* cada uma responde se está aberta */
+    telaAberta:() => gancho.telas.some(t => t()),
+    desenhar(){
+      cadaExtra('desenhar');
+      if (!S.lista.length) return;
+      for (const n of S.lista){
+        if (!n.partes) continue;
+        const tinta = n.pisca > 0 ? [1.7, .75, .7] : $('avisoVisual').checked && n.estado === 'preparando' && Math.sin(S.tempo * 22) > 0 ? [1.45, 1.2, .75] : [1, 1, 1];
+        for (const p of n.partes) f.api.desenha(p.peca.malha, f.api.matriz(p.t, p.q), tinta);
+      }
+      if ($('npcVisao')?.checked) desenharVisao();
+      if ($('npcPensa')?.checked) desenharUltimoVisto();
+    },
+    zerar(){ S = Object.assign(NPCs.criar(), {relacao:S.relacao}); ultimaPos = null; gancho.eventos?.zerar(); gancho.vida?.zerar(); gancho.cobertura?.zerar(); cadaExtra('zerar'); },
+  };
+
+  /* ---------------------------------------------------------------- o raio de visão, desenhado no chão */
+  const corDe = n => NPCs.emAlerta(n) ? '#FF4A36' : n.nivel >= NPCs.N.curioso || ['investigando', 'curioso', 'desconfiado'].includes(n.estado) ? '#FFD23A' : '#35E06C';
+  const RAIOS = 28;
+  function leque(n){
+    const agora = performance.now();
+    if (n.leque && agora - n.leque.quando < 90) return n.leque.pontos;
+    const alcance = $('noite').checked ? NPCs.N.alcanceNoite : NPCs.N.alcance, pontos = [];
+    for (let i = 0; i <= RAIOS; i++){
+      const a = n.rumo - NPCs.N.meiaAbertura + 2 * NPCs.N.meiaAbertura * i / RAIOS;
+      const fim = {x:n.x + Math.sin(a) * alcance, z:n.z + Math.cos(a) * alcance};
+      /* na altura do peito: é o que uma pessoa em pé esconde ou mostra */
+      const t = ateOnde(n, 1.3, fim, 1.3);
+      pontos.push([n.x + (fim.x - n.x) * t, .06, n.z + (fim.z - n.z) * t]);
+    }
+    n.leque = {quando:agora, pontos};
+    return pontos;
+  }
+  function desenharVisao(){
+    for (const n of S.lista){
+      if (!NPCs.vivo(n) || n.estado === 'ferido' || n.estado === 'cliente') continue;
+      const cor = corDe(n), p = leque(n), meio = [n.x, .06, n.z];
+      /* só o contorno (até onde ele enxerga, cortado pelas paredes): com vários juntos, linhas por dentro viram uma teia */
+      for (let i = 0; i < p.length - 1; i++) f.api.risco(p[i], p[i + 1], .045, cor, 1);
+      f.api.risco(meio, p[0], .035, cor, 1); f.api.risco(meio, p[p.length - 1], .035, cor, 1);
+      /* o arco de dentro: aparecer de repente aqui perto é o que assusta */
+      const r = NPCs.N.susto.distancia;
+      for (let i = 0; i < 14; i++){
+        const ponto = k => { const a = n.rumo - NPCs.N.meiaAbertura + 2 * NPCs.N.meiaAbertura * k / 14, d = Math.min(r, Math.hypot(p[Math.round(k * RAIOS / 14)][0] - n.x, p[Math.round(k * RAIOS / 14)][2] - n.z)); return [n.x + Math.sin(a) * d, .07, n.z + Math.cos(a) * d]; };
+        if (i % 2 === 0) f.api.risco(ponto(i), ponto(i + 1), .03, cor, 1);
+      }
+    }
+  }
+  /* o poste no último lugar onde cada um acha que o alvo está */
+  function desenharUltimoVisto(){
+    const feitos = [];
+    for (const n of S.lista){
+      if (!NPCs.vivo(n) || !n.ultimo || !NPCs.emAlerta(n)) continue;
+      if (feitos.some(q => Math.hypot(q.x - n.ultimo.x, q.z - n.ultimo.z) < .6)) continue;
+      feitos.push(n.ultimo);
+      const {x, z} = n.ultimo, cor = FACCOES[n.fac]?.cores[2] || '#D9C27A';
+      f.api.risco([x, .05, z], [x, 1.5, z], .05, '#FF4A36', 1);
+      f.api.cubo([x, 1.62, z], null, [.2, .2, .2], cor, 1);
+      for (const [dx, dz] of [[.3, 0], [0, .3]]) f.api.risco([x - dx, .05, z - dz], [x + dx, .05, z + dz], .06, '#FF4A36', 1);
+    }
+  }
+
+  /* ---------------------------------------------------------------- os letreiros */
+  const corDaFaccao = fac => FACCOES[fac]?.cores[2] || '#D9C27A';
+  function letreiros(){
+    const tela = document.querySelector('.tela'), pensa = $('npcPensa')?.checked, vivos = new Set();
+    for (const n of S.lista){
+      if (!NPCs.vivo(n)) continue;
+      vivos.add(n.id);
+      let el = rotulos.get(n.id);
+      if (!el){ el = document.createElement('div'); el.className = 'npcRotulo'; el.innerHTML = '<em></em><b></b><i><span></span></i><small></small>'; tela.append(el); rotulos.set(n.id, el); }
+      const ponto = n.cabeca && Estande.naTelaDoMundo([n.cabeca[0], n.cabeca[1] + .45, n.cabeca[2]]);
+      el.hidden = !ponto || ponto.longe > 34 || !pensa && !n.balao;
+      if (el.hidden) continue;
+      el.style.left = ponto.x + 'px'; el.style.top = ponto.y + 'px';
+      const [balao, nome, barra, texto] = el.children;
+      const fala = n.balao?.texto || ''; if (balao.textContent !== fala) balao.textContent = fala; balao.hidden = !fala;
+      nome.hidden = barra.hidden = texto.hidden = !pensa;
+      if (!pensa) continue;
+      /* de longe, só o essencial: senão um letreiro tapa o outro */
+      const longe = ponto.longe > 10; nome.hidden = longe;
+      const titulo = n.civil ? 'Sobrevivente sem lado' : NPCs.nomeDaFaccao(n.fac) + ' · ' + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '');
+      if (nome.textContent !== titulo){ nome.textContent = titulo; nome.style.color = corDaFaccao(n.fac); }
+      const alerta = NPCs.emAlerta(n), nivel = alerta ? 1 : n.nivel;
+      barra.firstChild.style.width = Math.round(preso(nivel, 0, 1) * 100) + '%'; barra.firstChild.style.background = corDe(n);
+      const marca = alerta ? '❗ ' : nivel >= NPCs.N.curioso ? '❓ ' : '';
+      const diz = longe ? marca + NPCs.NOME_PAPEL[n.papel] + (n.radio ? ' 📻' : '') : marca + NPCs.TEXTOS[n.estado] + ' · vida ' + Math.round(n.vida) + (n.arma === 'pistola' ? ' · balas ' + n.municao : '') + (S.relacao[n.fac] !== 'hostil' ? ' · ' + S.relacao[n.fac] : '');
+      if (texto.textContent !== diz) texto.textContent = diz;
+    }
+    for (const [id, el] of rotulos) if (!vivos.has(id)){ el.remove(); rotulos.delete(id); }
+    /* os que ainda se sobrepõem sobem um acima do outro */
+    const postos = [];
+    for (const el of [...rotulos.values()].filter(e => !e.hidden).sort((a, b) => parseFloat(b.style.top) - parseFloat(a.style.top))){
+      const w = el.offsetWidth, h = el.offsetHeight, x = parseFloat(el.style.left); let y = parseFloat(el.style.top);
+      for (let k = 0; k < 6; k++){ const bate = postos.find(p => Math.abs(p.x - x) < (p.w + w) / 2 && y > p.y - p.h && y - h < p.y); if (!bate) break; y = bate.y - bate.h - 2; }
+      el.style.top = y + 'px'; postos.push({x, y, w, h});
+    }
+  }
+  const rotulos = new Map();
+  function laco(){ if (f) letreiros(); requestAnimationFrame(laco); }
+
+  /* ---------------------------------------------------------------- o painel de teste */
+  /* um lugar livre perto de um ponto */
+  function lugar(x, z){
+    for (let r = 0; r < 7; r += .5) for (let a = 0; a < 6.28; a += r ? .5 / r + .2 : 7){
+      const q = {x:x + Math.sin(a) * r, z:z + Math.cos(a) * r};
+      if (livre(q.x, q.z) && !S.lista.some(n => NPCs.vivo(n) && Math.hypot(n.x - q.x, n.z - q.z) < 1)) return q;
+    }
+    return {x, z};
+  }
+  const ANCORAS = [[0, 15], [-8, 13], [8, 13], [0, -15], [-14, 0], [14, 2]];
+  function grupo(fac, quantos, ancora, olhandoPara){
+    const jog = f.api.jog, o = $('npcArmas').value, radio = $('npcRadio').value, numero = ++S.grupo;
+    const pontos = Cena.nomeDoMapa === 'bairro' ? Array.from({length:8}, (_, k) => [jog.x + Math.sin(k * .785) * 15, jog.z + Math.cos(k * .785) * 15]) : ANCORAS;
+    const [ax, az] = ancora || pontos.reduce((melhor, a) => { const nota = p => (Math.hypot(p[0] - jog.x, p[1] - jog.z) > 11 ? 100 : 0) - Math.abs(Math.hypot(p[0] - jog.x, p[1] - jog.z) - 15) - (S.lista.some(n => NPCs.vivo(n) && Math.hypot(n.x - p[0], n.z - p[1]) < 4) ? 50 : 0); return nota(a) > nota(melhor) ? a : melhor; });
+    const jaTem = S.lista.filter(n => NPCs.vivo(n) && n.fac === fac).length;
+    for (let i = 0; i < quantos; i++){
+      if (S.lista.filter(NPCs.vivo).length >= 12){ f.api.aviso('Já são 12 NPCs de pé: tire alguns', 1.6); break; }
+      const q = lugar(ax + [0, -2.4, 2.4][i % 3], az + [0, 1.8, 1.8][i % 3]);
+      /* soltos contra você, aparecem de costas: dá para testar chegar sem ser visto */
+      const rumo = (olhandoPara ? Math.atan2(olhandoPara[0] - q.x, olhandoPara[1] - q.z) : Math.atan2(q.x - jog.x, q.z - jog.z)) + (Math.random() - .5) * .7;
+      NPCs.novo(S, {fac, papel:NPCs.PAPEIS[quantos === 1 ? 1 : (jaTem + i) % 3], x:q.x, z:q.z, rumo, armas:o, radio, grupo:numero});
+    }
+    for (const n of S.lista) if (!n.partes) posar(n, 1);
+    /* corpos antigos saem quando a lista fica grande */
+    while (S.lista.length > 18){ const k = S.lista.findIndex(n => !NPCs.vivo(n)); if (k < 0) break; S.lista.splice(k, 1); }
+  }
+  function podeSoltar(){
+    if (naSala()){ f.api.aviso('Os NPCs ainda não entram no multiplayer: saia da sala para testar', 2.4); return false; }
+    Arena.liberarJogo(); return true;
+  }
+  const RELACAO_TEXTO = {amiga:'amiga', desconfiada:'desconfiada', hostil:'hostil'};
+  function atualizarPainel(){
+    const sel = $('npcFaccao'); if (!sel) return;
+    $('npcRelacao').value = S.relacao[sel.value];
+    $('npcResumo').textContent = 'Relação com você: ' + NPCs.IDS.map(id => NPCs.nomeDaFaccao(id) + ' (' + RELACAO_TEXTO[S.relacao[id]] + ')').join(' · ');
+  }
+  function montarPainel(){
+    const sel = $('npcFaccao'); if (!sel) return;
+    for (const id of NPCs.IDS) sel.add(new Option(NPCs.nomeDaFaccao(id), id));
+    sel.value = 'viralatas';
+    sel.addEventListener('change', () => { atualizarPainel(); sel.blur(); });
+    $('npcRelacao').addEventListener('change', () => {
+      S.relacao[sel.value] = $('npcRelacao').value;
+      /* quem já estava de pé esquece o que sentia e reage à nova relação */
+      for (const n of S.lista) if (NPCs.vivo(n) && n.fac === sel.value){ n.percep.delete('eu'); if (n.alvo === 'eu'){ n.alvo = null; n.ultimo = null; n.estado = 'voltando'; n.tempo = 0; } }
+      atualizarPainel(); $('npcRelacao').blur();
+    });
+    const botao = (id, faz) => $(id).addEventListener('click', () => { if (podeSoltar()) faz(); $(id).blur(); });
+    botao('npcSoltar', () => grupo(sel.value, 3));
+    botao('npcSoltarUm', () => grupo(sel.value, 1));
+    botao('npcRivais', () => { grupo('asfalto', 3, [-9, 13], [8, 13]); grupo('serra', 3, [8, 13], [-9, 13]); });
+    $('npcTirar').addEventListener('click', () => { S = Object.assign(NPCs.criar(), {relacao:S.relacao}); ultimaPos = null; gancho.eventos?.zerar(); $('npcTirar').blur(); });
+    for (const id of ['npcArmas', 'npcRadio']) $(id).addEventListener('change', () => $(id).blur());
+    for (const id of ['npcVisao', 'npcPensa']){
+      try { const v = localStorage.getItem('wo-' + id); if (v !== null) $(id).checked = v === '1'; } catch (e){}
+      $(id).addEventListener('change', () => { try { localStorage.setItem('wo-' + id, $(id).checked ? '1' : '0'); } catch (e){} $(id).blur(); });
+    }
+    atualizarPainel();
+  }
+
+  /* no bairro: cada facção tem uma fatia do mapa, com uma dupla em patrulha, e um aviso quando você entra nela */
+  if (Cena.nomeDoMapa === 'bairro'){
+    let postas = false, territorio = null, espera = 0;
+    gancho.extras.push({
+      passo(dt){
+        const jog = f.api.jog;
+        if (!postas){
+          postas = true;
+          if ($('npcPatrulhas')?.checked !== false && typeof MapaBairro === 'object'){
+            const saida = Cena.saida();
+            for (const fac of MapaBairro.DONOS){
+              if (S.relacao[fac] !== 'amiga') S.relacao[fac] = 'desconfiada';
+              const onde = MapaBairro.pontosDeRua.filter(q => { const d = Math.hypot(q.x - saida.x, q.z - saida.z); return d > 26 && d < 80 && Cena.territorioEm(q.x, q.z) === fac && livre(q.x, q.z); });
+              if (onde.length){ const q = onde[Math.floor(Math.random() * onde.length)]; grupo(fac, 2, [q.x, q.z]); }
+            }
+            atualizarPainel();
+          }
+        }
+        if ((espera -= dt) > 0) return;
+        const agora = Cena.territorioEm(jog.x, jog.z);
+        if (agora !== territorio){ territorio = agora; espera = 4; f.api.aviso(agora ? 'Território: ' + NPCs.nomeDaFaccao(agora) : 'Terreno sem dono', 2.4); }
+      },
+      zerar(){ postas = false; territorio = null; espera = 0; },
+    });
+  }
+  const estilo = document.createElement('style');
+  estilo.textContent = `.npcRotulo{position:absolute;transform:translate(-50%,-100%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;text-shadow:0 1px 3px #000;font:700 11px Inter,system-ui,sans-serif;white-space:nowrap;z-index:2}
+    .npcRotulo[hidden]{display:none}
+    .npcRotulo em{font-style:normal;background:#fff;color:#17171a;text-shadow:none;padding:3px 7px;font-size:12px;margin-bottom:2px}
+    .npcRotulo i{display:block;width:74px;height:6px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.55)}
+    .npcRotulo i span{display:block;height:100%;width:0}
+    .npcRotulo small{font-size:10.5px;background:rgba(15,15,18,.62);padding:1px 5px}`;
+  document.head.append(estilo);
+
+  f = Arena.ligarNPCs(gancho);
+  montarPainel(); requestAnimationFrame(laco);
+  const responderBrasao = (n, qual) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}})); contar(); };
+  return {responderBrasao, aparencia:n => dono(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
+})();

@@ -336,7 +336,7 @@ const Combate = (() => {
         rumo = para;
         if (m.jog.morto){ muda(z, 'vagando'); break; }
         /* com parede no meio, vai pela entrada mais fácil: porta aberta, janela quebrada ou a barreira mais fraca */
-        const volta = m.jog.agarrado ? null : peloCaminho(m, z, p, m.tempo);
+        const volta = m.jog.agarrado ? null : peloCaminho(m, z, p, m.tempo, m.jog.remoto ? 'r' + m.jog.remoto : undefined);
         if (volta){ rumo = volta.rumo; quer = volta.quer; break; }
         const meuAlcance = z.rastejando ? .95 : t.alcance;
         const preso_ = m.jog.agarrado, alcanca = d <= meuAlcance + (preso_?.noChao ? .25 : 0);
@@ -448,8 +448,8 @@ const Combate = (() => {
     j.tDefesa = p.defendendo ? (j.defendendo ? j.tDefesa + dt : 0) : 9; j.defendendo = !!p.defendendo && !j.agarrado && j.atordoado <= 0;
     j.semGasto += dt; j.empurrao = Math.max(0, j.empurrao - dt); j.esquiva = Math.max(0, j.esquiva - dt); j.esquivaPausa = Math.max(0, j.esquivaPausa - dt); j.atordoado = Math.max(0, j.atordoado - dt);
     if (p.correndo && p.andando) gastar(m, J.correr * dt);
-    else if (j.semGasto > J.espera && !j.agarrado) j.folego = j.folego + (j.defendendo ? J.voltaDefendendo : p.andando ? J.volta * .6 : J.volta) * (j.doenca >= 2 ? .5 : j.doenca === 1 ? .72 : 1) * dt;
-    j.folego = Math.min(j.folego, j.folegoMax * (j.doenca >= 2 ? .72 : j.doenca === 1 ? .88 : 1));
+    else if (j.semGasto > J.espera && !j.agarrado) j.folego = j.folego + (j.defendendo ? J.voltaDefendendo : p.andando ? J.volta * .6 : J.volta) * (j.doenca >= 2 ? .5 : j.doenca === 1 ? .72 : 1) * (j.ritmoFolego ?? 1) * dt;
+    j.folego = Math.min(j.folego, j.folegoMax * (j.doenca >= 2 ? .72 : j.doenca === 1 ? .88 : 1) * (j.teto ?? 1));      /* com sono, não volta tudo */
     j.levantando = Math.max(0, j.levantando - dt);
     if (j.agarrado) disputar(m, p, dt, acaso);
     const eu = {id:m.eu ?? 0, p, jog:j}, todos = m.remotos ? [eu, ...m.remotos] : [eu];

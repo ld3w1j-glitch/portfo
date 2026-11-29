@@ -163,8 +163,10 @@ const Multijogador = (() => {
     meu.onclose = () => { if (ws !== meu) return; const estava = eu !== null; desligar(); avisoDaSala = estava ? 'A conexão caiu.' : 'Não consegui falar com o servidor. Ele está ligado?'; mostrar(); };
   }
   const guardarNome = () => { try { localStorage.setItem('wo-nome', nomeAtual()); } catch (e){} };
-  function criar(){ guardarNome(); conectar({t:'criar', nome:nomeAtual(), semente:Cena.SEMENTE}); }
+  const semSala = () => { if (Cena.nomeDoMapa !== 'bairro') return false; avisoDaSala = 'No mapa do bairro ainda não há multiplayer: volte para a área de teste.'; mostrar(); return true; };
+  function criar(){ if (semSala()) return; guardarNome(); conectar({t:'criar', nome:nomeAtual(), semente:Cena.SEMENTE}); }
   function entrar(c){
+    if (semSala()) return;
     const cod = String(c || $('salaCodigo').value).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (cod.length !== 5){ avisoDaSala = 'O código tem 5 letras ou números.'; mostrar(); return; }
     guardarNome(); conectar({t:'entrar', codigo:cod, nome:nomeAtual()});

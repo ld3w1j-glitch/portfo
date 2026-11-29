@@ -1,0 +1,688 @@
+/* Inteligência dos NPCs: percepção (a barra de desconfiança), reação, aviso ao grupo (rádio ou grito), busca,
+   fuga para abrigo, luta e rivalidade entre facções. Só regras: não usa a página. Carregado depois de combate.js.
+
+   Regras pedidas pelo usuário:
+   - viu de longe e devagar: avisa o grupo e todos se aproximam do último lugar visto, cercando;
+   - viu de perto e de repente: leva um susto, foge, procura abrigo e pede reforço;
+   - quem tem rádio avisa à distância; quem não tem grita (e o grito pode chamar zumbis).
+   Todos os números são provisórios, para testar. */
+const NPCs = (() => {
+  const N = {
+    alcance:20, alcanceNoite:11, meiaAbertura:1.1,       /* o cone de visão: distância e metade da abertura (rad) */
+    encostado:1.6,                                       /* percebe quem está colado, mesmo de lado */
+    curioso:.3, calmo:.15, esquece:.2,                    /* níveis da barra e quanto ela esvazia por segundo */
+    ouveCorrida:9, ouveTiro:40, grito:18, radioPerto:8, barulhoDoGrito:20,
+    susto:{distancia:5.5, tempo:.95, dura:.8},            /* "de perto e de repente" */
+    aviso:1.1, atrasoRadio:.7, repeteRadio:2.5, repeteGrito:7,
+    andar:1.9, correr:4.1,
+    procura:14, abrigo:9, desconfia:7,
+    ouveIsca:18, vaoNaIsca:2, notaArmadilha:.45,         /* quem anda com cuidado nota a armadilha à frente com essa chance */
+    soltarComAjuda:3.5, mancando:.45, derrubadoPelaLata:2.6, danoLata:150,
+    vida:100, vidaBaixa:35,
+    /* disfarce: com a roupa da facção, primeiro estranham; se você ficar, reconhecem que não é do grupo e cobram o brasão */
+    estranha:2.0, reconhece:9, prazoBrasao:9, vistaDoDisfarce:14, fugiu:9,
+    preparo:.58, bote:.26, depois:.62, mira:1.25, entreTiros:1.5, danoTiro:22, municaoChefe:4,
+  };
+  const FACCAO_EXTRA = {mantiqueira:{nome:'Força Mantiqueira', cores:['#17191D', '#2C3036', '#D9C27A']}};
+  const IDS = ['mandu', 'tropeiros', 'asfalto', 'serra', 'safra', 'viralatas', 'mantiqueira'];
+  const RIVAIS = [['asfalto', 'serra']];                  /* o que já está escrito no guia das facções */
+  const RELACOES = {amiga:'amiga', desconfiada:'desconfiada', hostil:'hostil'};
+  const PAPEIS = ['chefe', 'frente', 'olheiro'];
+  const ROUPA = {mantiqueira:{chefe:'fm_comandante', frente:'fm_operador', olheiro:'fm_noturno'}};
+  const DE_PERTO = {mandu:'cano', tropeiros:'facao', asfalto:'pe_de_cabra', serra:'machadinha', safra:'foice', viralatas:'taco_pregos', mantiqueira:'machadinha_tatica'};
+  const NOME_PAPEL = {chefe:'chefe', frente:'linha de frente', olheiro:'olheiro'};
+
+  const preso = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const rumoAte = (de, para) => Math.atan2(para.x - de.x, para.z - de.z);
+  const rivais = (a, b) => RIVAIS.some(r => r.includes(a) && r.includes(b) && a !== b);
+
+  function criar(){
+    return {lista:[], recados:[], eventos:[], tempo:0, prox:0, grupo:0, conhecidas:new Map(), disfarce:null, disfarceQuebrado:{}, temBrasao:null, relacao:Object.fromEntries(IDS.map(f => [f, 'hostil']))};
+  }
+  const evento = (S, tipo, mais = {}) => S.eventos.push({tipo, ...mais});
+  const vivo = n => n.estado !== 'morto';
+  const rel = (S, n) => {
+    /* a roupa da rival é provocação, a não ser que se tenha o brasão de quem está vendo */
+    if (S.disfarce && !n.traidor && rivais(S.disfarce, n.fac) && !S.temBrasao?.(n.fac)) return 'hostil';
+    return n.relacao || S.relacao[n.fac];
+  };
+  /* com a roupa da facção dele (e ninguém tendo descoberto), ele não ataca de cara */
+  const enganado = (S, n) => S.disfarce === n.fac && !S.disfarceQuebrado?.[n.fac] && !n.traidor;
+  /* parados por causa de um evento: o ferido e quem está pedindo ajuda */
+  const parado = n => n.estado === 'ferido' || n.estado === 'cliente';
+  const fala = (S, n, texto, t = 2.2, meio = null) => { n.balao = {texto, t}; evento(S, 'fala', {n, texto, meio}); };
+  function muda(n, estado, dura = 0){ if (n.estado === 'morto') return; n.estado = estado; n.tempo = 0; n.dura = dura; n.acertou = false; }
+
+  /* armas: 'padrao' = quase todos de perto, só o chefe com pistola e pouca munição · 'perto' · 'fogo' */
+  function armar(fac, papel, armas){
+    if (armas === 'fogo') return {arma:'pistola', municao:6};
+    if (armas !== 'perto' && papel === 'chefe') return {arma:'pistola', municao:N.municaoChefe};
+    return {arma:papel === 'olheiro' ? 'faca_combate' : papel === 'chefe' ? 'facao' : DE_PERTO[fac], municao:0};
+  }
+  function novo(S, {fac, papel, x, z, rumo = Math.PI, armas = 'padrao', radio = 'chefe', grupo = 0, semente = Math.random()}){
+    const a = armar(fac, papel, armas), reserva = DE_PERTO[fac];
+    const n = {npc:true, id:++S.prox, fac, papel, grupo, x, z, rumo, posto:{x, z, rumo}, arma:a.arma, municao:a.municao, reserva,
+      radio:radio === 'todos' || radio === 'chefe' && papel === 'chefe', kit:ROUPA[fac]?.[papel] || fac + '_' + papel, semente,
+      vida:N.vida, equilibrio:70, estado:'rotina', tempo:0, dura:0, vel:0, fase:semente * 6, quer:{x, z}, espera:semente * 2, descanso:0,
+      percep:new Map(), alvo:null, ultimo:null, viuAgora:false, semVer:0, avisos:0, avisouEm:-99, medo:false, balao:null, nivel:0, ouviu:null,
+      agarrao:false, semBraco:false, rastejando:false, reparo:0, liberado:false, travado:0, lento:0, notadas:new Set(), socorre:0, pisca:0, correndo:false, andando:false, agachado:false, partes:null, rag:null, salto:null, alto:0,
+      t:{nome:'NPC', vida:N.vida, alcance:a.arma === 'faca_combate' ? 1.1 : 1.3, dano:a.arma === 'faca_combate' ? 11 : 14, bruto:false, escala:1, empurravel:true},
+      /* o que os zumbis precisam saber dele para persegui-lo (como um sobrevivente a mais) */
+      sombra:{remoto:'n', vida:N.vida, morto:false, agarrado:null, defendendo:false, tDefesa:9, esquiva:0, esquivaPausa:0, levantando:0, atordoado:0, folego:100, folegoMax:100, doenca:0, infectado:false, mordidas:0, agarroes:0, semGasto:9, empurrao:0, ferimentos:[]}};
+    n.sombra.remoto = 'n' + n.id;
+    S.lista.push(n); return n;
+  }
+  const nomeDaFaccao = f => (typeof FACCOES === 'object' && FACCOES[f]?.nome) || FACCAO_EXTRA[f]?.nome || f;
+  const porId = (S, id) => S.lista.find(n => n.id === id);
+
+  /* ---------------------------------------------------------------- quem é ameaça para quem */
+  /* chaves de alvo: 'eu' (o sobrevivente), 'n<id>' (outro NPC) */
+  function ameacas(S, n, w){
+    const lista = [];
+    if (!w.jogador.morto && w.jogador.ativo && !enganado(S, n) && rel(S, n) !== 'amiga') lista.push({chave:'eu', espiando:w.jogador.espiando, coberto:w.jogador.coberto, x:w.jogador.x, z:w.jogador.z, y:w.jogador.y, agachado:w.jogador.agachado, correndo:w.jogador.correndo, andando:w.jogador.andando});
+    for (const o of S.lista) if (o !== n && vivo(o) && !parado(o) && rivais(n.fac, o.fac)) lista.push({chave:'n' + o.id, x:o.x, z:o.z, y:0, agachado:o.agachado, correndo:o.correndo, andando:o.andando, npc:o});
+    return lista;
+  }
+  const memoria = (n, chave) => { let p = n.percep.get(chave); if (!p) n.percep.set(chave, p = {v:0, inicio:null}); return p; };
+
+  /* quanto ele enxerga daquele alvo neste instante: 0 = nada. Devolve o ritmo da barra (por segundo) */
+  function ritmoDeVisao(S, n, a, w){
+    const d = dist(n, a), alcance = w.noite ? N.alcanceNoite : N.alcance;
+    if (d > alcance) return 0;
+    const abre = Math.abs(angulo(rumoAte(n, a) - n.rumo)), colado = d < N.encostado && abre < 2.1;
+    if (abre > N.meiaAbertura && !colado) return 0;
+    if (!w.visao(n, a, (a.y || 0) + (a.agachado ? .95 : 1.45))) return 0;
+    let r = d < 4 ? 3.2 : lerp(1.5, .2, preso((d - 4) / (alcance - 4), 0, 1));
+    r *= a.correndo && a.andando ? 1.8 : a.andando ? 1 : .7;
+    if (a.agachado) r *= .5;
+    if (a.espiando) r *= .45;                                                 /* só um pedaço à mostra */
+    if (abre > .55 && !colado) r *= .55;                                      /* no canto do olho demora mais */
+    if (w.noite) r *= .7;
+    if (['procurando', 'avancando', 'investigando', 'abrigado', 'combate'].includes(n.estado)) r *= 2;   /* já está de olho */
+    return r;
+  }
+
+  /* ---------------------------------------------------------------- aviso ao grupo */
+  /* quem recebe: pelo rádio, os outros com rádio (e quem está do lado de um deles); no grito, quem está perto */
+  function avisar(S, n, chave, onde, w, pedeReforco){
+    const aliados = S.lista.filter(o => o !== n && vivo(o) && o.fac === n.fac);
+    let quem;
+    if (n.radio){
+      const comRadio = aliados.filter(o => o.radio);
+      quem = aliados.filter(o => o.radio || [n, ...comRadio].some(r => dist(r, o) < N.radioPerto));
+      fala(S, n, pedeReforco ? '📻 Preciso de reforço!' : '📻 Tem alguém ali!', 2.2, 'radio');
+    } else {
+      quem = aliados.filter(o => dist(n, o) < N.grito);
+      fala(S, n, pedeReforco ? 'SOCORRO! AQUI!' : 'EI! ALI!', 2.2, 'grito');
+      w.barulho(n, N.barulhoDoGrito);                                        /* o grito também chama zumbis */
+    }
+    n.avisouEm = S.tempo; n.avisos++;
+    for (const o of quem) S.recados.push({para:o.id, de:n.id, chave, onde:{x:onde.x, z:onde.z}, quando:S.tempo + (n.radio ? N.atrasoRadio : .25 + dist(n, o) * .02), reforco:pedeReforco});
+    evento(S, 'aviso', {n, quem:quem.map(o => o.id), radio:n.radio});
+    return quem;
+  }
+  /* no chão ou com o pé preso: não sai dali por nada */
+  const IMPEDIDO = ['preso', 'derrubado', 'levantando'];
+  const OCUPADO = ['cobrando', 'combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'susto', 'fugindo', 'cambaleando', 'pulando', 'socorrendo', ...IMPEDIDO];
+  function receber(S, n, r){
+    if (!vivo(n) || parado(n)) return;
+    const p = memoria(n, r.chave); p.v = Math.max(p.v, .75); p.sabe = true;
+    if (OCUPADO.includes(n.estado)) return;
+    n.alvo = r.chave; n.ultimo = {...r.onde, t:S.tempo};
+    if (n.estado === 'abrigado') return;
+    if (n.estado !== 'avancando'){ n.vaga = vagaDeCerco(S, n, r); muda(n, 'avancando'); if (!n.balao) fala(S, n, 'Indo!', 1.2); }
+    else n.vaga = vagaDeCerco(S, n, r);
+  }
+  /* o cerco: um vai reto e os outros abrem para os lados do último lugar visto */
+  const ABERTURAS = [0, 1.15, -1.15, 2.2, -2.2, 3.1];
+  function vagaDeCerco(S, n, r){
+    const grupo = S.lista.filter(o => vivo(o) && o.fac === n.fac && o.id !== r.de).sort((a, b) => a.id - b.id);
+    const k = (grupo.indexOf(n) + 1) % ABERTURAS.length, quemViu = porId(S, r.de) || n;
+    const base = rumoAte(r.onde, quemViu) + ABERTURAS[k];
+    return {x:r.onde.x + Math.sin(base) * 3.6, z:r.onde.z + Math.cos(base) * 3.6, esperou:0};
+  }
+
+  /* ---------------------------------------------------------------- abrigo: um ponto de onde a ameaça não me vê */
+  function acharAbrigo(n, ameaca, w){
+    let melhor = null, nota = 1e9;
+    for (let r = 2.5; r <= 14; r += 1.5) for (let a = 0; a < 6.28; a += .35){
+      const q = {x:n.x + Math.sin(a) * r, z:n.z + Math.cos(a) * r};
+      if (!w.livre(q.x, q.z) || w.visao(ameaca, q, .95)) continue;      /* .95 = a altura de quem está abaixado */
+      const longe = dist(q, ameaca); if (longe < 3.5) continue;
+      /* perto de mim, sem precisar passar do lado de quem me assustou */
+      const v = r + Math.max(0, 8 - longe) * 1.4 + (Math.abs(angulo(a - rumoAte(n, ameaca))) < .8 ? 6 : 0);
+      if (v < nota){ nota = v; melhor = q; }
+    }
+    if (melhor) return {...melhor, coberto:true};
+    for (let a = 0; a < 3; a += .3) for (const s of [1, -1]){                   /* sem cobertura: só se afasta */
+      const g = rumoAte(ameaca, n) + a * s, q = {x:n.x + Math.sin(g) * 7, z:n.z + Math.cos(g) * 7};
+      if (w.livre(q.x, q.z)) return {...q, coberto:false};
+    }
+    return {x:n.x, z:n.z, coberto:false};
+  }
+
+  /* ---------------------------------------------------------------- detectou */
+  function detectar(S, n, a, w, rapido){
+    n.alvo = a.chave; n.ultimo = {x:a.x, z:a.z, t:S.tempo}; n.semVer = 0;
+    const relacao = a.chave === 'eu' ? rel(S, n) : 'hostil';
+    if (relacao === 'desconfiada'){ muda(n, 'desconfiado'); n.paciencia = N.desconfia; fala(S, n, 'Parado! Quem é você?', 2.4, 'voz'); return; }
+    if (dist(n, a) < N.susto.distancia && rapido){ muda(n, 'susto', N.susto.dura); n.medo = true; fala(S, n, '!!', 1, 'voz'); evento(S, 'susto', {n}); return; }
+    const temAliado = S.lista.some(o => o !== n && vivo(o) && o.fac === n.fac);
+    if (temAliado && S.tempo - n.avisouEm > 4){ muda(n, 'avisando', N.aviso); evento(S, 'avisando', {n}); }
+    else muda(n, 'combate');
+  }
+
+  /* quando a facção desconfiada perde a paciência, ou quando é agredida */
+  function virarHostil(S, fac, motivo){
+    if (S.relacao[fac] === 'hostil') return;
+    S.relacao[fac] = 'hostil'; evento(S, 'relacao', {fac, motivo});
+  }
+
+  /* ---------------------------------------------------------------- o disfarce */
+  const REPARAM = ['rotina', 'curioso', 'voltando', 'investigando', 'estranhando'];
+  function desconfiarDoDisfarce(S, n, dt, w){
+    if (!enganado(S, n) || n.liberado || w.jogador.morto || !REPARAM.includes(n.estado)){
+      if (n.estado === 'estranhando') muda(n, 'voltando'); return;
+    }
+    const j = w.jogador, d = dist(n, j), abre = Math.abs(angulo(rumoAte(n, j) - n.rumo));
+    const ve = d < N.vistaDoDisfarce && (abre < N.meiaAbertura || d < 2 || n.estado === 'estranhando' && abre < 2.2) && w.visao(n, j, (j.y || 0) + (j.agachado ? .95 : 1.45));
+    /* de perto repara mais depressa; o chefe, que conhece cada um, mais ainda; abaixado ou de longe, menos */
+    if (ve) n.reparo += dt * (d < 4 ? 1.6 : d > 9 ? .5 : 1) * (n.papel === 'chefe' ? 1.5 : 1) * (j.agachado ? .75 : 1);
+    else n.reparo = Math.max(0, n.reparo - dt * .8);
+    if (n.estado !== 'estranhando'){
+      if (n.reparo >= N.estranha){ muda(n, 'estranhando'); fala(S, n, w.temBrasao?.(n.fac) ? 'Ué… de que turma você é?' : 'Estranho… nunca te vi por aqui.', 2.6, 'voz'); }
+      return;
+    }
+    if (n.reparo < .4){ muda(n, 'voltando'); return; }
+    girar(n, rumoAte(n, j), 4, dt);
+    if (d > 3.4 && d < N.vistaDoDisfarce) andar(S, n, j, N.andar * .55, dt, w, rumoAte(n, j));
+    if (!n.meio && n.reparo > (N.estranha + N.reconhece) / 2){ n.meio = true; fala(S, n, 'Peraí… você não é dos nossos, é?', 2.4, 'voz'); }
+    if (n.reparo >= N.reconhece && d < 8){
+      /* um só cobra por vez */
+      if (S.lista.some(o => o !== n && vivo(o) && o.estado === 'cobrando')) return;
+      muda(n, 'cobrando'); fala(S, n, 'Parado! Mostra o seu brasão.', 3, 'voz'); evento(S, 'cobrar', {n});
+    }
+  }
+  function descobriu(S, n, w, texto){
+    (S.disfarceQuebrado ||= {})[n.fac] = true; n.meio = false;
+    virarHostil(S, n.fac, 'disfarce'); for (const o of S.lista) if (o.fac === n.fac) o.relacao = null;
+    n.estado = 'combate'; n.tempo = 0; fala(S, n, texto, 2.2, 'voz');
+    n.alvo = 'eu'; n.ultimo = {x:w.jogador.x, z:w.jogador.z, t:S.tempo}; n.semVer = 0; const p = memoria(n, 'eu'); p.v = 1; p.sabe = true;
+    avisar(S, n, 'eu', w.jogador, w, false);
+  }
+  /* mostrar · enrolar · atacar */
+  function responderBrasao(S, n, qual, w){
+    if (!vivo(n) || n.estado !== 'cobrando') return;
+    if (qual === 'mostrar' && w.temBrasao?.(n.fac)){
+      /* quem conferiu, e quem está junto, deixa de reparar */
+      for (const o of S.lista) if (o.fac === n.fac && dist(o, n) < 16){ o.liberado = true; o.reparo = 0; if (o.estado === 'estranhando') muda(o, 'voltando'); }
+      muda(n, 'voltando'); n.meio = false; fala(S, n, 'Ah, é dos nossos. Foi mal, pode passar.', 2.6, 'voz');
+    } else descobriu(S, n, w, qual === 'atacar' ? 'Arma na mão?! Pega!' : 'Mentira! Essa roupa não é sua!');
+  }
+
+  /* ---------------------------------------------------------------- armadilhas */
+  const conhecidas = (S, fac) => { let c = S.conhecidas.get(fac); if (!c) S.conhecidas.set(fac, c = new Set()); return c; };
+  function armadilhaNoCaminho(S, n, para, w){
+    const sabe = conhecidas(S, n.fac);
+    if (!sabe.size) return null;
+    for (const i of w.armadilhas?.() || []) if (sabe.has(i) && dist(n, i) < 1.5 && Math.abs(angulo(rumoAte(n, i) - para)) < .75) return i;
+    return null;
+  }
+  /* andando com cuidado (desconfiado, procurando), às vezes ele vê a armadilha antes de pisar; correndo, não vê */
+  function olharOChao(S, n, w){
+    if (n.correndo || !['curioso', 'investigando', 'procurando', 'avancando', 'desconfiado'].includes(n.estado)) return;
+    for (const i of w.armadilhas?.() || []){
+      if (n.notadas.has(i) || dist(n, i) > 2.8 || Math.abs(angulo(rumoAte(n, i) - n.rumo)) > .9) continue;
+      n.notadas.add(i);
+      if (conhecidas(S, n.fac).has(i) || Math.random() >= N.notaArmadilha) continue;
+      conhecidas(S, n.fac).add(i); fala(S, n, 'Cuidado! Armadilha aqui!', 2, 'voz');
+    }
+  }
+  /* a isca: só os dois mais próximos de cada grupo vão ver o que está tocando */
+  function ouvirIsca(S, n, w){
+    if (!['rotina', 'curioso', 'voltando'].includes(n.estado)) return;
+    for (const isca of w.iscas?.() || []){
+      const d = dist(n, isca); if (d > N.ouveIsca || n.iscaVista === isca) continue;
+      const grupo = S.lista.filter(o => vivo(o) && !parado(o) && o.fac === n.fac && dist(o, isca) < N.ouveIsca);
+      if (grupo.filter(o => dist(o, isca) < d).length >= N.vaoNaIsca) continue;
+      n.iscaVista = isca; n.ouviu = {x:isca.x, z:isca.z, t:S.tempo, isca:true}; n.nivel = Math.max(n.nivel, .5); muda(n, 'investigando'); fala(S, n, 'Que barulho é esse? Um celular?', 2);
+      return;
+    }
+  }
+  /* pisou numa armadilha (ou a lata estourou perto). Devolve true se caiu de vez. forca = 0..1, para a lata */
+  function armadilha(S, n, item, tipo, A, forca = 1, w){
+    if (!vivo(n)) return false;
+    if (rel(S, n) === 'amiga' && !n.traidor){                              /* só a lata alcança um amigo: aí é agressão */
+      for (const o of S.lista) if (o.fac === n.fac) o.relacao = null;
+      virarHostil(S, n.fac, 'agressao');
+    }
+    conhecidas(S, n.fac).add(item);
+    const dano = tipo === 'pregos' ? N.danoLata * forca : A.dano || 0;                 /* o fio só derruba */
+    const antes = n.estado; if (IMPEDIDO.includes(antes)) n.estado = 'combate';
+    const r = ferir(S, n, dano, 'perna', 'armadilha', w);
+    if (r.matou) return true;
+    n.equilibrio = 70; n.contraZumbi = null;
+    if (tipo === 'urso'){ n.travado = A.prende; muda(n, 'preso'); fala(S, n, 'AAH! Meu pé!', 2, 'voz'); }
+    else if (tipo === 'fio'){ muda(n, 'derrubado', A.queda); fala(S, n, 'Opa! Um fio!', 1.6, 'voz'); }
+    else if (tipo === 'tabua'){ if (IMPEDIDO.includes(antes)) n.estado = antes; n.lento = A.lento; fala(S, n, 'Ai! Prego!', 1.6, 'voz'); }
+    else { n.lento = 8; muda(n, 'derrubado', N.derrubadoPelaLata); }
+    /* alguém pôs isso aqui: ele procura quem foi */
+    const procuraJa = tipo === 'tabua' && !parado(n) && !OCUPADO.includes(n.estado);
+    /* o grupo fica sabendo e vem procurar */
+    if (!parado(n)){
+      n.alvo = 'eu'; n.ultimo = {x:item.x, z:item.z, t:S.tempo}; memoria(n, 'eu').sabe = true;
+      if (S.tempo - n.avisouEm > 3) avisar(S, n, 'eu', item, w, tipo !== 'tabua');             /* um prego no pé não é caso de socorro */
+      /* quem está preso ganha um companheiro para ajudar a soltar */
+      if (tipo === 'urso'){
+        const ajuda = S.lista.filter(o => o !== n && vivo(o) && !parado(o) && !IMPEDIDO.includes(o.estado) && o.fac === n.fac && dist(o, n) < 24).sort((a, b) => dist(a, n) - dist(b, n))[0];
+        if (ajuda){ ajuda.socorre = n.id; muda(ajuda, 'socorrendo'); fala(S, ajuda, 'Aguenta, vou te soltar!', 2.2, 'voz'); }
+      }
+    }
+    if (procuraJa) retomar(S, n);
+    return false;
+  }
+  /* depois de se soltar ou levantar, procura quem armou */
+  const retomar = (S, n) => { n.busca = null; n.vaga = null; muda(n, n.ultimo ? 'procurando' : 'voltando'); };
+
+  /* ---------------------------------------------------------------- andar até um ponto, desviando das paredes */
+  function andar(S, n, meta, velocidade, dt, w, olhar){
+    const d = dist(n, meta);
+    let rumo = olhar ?? null, quer = 0;
+    if (d > .3){
+      let alvo = meta, parado = false;
+      const guia = w.guiar(n, meta);
+      if (guia){
+        if (guia.pular){ n.salto = {de:{x:n.x, z:n.z}, ate:guia.pular.ate, sill:guia.pular.sill, volta:n.estado}; muda(n, 'pulando', 1.2); return d; }
+        alvo = guia.alvo;
+        if (guia.bater){ parado = !w.abrirPorta(guia.bater, n); }
+      }
+      let para = rumoAte(n, alvo);
+      const perigo = armadilhaNoCaminho(S, n, para, w);
+      if (perigo){ const lado = Math.sign(angulo(rumoAte(n, perigo) - para)) || n.id % 2 * 2 - 1; para = angulo(para - lado * 1.2); }
+      const torto = Math.abs(angulo(para - n.rumo));
+      quer = parado ? 0 : velocidade * (torto < .7 ? 1 : torto < 1.7 ? .45 : .12) * Math.min(1, d / .8 + .35);
+      if (olhar === undefined || torto < 1.2) rumo = para;
+    }
+    if (rumo !== null) girar(n, rumo, 6, dt);
+    n.querVel = quer;
+    return d;
+  }
+  const girar = (n, rumo, giro, dt) => { n.rumo = angulo(n.rumo + preso(angulo(rumo - n.rumo), -giro * dt, giro * dt)); };
+
+  /* ---------------------------------------------------------------- luta */
+  const zumbiPerto = (n, w, raio) => { let melhor = null, menor = raio; for (const z of w.zumbis) if (w.zumbiVivo(z)){ const d = dist(n, z); if (d < menor && w.visao(n, z, 1.2)){ menor = d; melhor = z; } } return melhor; };
+  function alvoAtual(S, n, w){
+    if (n.contraZumbi && w.zumbiVivo(n.contraZumbi) && dist(n, n.contraZumbi) < 8) return {chave:'z', x:n.contraZumbi.x, z:n.contraZumbi.z, zumbi:n.contraZumbi};
+    return ameacas(S, n, w).find(a => a.chave === n.alvo) || null;
+  }
+  function bater(S, n, a, w){
+    const d = dist(n, a); if (d > n.t.alcance + .34 || Math.abs(angulo(rumoAte(n, a) - n.rumo)) > .85) return;
+    if (a.chave === 'eu') w.golpearJogador(n);
+    else if (a.zumbi) w.golpearZumbi(n, a.zumbi);
+    else if (a.npc){
+      if (Math.random() < .25){ evento(S, 'bloqueou', {n:a.npc}); return; }
+      ferir(S, a.npc, n.t.dano, 'tronco', n, w);
+    }
+  }
+  function atirar(S, n, a, w){
+    n.municao--;
+    const d = dist(n, a), chance = preso(.8 - d * .037 - (a.correndo && a.andando ? .25 : 0) - (a.agachado ? .12 : 0), .12, .75);
+    const acertou = Math.random() < chance;
+    evento(S, 'tiro', {n, alvo:a, acertou});
+    w.barulho(n, N.ouveTiro);
+    ouvir(S, n, N.ouveTiro, w, n.fac);
+    if (!acertou) return;
+    if (a.chave === 'eu') w.tiroNoJogador(n, N.danoTiro);
+    else if (a.zumbi) w.tiroNoZumbi(n, a.zumbi);
+    else if (a.npc) ferir(S, a.npc, N.danoTiro * 1.5, 'tronco', n, w);
+  }
+  function semMunicao(S, n){
+    n.arma = n.reserva; n.t.alcance = 1.3; n.t.dano = 14; fala(S, n, 'Acabou a munição!', 1.8, 'voz');
+  }
+
+  /* o barulho de um tiro (ou de alguma coisa alta): quem ouve vai ficar de olho naquele ponto */
+  function ouvir(S, onde, raio, w, menosFac = null){
+    for (const n of S.lista){
+      if (!vivo(n) || parado(n) || n.fac === menosFac || dist(n, onde) > raio || OCUPADO.includes(n.estado)) continue;
+      n.ouviu = {x:onde.x, z:onde.z, t:S.tempo}; n.nivel = Math.max(n.nivel, .6);
+      if (n.estado === 'rotina' || n.estado === 'curioso' || n.estado === 'voltando'){ muda(n, 'investigando'); fala(S, n, 'Que barulho foi esse?', 1.8); }
+    }
+  }
+
+  /* ---------------------------------------------------------------- levar dano */
+  function ferir(S, n, dano, zona, quem, w){
+    if (!vivo(n)) return {matou:false, cambaleou:false};
+    n.vida -= dano; n.pisca = .12; n.sombra.vida = n.vida;
+    if (n.vida <= 0){
+      n.vida = 0; n.estado = 'morto'; n.tempo = 0; n.sombra.morto = true; n.balao = null; evento(S, 'morreu', {n, quem});
+      return {matou:true, cambaleou:false};
+    }
+    if (IMPEDIDO.includes(n.estado) || parado(n) && quem === 'zumbi') return {matou:false, cambaleou:false};
+    n.equilibrio -= dano * 1.6 + (zona === 'cabeca' ? 25 : 0);
+    if (n.equilibrio <= 0){ n.equilibrio = 70; muda(n, 'cambaleando', .85); return {matou:false, cambaleou:true}; }
+    return {matou:false, cambaleou:false};
+  }
+  /* reação a quem atacou: se não sabia dele, é o caso "de perto e de repente" */
+  function reagirA(S, n, chave, onde, w, zumbi = null){
+    if (!vivo(n)) return;
+    if (zumbi){ n.contraZumbi = zumbi; if (!OCUPADO.includes(n.estado)) muda(n, 'combate'); return; }
+    if (IMPEDIDO.includes(n.estado)){ n.alvo = chave; n.ultimo = {x:onde.x, z:onde.z, t:S.tempo}; memoria(n, chave).sabe = true; return; }
+    const p = memoria(n, chave), sabia = p.v >= 1 || p.sabe || ['combate', 'preparando', 'atacando', 'recuperando', 'mirando'].includes(n.estado);
+    p.v = 1; p.sabe = true; n.alvo = chave; n.ultimo = {x:onde.x, z:onde.z, t:S.tempo}; n.semVer = 0;
+    if (!sabia && dist(n, onde) < N.susto.distancia && n.estado !== 'cambaleando'){ muda(n, 'susto', N.susto.dura * .6); n.medo = true; fala(S, n, '!!', 1, 'voz'); evento(S, 'susto', {n}); }
+    else if (!OCUPADO.includes(n.estado)) muda(n, 'combate');
+  }
+  /* golpe ou tiro do sobrevivente. parte = nome da peça do corpo. golpe = {dano, forte, tiro} */
+  function acertar(S, n, parte, golpe, w){
+    if (!vivo(n)) return null;
+    const zona = parte === 'cabeca' ? 'cabeca' : /^(coxa|canela|pe)/.test(parte) ? 'perna' : /^(braco|antebraco|mao)/.test(parte) ? 'braco' : 'tronco';
+    let dano = golpe.dano * (golpe.forca ?? 1) * (zona === 'cabeca' ? 2 : zona === 'tronco' ? 1 : .55);
+    if (golpe.tiro) dano = zona === 'cabeca' ? 999 : Math.max(golpe.dano, 34);
+    if (S.disfarce === n.fac) (S.disfarceQuebrado ||= {})[n.fac] = true;                      /* quem apanha descobre o disfarce */
+    if (!n.traidor){                                                                          /* defender-se de traidor não conta */
+      for (const o of S.lista) if (o.fac === n.fac && !o.traidor) o.relacao = null;
+      if (S.relacao[n.fac] !== 'hostil') virarHostil(S, n.fac, 'agressao');
+    }
+    const r = ferir(S, n, dano, zona, 'eu', w);
+    if (!r.matou) reagirA(S, n, 'eu', w.jogador, w);
+    return {zona, dano:Math.round(dano), matou:r.matou, derrubou:false, cambaleou:r.cambaleou, membro:null};
+  }
+  /* um zumbi mordeu ou arranhou um NPC */
+  function atacadoPorZumbi(S, idSombra, z, w){
+    const n = S.lista.find(o => o.sombra.remoto === idSombra); if (!n || !vivo(n)) return false;
+    if (dist(n, z) > z.t.alcance + .34 || !w.visao(z, n, 1.2)) return false;
+    const r = ferir(S, n, z.t.dano * .8, 'tronco', 'zumbi', w);
+    if (!r.matou && !parado(n)) reagirA(S, n, null, z, w, z);
+    return true;
+  }
+
+  /* ---------------------------------------------------------------- a cabeça de cada um */
+  function pensar(S, n, dt, w){
+    n.tempo += dt; n.pisca = Math.max(0, n.pisca - dt); n.descanso = Math.max(0, n.descanso - dt);
+    n.equilibrio = Math.min(70, n.equilibrio + 20 * dt);
+    if (n.balao && (n.balao.t -= dt) <= 0) n.balao = null;
+    if (!vivo(n)) return;
+    if (parado(n)){ n.querVel = 0; n.vel = 0; return; }                              /* quem cuida deles são os eventos */
+    n.querVel = 0; n.agachado = false;
+    const lista = ameacas(S, n, w);
+
+    /* ---- os olhos e os ouvidos ---- */
+    let vendo = null, menor = 1e9, nivel = 0, doNivel = null;
+    for (const a of lista){
+      const p = memoria(n, a.chave), r = ritmoDeVisao(S, n, a, w);
+      if (r > 0){
+        if (p.v < N.calmo && p.inicio === null) p.inicio = S.tempo;
+        p.v = Math.min(1, p.v + r * dt); p.visto = {x:a.x, z:a.z};
+        if (dist(n, a) < menor && p.v >= 1){ menor = dist(n, a); vendo = a; }
+      } else {
+        /* passos correndo são ouvidos mesmo de costas */
+        if (a.correndo && a.andando && dist(n, a) < N.ouveCorrida && p.v < .6){ p.v = Math.min(.6, p.v + .55 * dt); p.visto = {x:a.x, z:a.z}; }
+        else p.v = Math.max(0, p.v - N.esquece * dt * (p.sabe ? .35 : 1));
+        if (p.v < N.calmo){ p.inicio = null; p.sabe = false; }
+      }
+      if (p.v > nivel){ nivel = p.v; doNivel = {a, p, vendoAgora:r > 0}; }
+    }
+    n.nivel = nivel;
+    for (const [chave, p] of n.percep) if (!lista.some(a => a.chave === chave)){ p.v = Math.max(0, p.v - dt); }
+    n.viuAgora = !!vendo;
+    if (vendo){ memoria(n, vendo.chave).sabe = true; }
+
+    /* zumbi perto fala mais alto que o resto */
+    if (n.contraZumbi && (!w.zumbiVivo(n.contraZumbi) || dist(n, n.contraZumbi) > 8)) n.contraZumbi = null;
+    olharOChao(S, n, w); ouvirIsca(S, n, w);
+    desconfiarDoDisfarce(S, n, dt, w);
+    if (!n.contraZumbi && !['susto', 'fugindo', 'cambaleando', 'pulando', 'socorrendo', ...IMPEDIDO].includes(n.estado)){
+      const z = zumbiPerto(n, w, 4.2);
+      if (z && !(vendo && dist(n, vendo) < dist(n, z))){ n.contraZumbi = z; if (!OCUPADO.includes(n.estado)){ muda(n, 'combate'); fala(S, n, 'Zumbi!', 1.2, 'voz'); } }
+    }
+
+    const calmos = ['rotina', 'curioso', 'investigando', 'voltando'];
+    const longeDemais = vendo && vendo.chave === 'eu' && rel(S, n) === 'desconfiada' && dist(n, vendo) > 10;
+    if (calmos.includes(n.estado) && vendo && !longeDemais && !n.contraZumbi){
+      const p = memoria(n, vendo.chave);
+      detectar(S, n, vendo, w, p.inicio === null || S.tempo - p.inicio < N.susto.tempo);
+    }
+    /* quem está procurando ou cercando e reencontra o alvo parte para cima e atualiza o grupo */
+    else if (['avancando', 'procurando'].includes(n.estado) && vendo && (vendo.chave !== 'eu' || rel(S, n) === 'hostil')){
+      n.alvo = vendo.chave; n.ultimo = {x:vendo.x, z:vendo.z, t:S.tempo}; n.semVer = 0;
+      if (S.tempo - n.avisouEm > (n.radio ? N.repeteRadio : N.repeteGrito)) avisar(S, n, vendo.chave, vendo, w, false);
+      muda(n, 'combate');
+    }
+
+    switch (n.estado){
+      case 'rotina': {
+        n.espera -= dt;
+        if (n.espera <= 0){
+          const a = Math.random() * 6.28, r = Math.random() * 3, q = {x:n.posto.x + Math.sin(a) * r, z:n.posto.z + Math.cos(a) * r};
+          if (w.livre(q.x, q.z)) n.quer = q;
+          n.espera = 4 + Math.random() * 4;
+        }
+        if (dist(n, n.quer) > .35) andar(S, n, n.quer, N.andar * .55, dt, w);
+        /* amiga: vira para quem chega perto */
+        else if (rel(S, n) === 'amiga' && !w.jogador.morto && dist(n, w.jogador) < 3.5) girar(n, rumoAte(n, w.jogador), 3, dt);
+        if (nivel >= N.curioso){ muda(n, 'curioso'); }
+        break;
+      }
+      case 'curioso': {
+        if (doNivel?.p.visto) girar(n, rumoAte(n, doNivel.p.visto), 3.2, dt);
+        if (nivel < N.calmo) muda(n, 'rotina');
+        /* ouviu (ou viu de relance) o bastante e perdeu de vista: vai conferir */
+        else if (n.tempo > 1.6 && nivel > .45 && !doNivel.vendoAgora){ n.ouviu = {...doNivel.p.visto, t:S.tempo}; muda(n, 'investigando'); fala(S, n, 'Tem alguma coisa ali…', 1.8); }
+        break;
+      }
+      case 'investigando': {
+        const q = n.ouviu; if (!q){ muda(n, 'voltando'); break; }
+        const d = andar(S, n, q, N.andar * .8, dt, w);
+        if (d < 1.2){
+          girar(n, n.rumo + 1, 1.6, dt);
+          if (n.tempo > 5 && q.isca){ fala(S, n, 'É uma isca! Tem alguém por perto!', 2.2, 'voz'); n.ultimo = {x:q.x, z:q.z, t:S.tempo}; n.ouviu = null; if (S.tempo - n.avisouEm > 4) avisar(S, n, 'eu', q, w, false); retomar(S, n); }
+          else if (n.tempo > 5){ n.ouviu = null; fala(S, n, 'Não é nada.', 1.4); muda(n, 'voltando'); }
+        }
+        else if (n.tempo > 14) muda(n, 'voltando');
+        break;
+      }
+      case 'voltando': {
+        if (andar(S, n, n.posto, N.andar * .7, dt, w) < .5 || n.tempo > 20){ n.quer = {x:n.x, z:n.z}; n.alvo = null; n.ultimo = null; n.medo = false; muda(n, 'rotina'); }
+        if (nivel >= N.curioso && n.tempo > 1) muda(n, 'curioso');
+        break;
+      }
+      case 'desconfiado': {
+        const j = w.jogador, d = dist(n, j);
+        if (rel(S, n) === 'hostil'){ muda(n, 'combate'); break; }
+        if (rel(S, n) === 'amiga' || j.morto){ muda(n, 'voltando'); break; }
+        girar(n, rumoAte(n, j), 5, dt);
+        if (d > 4.5 && d < 12) andar(S, n, j, N.andar * .6, dt, w, rumoAte(n, j));
+        if (d < 8 && n.viuAgora){ n.paciencia -= dt * (d < 4 ? 1.4 : 1); if (n.paciencia < N.desconfia * .5 && !n.avisouSaia){ n.avisouSaia = true; fala(S, n, 'Vá embora! Último aviso.', 2.4, 'voz'); } }
+        if (d < 2.1 || n.paciencia <= 0){ n.avisouSaia = false; virarHostil(S, n.fac, 'paciencia'); fala(S, n, 'Eu avisei!', 1.4, 'voz'); reagirA(S, n, 'eu', j, w); memoria(n, 'eu').sabe = true; avisar(S, n, 'eu', j, w, false); }
+        else if (d > 12){ n.avisouSaia = false; fala(S, n, 'E não volte.', 1.6, 'voz'); memoria(n, 'eu').v = 0; muda(n, 'voltando'); }
+        break;
+      }
+      case 'susto': {
+        if (n.ultimo) girar(n, rumoAte(n, n.ultimo), 7, dt);
+        if (n.tempo >= n.dura){
+          const ameaca = n.ultimo || w.jogador;
+          n.abrigo = acharAbrigo(n, ameaca, w); muda(n, 'fugindo');
+          avisar(S, n, n.alvo, ameaca, w, true);
+        }
+        break;
+      }
+      case 'fugindo': {
+        n.correndo = true;
+        const d = andar(S, n, n.abrigo, N.correr, dt, w);
+        if (d < .55 || n.tempo > 7) muda(n, 'abrigado');
+        const a = alvoAtual(S, n, w);
+        if (a && dist(n, a) < 1.7 && n.tempo > 1){ muda(n, 'combate'); fala(S, n, 'Sai de perto!', 1.2, 'voz'); }
+        break;
+      }
+      case 'abrigado': {
+        n.agachado = true;
+        if (n.ultimo) girar(n, rumoAte(n, n.ultimo), 4, dt);
+        const a = alvoAtual(S, n, w), chegou = S.lista.some(o => o !== n && vivo(o) && o.fac === n.fac && dist(o, n) < 5.5 && o.estado !== 'fugindo' && o.estado !== 'abrigado');
+        if (a && dist(n, a) < 3 && w.visao(n, a, 1.2)){ muda(n, 'combate'); break; }
+        if (chegou && n.tempo > 1.2){ n.medo = false; fala(S, n, 'Chegou reforço. Vamos!', 1.8, 'voz'); n.vaga = null; muda(n, n.viuAgora ? 'combate' : 'procurando'); }
+        else if (n.tempo > N.abrigo){
+          n.medo = false;
+          if (S.lista.some(o => o !== n && vivo(o) && o.fac === n.fac)){ if (S.tempo - n.avisouEm > 6) avisar(S, n, n.alvo, n.ultimo || n, w, true); muda(n, 'procurando'); }
+          else muda(n, 'procurando');
+        }
+        break;
+      }
+      case 'avisando': {
+        if (n.ultimo) girar(n, rumoAte(n, n.ultimo), 4, dt);
+        if (n.tempo >= n.dura){ avisar(S, n, n.alvo, n.ultimo, w, false); n.vaga = null; muda(n, n.viuAgora ? 'combate' : 'avancando'); }
+        break;
+      }
+      case 'avancando': {
+        if (!n.ultimo){ muda(n, 'voltando'); break; }
+        const meta = n.vaga || n.ultimo, d = andar(S, n, meta, N.andar, dt, w, n.vaga && dist(n, meta) < .8 ? rumoAte(n, n.ultimo) : undefined);
+        if (d < .7 || n.tempo > 16){
+          if (n.vaga){ girar(n, rumoAte(n, n.ultimo), 4, dt); n.vaga.esperou += dt; if (n.vaga.esperou > 1.2){ n.vaga = null; muda(n, 'procurando'); } }
+          else muda(n, 'procurando');
+        }
+        break;
+      }
+      case 'procurando': {
+        if (!n.ultimo){ muda(n, 'voltando'); break; }
+        if (!n.busca || dist(n, n.busca) < .6 || (n.busca.t -= dt) < 0){
+          const primeiro = !n.busca && dist(n, n.ultimo) > 1;
+          let q = n.ultimo;
+          if (!primeiro) for (let k = 0; k < 8; k++){ const a = Math.random() * 6.28, r = 1.5 + Math.random() * 4.5, c = {x:n.ultimo.x + Math.sin(a) * r, z:n.ultimo.z + Math.cos(a) * r}; if (w.livre(c.x, c.z)){ q = c; break; } }
+          n.busca = {x:q.x, z:q.z, t:4.5};
+        }
+        andar(S, n, n.busca, N.andar * .85, dt, w);
+        if (n.tempo > N.procura){ n.busca = null; for (const p of n.percep.values()){ p.v = 0; p.sabe = false; p.inicio = null; } fala(S, n, 'Sumiu. De volta ao posto.', 1.8); muda(n, 'voltando'); }
+        break;
+      }
+      case 'combate': {
+        const a = alvoAtual(S, n, w);
+        if (!a){ n.contraZumbi = null; muda(n, n.ultimo ? 'procurando' : 'voltando'); break; }
+        if (a.chave === 'eu' && rel(S, n) === 'desconfiada'){ n.paciencia = N.desconfia; muda(n, 'desconfiado'); break; }
+        const d = dist(n, a), enxerga = w.visao(n, a, (a.y || 0) + (a.agachado ? .95 : 1.3));
+        if (enxerga && d < N.alcance){ n.semVer = 0; if (!a.zumbi) n.ultimo = {x:a.x, z:a.z, t:S.tempo}; }
+        else n.semVer += dt;
+        if (n.semVer > 1.6){ n.busca = null; n.vaga = null; muda(n, 'procurando'); fala(S, n, 'Pra onde foi?', 1.4, 'voz'); break; }
+        /* o grupo fica sabendo onde o alvo está */
+        if (!a.zumbi && enxerga && S.tempo - n.avisouEm > (n.radio ? 5 : 9) && S.lista.some(o => o !== n && vivo(o) && o.fac === n.fac && !OCUPADO.includes(o.estado))) avisar(S, n, a.chave, a, w, false);
+        /* muito ferido: foge uma vez e pede ajuda */
+        if (n.vida < N.vidaBaixa && !n.jaFugiu && !a.zumbi){ n.jaFugiu = true; n.abrigo = acharAbrigo(n, a, w); muda(n, 'fugindo'); avisar(S, n, a.chave, a, w, true); break; }
+        const para = rumoAte(n, a);
+        if (n.arma === 'pistola' && n.municao <= 0) semMunicao(S, n);
+        if (n.arma === 'pistola'){
+          if (d < 3.2 && enxerga){ const r = para + Math.PI, q = {x:n.x + Math.sin(r) * 2, z:n.z + Math.cos(r) * 2}; if (w.livre(q.x, q.z)){ andar(S, n, q, N.andar, dt, w, para); break; } }
+          if (d > 13 || !enxerga) andar(S, n, a, N.correr * .7, dt, w);
+          else { girar(n, para, 6, dt); if (n.descanso <= 0 && Math.abs(angulo(para - n.rumo)) < .25){ muda(n, 'mirando', N.mira); } }
+          break;
+        }
+        if (d > n.t.alcance * .92 || !enxerga){ n.correndo = d > 4; andar(S, n, a, d > 4 ? N.correr : N.andar * 1.15, dt, w); }
+        else {
+          girar(n, para, 6, dt);
+          const batendo = S.lista.filter(o => o !== n && o.alvo === n.alvo && (o.estado === 'preparando' || o.estado === 'atacando')).length;
+          if (n.descanso <= 0 && batendo < 2 && Math.abs(angulo(para - n.rumo)) < .6 && !(a.y > .8)) muda(n, 'preparando', N.preparo * (.9 + Math.random() * .3));
+        }
+        break;
+      }
+      case 'preparando': {
+        const a = alvoAtual(S, n, w); if (!a){ muda(n, 'combate'); break; }
+        girar(n, rumoAte(n, a), 2.2, dt);
+        if (n.tempo >= n.dura) muda(n, 'atacando', N.bote);
+        break;
+      }
+      case 'atacando': {
+        const a = alvoAtual(S, n, w);
+        if (a && dist(n, a) > .85) n.querVel = 1.3;
+        if (!n.acertou && n.tempo >= .1){ n.acertou = true; if (a) bater(S, n, a, w); }
+        if (n.estado === 'atacando' && n.tempo >= n.dura){ muda(n, 'recuperando', N.depois); }
+        break;
+      }
+      case 'recuperando': if (n.tempo >= n.dura){ n.descanso = .35 + Math.random() * .6; muda(n, 'combate'); } break;
+      case 'mirando': {
+        const a = alvoAtual(S, n, w);
+        if (!a || !w.visao(n, a, (a.y || 0) + (a.agachado ? .95 : 1.3))){ muda(n, 'combate'); break; }
+        girar(n, rumoAte(n, a), 2.4, dt);
+        if (n.tempo >= n.dura){ if (Math.abs(angulo(rumoAte(n, a) - n.rumo)) < .3) atirar(S, n, a, w); n.descanso = N.entreTiros; muda(n, 'combate'); }
+        break;
+      }
+      case 'cambaleando': if (n.tempo >= n.dura) muda(n, 'combate'); break;
+      case 'estranhando': break;                                              /* cuidado em desconfiarDoDisfarce */
+      case 'cobrando': {
+        const j = w.jogador;
+        if (j.morto || !enganado(S, n)){ muda(n, 'voltando'); break; }
+        girar(n, rumoAte(n, j), 6, dt);
+        if (dist(n, j) > 3.2) andar(S, n, j, N.andar, dt, w, rumoAte(n, j));
+        if (dist(n, j) > N.fugiu) descobriu(S, n, w, 'Volta aqui! Impostor!');
+        else if (n.tempo > N.prazoBrasao) descobriu(S, n, w, 'Sem brasão, sem conversa!');
+        break;
+      }
+      case 'preso': {
+        /* puxa o pé; enquanto isso se defende de quem chega perto (e atira, se tiver pistola) */
+        const a = n.contraZumbi && w.zumbiVivo(n.contraZumbi) ? {chave:'z', x:n.contraZumbi.x, z:n.contraZumbi.z, zumbi:n.contraZumbi} : lista.find(x => memoria(n, x.chave).v >= 1) || null;
+        const z = zumbiPerto(n, w, 2); if (z) n.contraZumbi = z;
+        if (a){
+          girar(n, rumoAte(n, a), 3, dt);
+          if (n.descanso <= 0 && dist(n, a) <= n.t.alcance + .2){ n.descanso = 1.3; bater(S, n, a, w); }
+          else if (n.descanso <= 0 && n.arma === 'pistola' && n.municao > 0 && w.visao(n, a, (a.y || 0) + 1.2)){ n.descanso = 2.4; atirar(S, n, a, w); }
+        }
+        if (n.travado <= 0){ fala(S, n, 'Soltei! Vou achar quem fez isso.', 2, 'voz'); n.lento = Math.max(n.lento, 7); retomar(S, n); }
+        break;
+      }
+      case 'derrubado': if (n.tempo >= n.dura) muda(n, 'levantando', 1.0); break;
+      case 'levantando': if (n.tempo >= n.dura) retomar(S, n); break;
+      case 'socorrendo': {
+        const o = porId(S, n.socorre);
+        if (!o || !vivo(o) || o.estado !== 'preso'){ n.socorre = 0; if (o?.ultimo){ n.ultimo = {...o.ultimo}; n.alvo = o.alvo; } retomar(S, n); break; }      /* solto: os dois vão procurar */
+        if (n.viuAgora && lista.some(a => dist(n, a) < 4)){ n.socorre = 0; muda(n, 'combate'); break; }
+        if (andar(S, n, o, N.correr * .8, dt, w) < 1.25){ n.querVel = 0; girar(n, rumoAte(n, o), 6, dt); n.agachado = true; o.travado -= dt * (N.soltarComAjuda - 1); n.ajudando = true; }
+        if (n.tempo > 20) retomar(S, n);
+        break;
+      }
+      case 'pulando': {
+        const s = n.salto, u = preso(n.tempo / n.dura, 0, 1), k = u * u * (3 - 2 * u);
+        n.x = lerp(s.de.x, s.ate.x, k); n.z = lerp(s.de.z, s.ate.z, k); n.alto = Math.sin(Math.PI * u) * s.sill * .82;
+        if (u >= 1){ n.alto = 0; n.salto = null; muda(n, s.volta); }
+        break;
+      }
+    }
+  }
+
+  /* adianta o tempo. w = o mundo: {jogador, zumbis, noite, visao, guiar, abrirPorta, livre, empurra, barulho, zumbiVivo,
+     golpearJogador, tiroNoJogador, golpearZumbi, tiroNoZumbi} */
+  function passo(S, dt, w){
+    S.tempo += dt; S.disfarce = w.jogador.disfarce || null; S.temBrasao = w.temBrasao || null;
+    for (let i = S.recados.length - 1; i >= 0; i--) if (S.recados[i].quando <= S.tempo){ const r = S.recados.splice(i, 1)[0], n = porId(S, r.para); if (n) receber(S, n, r); }
+    for (const n of S.lista){
+      const eraCorrendo = n.estado === 'fugindo';
+      n.correndo = eraCorrendo;
+      pensar(S, n, dt, w);
+      if (!vivo(n)) continue;
+      n.travado = Math.max(0, n.travado - dt); n.lento = Math.max(0, n.lento - dt);
+      const imovel = IMPEDIDO.includes(n.estado);
+      const quer = imovel || n.estado === 'cambaleando' || n.estado === 'susto' ? 0 : (n.querVel || 0) * (n.lento > 0 ? N.mancando : 1);
+      n.vel = imovel ? 0 : n.vel + (quer - n.vel) * (1 - Math.exp(-8 * dt));
+      if (n.estado !== 'pulando'){ n.x += Math.sin(n.rumo) * n.vel * dt; n.z += Math.cos(n.rumo) * n.vel * dt; }
+      n.andando = n.vel > .25; n.correndo = n.vel > 2.8;
+      n.fase += n.vel * dt / (n.correndo ? 2.5 : 1.45) * Math.PI * 2;
+    }
+    /* ninguém ocupa o mesmo lugar */
+    const de_pe = S.lista.filter(n => vivo(n) && n.estado !== 'pulando' && !parado(n) && !IMPEDIDO.includes(n.estado));
+    for (let i = 0; i < de_pe.length; i++){
+      const a = de_pe[i];
+      for (let k = i + 1; k < de_pe.length; k++){
+        const b = de_pe[k], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .001, falta = .62 - d;
+        if (falta > 0){ a.x -= dx / d * falta / 2; a.z -= dz / d * falta / 2; b.x += dx / d * falta / 2; b.z += dz / d * falta / 2; }
+      }
+      const j = w.jogador, dx = a.x - j.x, dz = a.z - j.z, d = Math.hypot(dx, dz) || .001;
+      if (!j.morto && d < .66 && Math.abs(j.y || 0) < .8){ a.x = j.x + dx / d * .66; a.z = j.z + dz / d * .66; }
+      w.empurra(a, .3);
+    }
+  }
+
+  /* o que ele está fazendo, em palavras (para o letreiro de teste) */
+  const TEXTOS = {rotina:'de ronda', curioso:'viu algo…', investigando:'foi conferir', voltando:'voltando ao posto', desconfiado:'desconfiado', susto:'SUSTO', fugindo:'fugindo para o abrigo', abrigado:'no abrigo, esperando reforço',
+    avisando:'avisando o grupo', avancando:'cercando o último lugar visto', procurando:'procurando', combate:'em luta', preparando:'vai golpear', atacando:'golpeando', recuperando:'em luta', mirando:'MIRANDO', cambaleando:'cambaleou', pulando:'pulando', preso:'preso na armadilha', derrubado:'derrubado', levantando:'levantando', socorrendo:'indo soltar um companheiro', estranhando:'estranhando você', cobrando:'COBRANDO O BRASÃO', ferido:'ferido, pedindo ajuda', cliente:'pedindo ajuda', morto:'caído'};
+  const emAlerta = n => !['estranhando', 'cobrando', 'rotina', 'curioso', 'investigando', 'voltando', 'desconfiado', 'ferido', 'cliente', 'morto'].includes(n.estado);
+
+  return {responderBrasao, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta};
+})();
