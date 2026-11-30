@@ -103,7 +103,7 @@ const FaccoesVida = (() => {
   const CALMO = ['rotina', 'folga', 'voltando'];
   const LUTANDO = ['combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'cambaleando', 'susto', 'fugindo', 'abrigado', 'avisando', 'avancando', 'procurando'];
   const FORA = ['ferido', 'cliente', 'operando', 'cobrando', 'estranhando', 'desconfiado'];
-  const entra = n => NPCs.vivo(n) && !n.civil && !n.evento && !n.traidor && !n.fazendo && !n.cerca && !n.rendido && !FORA.includes(n.estado);
+  const entra = n => NPCs.vivo(n) && !n.civil && !n.evento && !n.traidor && !n.briga && !n.emPapo && !n.fazendo && !n.cerca && !n.rendido && !FORA.includes(n.estado);
   const calmo = n => CALMO.includes(n.estado) && !n.contraZumbi;
   const OCUPADO_DE_BANDO = ['encontro', 'luta', 'festa', 'luto', 'retirada', 'julgando'];
   const meio = l => ({x:l.reduce((s, n) => s + n.x, 0) / l.length, z:l.reduce((s, n) => s + n.z, 0) / l.length});

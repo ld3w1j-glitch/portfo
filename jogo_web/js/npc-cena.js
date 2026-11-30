@@ -130,7 +130,8 @@ const NPCCena = (() => {
     const respira = Math.sin(tempo * 2.1);
     if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
     /* folga, comemoração, luto, treino, formação: o gesto vem de faccoes-vida.js */
-    if (n.gesto && (gesto === 'folga' || gesto === 'manobra') && typeof FaccoesPoses === 'object'){
+    /* na conversa (carisma.js) o corpo também mostra o humor: riso, raiva, dedo apontado */
+    if (n.gesto && (gesto === 'folga' || gesto === 'manobra' || gesto === 'cliente' && n.gesto.dono === 'conversa') && typeof FaccoesPoses === 'object'){
       const g = FaccoesPoses.pose(n, {rot, parado, mexe, tempo:S.tempo, em, suave, arma, mods});
       if (g) return g;
     }
@@ -743,6 +744,6 @@ const NPCCena = (() => {
   f = Arena.ligarNPCs(gancho);
   ControleDrone.carregar(f.api, 'modelos/controle-drone-fino.vox?v=2912v', .005).then(malha => { controleMalha = malha; }).catch(erro => console.error(erro));
   montarPainel(); requestAnimationFrame(laco);
-  const responderBrasao = (n, qual) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}})); contar(); };
+  const responderBrasao = (n, qual, texto) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}), texto); contar(); };
   return {acertarZumbi, passaReto, responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
 })();

@@ -481,14 +481,31 @@ const Inventario = (() => {
     const tem = typeof Eventos === 'object' && Eventos && Eventos.nivelDe(n.fac) >= 1;
     caixaCobranca.querySelector('b').textContent = NPCs.nomeDaFaccao(n.fac) + ' quer ver o seu brasão';
     const botoes = caixaCobranca.querySelector('div');
-    const opcao = (texto, resposta, classe) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; if (classe) b.className = classe; b.addEventListener('click', () => { b.blur(); responder(resposta); }); return b; };
-    botoes.replaceChildren(...[tem ? opcao('1. Mostrar o brasão', 'mostrar', 'sim') : null, opcao((tem ? '2' : '1') + '. “Esqueci no abrigo…”', 'enrolar'), opcao((tem ? '3' : '2') + '. Sacar a arma', 'atacar', 'nao')].filter(Boolean));
+    const opcao = (texto, resposta, classe) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; if (classe) b.className = classe; b.addEventListener('click', () => { b.blur(); typeof resposta === 'function' ? resposta() : responder(resposta); }); return b; };
+    /* sem o brasão, dá para tentar na lábia: três jeitos, com a chance conforme o carisma (carisma.js) */
+    const K = typeof Carisma === 'object' && Carisma ? Carisma : null;
+    const labia = K ? ['amistoso', 'direto', 'esperto'].map(tom => {
+      const frase = K.dito(CARISMA_FALAS.assuntos.blefe[tom], K.nivel(n.fac)), chance = K.chance('blefe', tom, K.ctxDe(n), n.duvidou ? -12 : 0);
+      return opcao(K.TONS[tom] + ': “' + frase + '” — ' + chance + '%', () => tentarBlefe(tom));
+    }) : [opcao('“Esqueci no abrigo…”', 'enrolar')];
+    const lista = [tem ? opcao('Mostrar o brasão', 'mostrar', 'sim') : null, ...labia, opcao('Sacar a arma', 'atacar', 'nao')].filter(Boolean);
+    lista.forEach((b, i) => { b.textContent = (i + 1) + '. ' + b.textContent; });
+    botoes.replaceChildren(...lista);
+    if (K) caixaCobranca.querySelector('b').textContent += ' · seu carisma: ' + K.nivel(n.fac) + ' de 10';
   }
-  function responder(qual){
+  /* colou: passa. Não colou: com carisma de médio para cima ele ainda dá uma segunda chance; com carisma baixo, vem para cima */
+  function tentarBlefe(tom){
+    const n = cobrando, K = Carisma, A = CARISMA_FALAS.assuntos.blefe; if (!n || n.estado !== 'cobrando') return;
+    const r = K.tentar(n, 'blefe', tom, n.duvidou ? -12 : 0);
+    if (r.ok) return responder('convenceu', A.deu);
+    if (!n.duvidou && r.carisma >= 6){ n.duvidou = true; return responder('duvidou', A.quase); }
+    responder('enrolar', A.nao);
+  }
+  function responder(qual, texto){
     const n = cobrando; if (!n || n.estado !== 'cobrando') return;
-    NPCCena.responderBrasao(n, qual);
+    NPCCena.responderBrasao(n, qual, texto);
     cobrando = null; caixaCobranca.hidden = true;
-    if (typeof Partida === 'object' && Partida.cheia()) Partida.travar();
+    if (qual !== 'duvidou' && typeof Partida === 'object' && Partida.cheia()) Partida.travar();
   }
 
   /* ================================================================ a tela */

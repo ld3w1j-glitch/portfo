@@ -105,7 +105,7 @@ const NPCs = (() => {
     return n.relacao || S.relacao[n.fac];
   };
   /* com a roupa da facção dele (e ninguém tendo descoberto), ele não ataca de cara */
-  const enganado = (S, n) => S.disfarce === n.fac && !S.disfarceQuebrado?.[n.fac] && !n.traidor && !daSuaComunidade(S, n);
+  const enganado = (S, n) => S.disfarce === n.fac && !S.disfarceQuebrado?.[n.fac] && !n.traidor && !n.briga && !daSuaComunidade(S, n);
   /* parados por causa de um evento: o ferido e quem está pedindo ajuda */
   const parado = n => n.estado === 'ferido' || n.estado === 'cliente';
   const fala = (S, n, texto, t = 2.2, meio = null) => { n.balao = {texto, t}; evento(S, 'fala', {n, texto, meio}); };
@@ -241,7 +241,7 @@ const NPCs = (() => {
   function detectar(S, n, a, w, rapido){
     n.alvo = a.chave; n.ultimo = {x:a.x, z:a.z, t:S.tempo}; n.semVer = 0;
     const relacao = a.chave === 'eu' ? rel(S, n) : 'hostil';
-    if (relacao === 'desconfiada'){ muda(n, 'desconfiado'); n.paciencia = N.desconfia; fala(S, n, 'Parado! Quem é você?', 2.4, 'voz'); return; }
+    if (relacao === 'desconfiada'){ muda(n, 'desconfiado'); n.paciencia = N.desconfia * (n.rancor ? .6 : 1); fala(S, n, n.rancor && typeof Carisma === 'object' && Carisma ? Carisma.falaDe(n, 'rancor') : 'Parado! Quem é você?', 2.4, 'voz'); return; }
     if (dist(n, a) < N.susto.distancia && rapido){ muda(n, 'susto', N.susto.dura); n.medo = true; fala(S, n, '!!', 1, 'voz'); evento(S, 'susto', {n}); return; }
     const temAliado = S.lista.some(o => o !== n && vivo(o) && o.fac === n.fac);
     if (a.npc && !n.balao && GENTE_DE[a.npc.fac]) fala(S, n, 'Gente ' + GENTE_DE[a.npc.fac] + '!', 1.8, 'voz');
@@ -287,15 +287,25 @@ const NPCs = (() => {
     n.alvo = 'eu'; n.ultimo = {x:w.jogador.x, z:w.jogador.z, t:S.tempo}; n.semVer = 0; const p = memoria(n, 'eu'); p.v = 1; p.sabe = true;
     avisar(S, n, 'eu', w.jogador, w, false);
   }
-  /* mostrar · enrolar · atacar */
-  function responderBrasao(S, n, qual, w){
+  /* mostrar · atacar · e, na lábia (carisma.js): convenceu · duvidou (ainda dá uma chance) · enrolar (não colou) */
+  function responderBrasao(S, n, qual, w, texto){
     if (!vivo(n) || n.estado !== 'cobrando') return;
-    if (qual === 'mostrar' && w.temBrasao?.(n.fac)){
+    if (qual === 'mostrar' && w.temBrasao?.(n.fac) || qual === 'convenceu'){
       /* quem conferiu, e quem está junto, deixa de reparar */
       for (const o of S.lista) if (o.fac === n.fac && dist(o, n) < 16){ o.liberado = true; o.reparo = 0; if (o.estado === 'estranhando') muda(o, 'voltando'); }
-      muda(n, 'voltando'); n.meio = false; fala(S, n, 'Ah, é dos nossos. Foi mal, pode passar.', 2.6, 'voz');
-    } else descobriu(S, n, w, qual === 'atacar' ? 'Arma na mão?! Pega!' : 'Mentira! Essa roupa não é sua!');
+      muda(n, 'voltando'); n.meio = false; fala(S, n, texto || 'Ah, é dos nossos. Foi mal, pode passar.', 2.6, 'voz');
+    } else if (qual === 'duvidou'){ n.tempo = 0; fala(S, n, texto || 'Hm. Não colou. Fala direito.', 2.6, 'voz'); }
+    else descobriu(S, n, w, qual === 'atacar' ? 'Arma na mão?! Pega!' : texto || 'Mentira! Essa roupa não é sua!');
   }
+  /* uma conversa que acabou mal: quem está ali parte para cima, mas a facção inteira não muda.
+     Dá para fugir (eles se acalmam depois de perder você de vista); matar um deles põe a facção contra você */
+  function provocar(S, n, onde, descanso = 1.4){
+    if (!vivo(n) || n.estado === 'morto') return;
+    Object.assign(n, {relacao:'hostil', briga:true, passe:0, evento:false, emPapo:false, voltaAoEvento:false, reacaoE:null, gesto:null, alvo:'eu', ultimo:{x:onde.x, z:onde.z, t:S.tempo}, semVer:0});
+    if (n.arma === 'nenhum') n.arma = 'faca_combate';
+    const p = memoria(n, 'eu'); p.v = 1; p.sabe = true; muda(n, 'combate'); n.descanso = descanso;
+  }
+  const acalmouDaBriga = (S, n) => { if (n.briga){ n.briga = false; n.rancor = true; n.relacao = S.relacao[n.fac] === 'hostil' ? null : 'desconfiada'; } };
 
   /* ---------------------------------------------------------------- armadilhas */
   const conhecidas = (S, fac) => { let c = S.conhecidas.get(fac); if (!c) S.conhecidas.set(fac, c = new Set()); return c; };
@@ -536,11 +546,12 @@ const NPCs = (() => {
     if (golpe.tiro) dano = zona === 'cabeca' ? ((n.protecao?.cabeca ?? 1) < 1 ? 130 : 999) : Math.max(golpe.dano, 34);
     n.voltaAoEvento = false;                                                                  /* se foi você que bateu, o evento acabou */
     if (S.disfarce === n.fac) (S.disfarceQuebrado ||= {})[n.fac] = true;                      /* quem apanha descobre o disfarce */
-    if (!n.traidor){                                                                          /* defender-se de traidor não conta */
-      for (const o of S.lista) if (o.fac === n.fac && !o.traidor) o.relacao = null;
+    if (!n.traidor && !n.briga){                                          /* defender-se de traidor, ou de quem partiu para cima por causa da conversa, não conta */
+      for (const o of S.lista) if (o.fac === n.fac && !o.traidor && !o.briga) o.relacao = null;
       if (S.relacao[n.fac] !== 'hostil') virarHostil(S, n.fac, 'agressao');
     }
     const r = ferir(S, n, dano, zona, 'eu', w);
+    if (r.matou && n.briga) virarHostil(S, n.fac, 'agressao');            /* mas matar um deles a facção não perdoa */
     if (!r.matou && daSuaComunidade(S, n)) fala(S, n, 'Ei! Sou eu, chefe!', 2, 'voz');
     else if (!r.matou) reagirA(S, n, 'eu', w.jogador, w);
     return {zona, dano:Math.round(dano), matou:r.matou, derrubou:false, cambaleou:r.cambaleou, membro:null};
@@ -674,9 +685,10 @@ const NPCs = (() => {
     if (n.balao && (n.balao.t -= dt) <= 0) n.balao = null;
     if (!vivo(n)) return;
     n.suspeita = Math.max(0, (n.suspeita || 0) - dt);
+    if (n.passe && S.tempo > n.passe){ n.passe = 0; if (n.relacao === 'amiga') n.relacao = null; }   /* o "pode passar" venceu */
     if (parado(n)){
       n.querVel = 0; n.vel = 0;
-      if (n.estado === 'cliente' && n.evento && !n.civil && !n.exposto && (n.olhaPerigo = (n.olhaPerigo || 0) - dt) <= 0){
+      if (n.estado === 'cliente' && (n.evento || n.emPapo) && !n.civil && !n.exposto && (n.olhaPerigo = (n.olhaPerigo || 0) - dt) <= 0){
         n.olhaPerigo = .35; const p = perigoPerto(S, n, w); if (p) defender(S, n, p, w);
       }
       if (parado(n)) return;                                                          /* quem cuida deles são os eventos */
@@ -792,7 +804,7 @@ const NPCs = (() => {
         break;
       }
       case 'voltando': {
-        if (andar(S, n, n.posto, N.andar * .7, dt, w) < .5 || n.tempo > 20){ n.quer = {x:n.x, z:n.z}; n.alvo = null; n.ultimo = null; n.medo = false; muda(n, 'rotina'); }
+        if (andar(S, n, n.posto, N.andar * .7, dt, w) < .5 || n.tempo > 20){ n.quer = {x:n.x, z:n.z}; n.alvo = null; n.ultimo = null; n.medo = false; muda(n, 'rotina'); acalmouDaBriga(S, n); }
         if (nivel >= N.curioso && n.tempo > 1) muda(n, 'curioso');
         break;
       }
@@ -803,7 +815,9 @@ const NPCs = (() => {
         girar(n, rumoAte(n, j), 5, dt);
         if (d > 4.5 && d < 12) andar(S, n, j, N.andar * .6, dt, w, rumoAte(n, j));
         if (d < 8 && n.viuAgora){ n.paciencia -= dt * (d < 4 ? 1.4 : 1); if (n.paciencia < N.desconfia * .5 && !n.avisouSaia){ n.avisouSaia = true; fala(S, n, 'Vá embora! Último aviso.', 2.4, 'voz'); } }
-        if (d < 2.1 || n.paciencia <= 0){ n.avisouSaia = false; virarHostil(S, n.fac, 'paciencia'); fala(S, n, 'Eu avisei!', 1.4, 'voz'); reagirA(S, n, 'eu', j, w); memoria(n, 'eu').sabe = true; avisar(S, n, 'eu', j, w, false); }
+        /* quem já tinha mandado você embora parte para cima sozinho: a facção inteira não muda */
+        if (n.rancor && (d < 2.1 || n.paciencia <= 0)){ n.avisouSaia = false; provocar(S, n, j, .9); fala(S, n, 'Eu avisei!', 1.4, 'voz'); }
+        else if (d < 2.1 || n.paciencia <= 0){ n.avisouSaia = false; virarHostil(S, n.fac, 'paciencia'); fala(S, n, 'Eu avisei!', 1.4, 'voz'); reagirA(S, n, 'eu', j, w); memoria(n, 'eu').sabe = true; avisar(S, n, 'eu', j, w, false); }
         else if (d > 12){ n.avisouSaia = false; fala(S, n, 'E não volte.', 1.6, 'voz'); memoria(n, 'eu').v = 0; muda(n, 'voltando'); }
         break;
       }
@@ -1046,5 +1060,5 @@ const NPCs = (() => {
     avisando:'avisando o grupo', avancando:'cercando o último lugar visto', procurando:'procurando', operando:'operando drone', combate:'em luta', preparando:'vai golpear', arremessando:'arremessando no drone', atacando:'golpeando', recuperando:'em luta', mirando:'MIRANDO', cambaleando:'cambaleou', pulando:'pulando', preso:'preso na armadilha', derrubado:'derrubado', levantando:'levantando', socorrendo:'indo soltar um companheiro', estranhando:'estranhando você', cobrando:'COBRANDO O BRASÃO', ferido:'ferido, pedindo ajuda', cliente:'pedindo ajuda', morto:'caído'};
   const emAlerta = n => !['folga', 'estranhando', 'cobrando', 'rotina', 'curioso', 'investigando', 'voltando', 'desconfiado', 'operando', 'ferido', 'cliente', 'morto'].includes(n.estado);
 
-  return {EM_GUERRA, cauteloso, fortalecer, defender, inimigos, dentroDaArea, patrulha, soltarDrone, COM_DRONE, alcanceDe, aberturaDe, responderBrasao, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta};
+  return {EM_GUERRA, cauteloso, fortalecer, defender, inimigos, dentroDaArea, patrulha, soltarDrone, COM_DRONE, alcanceDe, aberturaDe, responderBrasao, provocar, relacaoDe:rel, enganado, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta};
 })();

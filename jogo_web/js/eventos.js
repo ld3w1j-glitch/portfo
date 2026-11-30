@@ -9,6 +9,11 @@ const Eventos = (() => {
   if (typeof NPCCena !== 'object' || !NPCCena) return null;
   const $ = id => document.getElementById(id);
   const F = EVENTOS_FALAS;
+  const car = () => typeof Carisma === 'object' && Carisma ? Carisma : null;
+  const CF = typeof CARISMA_FALAS === 'object' ? CARISMA_FALAS : null;
+  /* o que cada facção dá a mais quando se consegue melhorar a paga (provisório) */
+  const PAGA_A_MAIS = {mandu:{tipo:'agua', n:1}, tropeiros:{tipo:'lata', n:1}, asfalto:{tipo:'sucata', n:2}, serra:{tipo:'pregos', n:2}, safra:{tipo:'fruta', n:2}, viralatas:{tipo:'fita', n:1}, mantiqueira:{tipo:'bandagem', n:1}};
+  const TONS_DO = {confianca:['amistoso', 'direto', 'esperto'], verdade:['amistoso', 'direto', 'duro'], mais:['amistoso', 'esperto', 'duro'], destino:['amistoso', 'direto', 'esperto']};
   const N = {longeMin:12, longeMax:22, conversa:2.0, testemunha:18, zumbis:3, madeira:3, prazoMadeira:300, prazoToras:480, golpeTraicao:18};
   const CFG = {intervalo:90, sumir:30, tarefas:3, traicao:'chance', tipo:'acaso', auto:true};
   const LIMITE = {intervalo:[10, 1800], sumir:[26, 60], tarefas:[2, 10]};
@@ -125,7 +130,7 @@ const Eventos = (() => {
       const p = pontoLivre(q.x, q.z, 9, 14, c => longeDe(c) > 11);
       if (p){ const o = NPCs.novo(S(), {fac, papel:i ? 'olheiro' : 'chefe', x:p.x, z:p.z, rumo:Math.atan2(p.x - q.x, p.z - q.z), armas:'perto'}); o.evento = true; o.relacao = 'amiga'; grupo.push(o); }     /* deixam você chegar */
     }
-    ev = {tipo:M.obj, M, fac, n, grupo, fase:'chamando', grito:0, destino:null, zumbis:[], rivais:[], marcos:[], objeto:null, onda:0, espera:0, quantos:M.q || 1, postura:'neutro', trai:false, perguntou:new Set(), incomodo:0, prazo:0};
+    ev = {tipo:M.obj, M, fac, n, grupo, fase:'chamando', grito:0, destino:null, zumbis:[], rivais:[], marcos:[], objeto:null, onda:0, espera:0, quantos:M.q || 1, postura:'neutro', trai:false, perguntou:new Set(), tentou:new Set(), incomodo:0, confianca:0, extra:false, decidido:false, avisado:false, prazo:0};
     NPCCena.atualizarPainel(); NPCCena.gancho.posar(1);
     if (prog()?.sabe('eletronica')) f().api.aviso('No rádio: chamado de ' + (M.recruta ? 'alguém sem lado' : NPCs.nomeDaFaccao(fac)) + ' a ' + Math.round(longeDe(n)) + ' m', 3.4);
     return ev;
@@ -161,7 +166,9 @@ const Eventos = (() => {
     if (CFG.traicao === 'nunca' || ev.M?.recruta) return 0;
     if (CFG.traicao === 'sempre') return 1;
     const mult = ev.postura === 'discordo' ? 2.1 : ev.postura === 'concordo' ? .45 : 1;
-    return preso(F.faccoes[ev.fac].chanceDeTraicao * mult + ev.incomodo, 0, .9);
+    /* quem fala bem é traído menos; quem irritou, mais */
+    const c = car()?.nivel(ev.fac) ?? 5, pelaFala = preso(1 - (c - 5) * .05, .75, 1.25);
+    return preso(F.faccoes[ev.fac].chanceDeTraicao * mult * pelaFala + ev.incomodo + (ev.n?.humor?.irrit || 0) * .06 - (ev.confianca || 0), 0, .9);
   }
   function trair(quem, deSurpresa){
     const x = F.faccoes[ev.fac], api = f().api, m = f().mundo();
@@ -189,18 +196,31 @@ const Eventos = (() => {
     const nota = s => NPCCena.ateOnde({x:mx, z:mz}, 1.2, {x:mx - dz / k * 2.7 * s, z:mz + dx / k * 2.7 * s}, 1.7);
     return nota(1) >= nota(-1) ? 1 : -1;
   }
-  function abrirConversa(com, no){
+  function abrirConversa(com, no, papo = null){
     const api = f().api, jog = eu();
     let dx = jog.x - com.x, dz = jog.z - com.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
     const p = {x:com.x + dx * 1.3, z:com.z + dz * 1.3}; if (!NPCCena.livre(p.x, p.z)){ p.x = jog.x; p.z = jog.z; }
     Arena.irPara(p.x, p.z, Math.atan2(com.x - p.x, com.z - p.z)); jog.olha = com.estado === 'ferido' ? -.45 : -.1; com.rumo = Math.atan2(p.x - com.x, p.z - com.z); com.balao = null;
     api.parar(); document.exitPointerLock?.(); Estande.esconderArma(true);
-    conversa = {com, no, jogador:'escuta', t:0, cena:null, lado:ladoDaCamera(p, com)};
+    conversa = {com, no, jogador:'escuta', t:0, cena:null, lado:ladoDaCamera(p, com), papo, dito:papo?.inicio};
     aviso(null); mostrarNo();
   }
   function fecharConversa(){
+    const papo = conversa?.papo, com = conversa?.com;
+    if (com?.gesto?.dono === 'conversa') com.gesto = null;
     conversa = null; falar(null); Estande.esconderArma(false); eu().olha = -.06;
     if (typeof Partida === 'object' && Partida.cheia() && !f().mundo().jog.morto) Partida.travar();
+    papo?.fim();
+  }
+  /* uma conversa fora dos eventos (papo.js): mesma caixa, mesma câmera, os botões vêm de lá */
+  function abrirPapo(com, papo){ if (conversa) return false; abrirConversa(com, 'papo', papo); return true; }
+  /* um passo para trás: quem conversava fica a esta distância, e dá tempo de ir embora */
+  function recuar(com, d = 3.6){
+    const jog = eu(), a = Math.atan2(jog.x - com.x, jog.z - com.z);
+    for (const r of [d, d * .8, d * .6]) for (const g of [0, .6, -.6, 1.2, -1.2]){
+      const p = {x:com.x + Math.sin(a + g) * r, z:com.z + Math.cos(a + g) * r};
+      if (NPCCena.livre(p.x, p.z)){ Arena.irPara(p.x, p.z, Math.atan2(com.x - p.x, com.z - p.z)); return; }
+    }
   }
   const dizer = (t, reacao = 'fala') => { conversa.com.reacaoE = reacao; conversa.dito = t; };
 
@@ -218,20 +238,112 @@ const Eventos = (() => {
     lista.push(['ganho', 'E o que eu ganho ajudando?', () => texto(M.gan) + ' Brasão, só depois de você provar mais de uma vez que é de confiança.']);
     return lista.filter(([id]) => !q.has(id));
   }
+  /* ---- carisma na conversa ---- */
+  const nivelAqui = n => car()?.nivel(n.civil ? null : n.fac) ?? 5;
+  const doCarisma = (frases, n, reserva) => car() && frases ? car().dito(frases, nivelAqui(n)) : reserva;
+  const assuntoLivre = id => !ev.tentou.has(id) && (id === 'confianca' || id === 'verdade' && !ev.M.recruta && ev.perguntou.has('aconteceu') || id === 'mais' && !ev.M.recruta && ev.perguntou.has('ganho'));
+  const irPara = no => { conversa.no = no; mostrarNo(); };
+  /* a resposta caiu mal: mostra no corpo; sem paciência, a conversa acaba. Devolve true quando acabou */
+  function caiuMal(n, degrau){
+    const K = car(); if (n.estado === 'cliente') K.gesto(n, K.GESTO_DO_DEGRAU[degrau]);
+    if (degrau < 3) return false;
+    rompeu(n, K.desfecho(n)); return true;
+  }
+  function rompeu(quem, como){
+    const K = car(), fac = ev.fac, grupo = ev.grupo;
+    fecharConversa();
+    for (const o of grupo) if (o !== quem && o.relacao === 'amiga' && !o.civil) o.relacao = null;
+    if (como === 'ataca'){
+      quem.vida = Math.max(quem.vida, quem.estado === 'ferido' ? 45 : 90); quem.sombra.vida = quem.vida;
+      K.brigar(quem); soltarGente();
+      cartao(fac, 'A conversa virou briga', 'Só quem está ali partiu para cima. Dá para fugir, e eles se acalmam; se você matar alguém, a facção vira hostil.', false);
+      encerrar('brigou', true);
+    } else {
+      soltarGente(); K.expulsar(quem); recuar(quem, 4);
+      cartao(fac, 'Você foi dispensado', quem.civil ? 'A pessoa desistiu de pedir ajuda.' : 'A tarefa se perdeu. Se insistir em ficar por perto, a paciência acaba de vez.', false);
+      encerrar('expulso', true);
+    }
+  }
+  function perguntar(id, resposta){
+    const n = conversa.com, K = car();
+    ev.perguntou.add(id); conversa.jogador = id === 'errado' ? 'nega' : 'escuta'; conversa.t = 0;
+    let antes = '';
+    if (K?.tropecou(n)){
+      const d = K.irritar(n); if (caiuMal(n, d)) return;
+      f().api.aviso(CF.tropeco, 2); antes = K.falaDe(n, d === 2 ? 'limite' : 'ruim') + ' ';
+    } else if (K && nivelAqui(n) >= 8 && Math.random() < .35) antes = K.falaDe(n, 'gosta') + ' ';
+    dizer(antes + resposta()); mostrarNo();
+  }
+  function tentarAssunto(id, tom){
+    const n = conversa.com, K = car(), A = CF.assuntos[id];
+    ev.tentou.add(id); conversa.t = 0; conversa.jogador = tom === 'duro' ? 'nega' : 'escuta'; conversa.no = 'conversa';
+    const r = K.tentar(n, id, tom);
+    if (!r.ok){
+      if (id === 'verdade') ev.incomodo += .05;
+      const d = K.irritar(n, {tom}); if (caiuMal(n, d)) return;
+      dizer(K.falaDe(n, d === 2 ? 'limite' : 'ruim') + ' ' + A.nao); mostrarNo(); return;
+    }
+    if (id === 'confianca'){ ev.confianca = .15; K.acalmar(n, 1); dizer(A.deu); }
+    else if (id === 'mais'){ ev.extra = true; dizer(A.deu); }
+    else {
+      /* arrancou a verdade: a decisão sobre trair é tomada agora, e ele conta */
+      ev.decidido = true; ev.trai = Math.random() < chanceDeTraicao();
+      if (!ev.trai) dizer(A.nada);
+      else if (r.carisma >= 8 && CFG.traicao !== 'sempre'){ ev.trai = false; dizer(A.desiste); }
+      else { ev.avisado = true; dizer(A.conta); }
+    }
+    mostrarNo();
+  }
+  function pedirDesculpa(){
+    const n = conversa.com, K = car(), A = CF.assuntos.desculpa;
+    conversa.t = 0; conversa.jogador = 'acena'; n.desculpou = true;
+    if (K.tentar(n, 'desculpa', 'amistoso').ok){ K.acalmar(n, 1); K.gesto(n, null); dizer(A.deu); }
+    else {
+      let d = K.degrau(n);
+      if (nivelAqui(n) <= 2){ d = K.irritar(n); if (caiuMal(n, d)) return; }
+      dizer(A.nao);
+    }
+    mostrarNo();
+  }
+  function convencerDestino(tom){
+    const n = conversa.com, K = car(), A = CF.assuntos.destino;
+    conversa.t = 0;
+    if (K.tentar(n, 'destino', tom).ok){ conversa.no = 'entregar'; conversa.jogador = 'acena'; dizer(A.deu + ' ' + falaDeEntrega(), 'entrega'); mostrarNo(); return; }
+    const d = K.irritar(n, {tom}); if (caiuMal(n, d)) return;
+    conversa.jogador = 'nega'; dizer(K.falaDe(n, d === 2 ? 'limite' : 'ruim') + ' ' + A.nao); mostrarNo();
+  }
+
   function mostrarNo(){
-    const no = conversa.no, com = conversa.com, x = F.faccoes[ev.fac], M = ev.M;
+    const no = conversa.no, com = conversa.com, K = car();
     const botoes = [];
-    const botao = (rotulo, faz, tipo) => botoes.push({rotulo, faz:() => { if (conversa && !conversa.cena) faz(); }, tipo});
+    const botao = (rotulo, faz, tipo, chance) => botoes.push({rotulo, faz:() => { if (conversa && !conversa.cena) faz(); }, tipo, chance});
+    const mostrar = () => falar(quemFala(com), conversa.dito, botoes.map((b, i) => ({...b, rotulo:(i + 1) + '. ' + b.rotulo})));
+    if (conversa.papo){ conversa.papo.montar(botao, no); return mostrar(); }
+    const x = F.faccoes[ev.fac], M = ev.M, c = nivelAqui(com);
+    const chanceDe = (assunto, tom) => K ? K.chance(assunto, tom, K.ctxDe(com)) : undefined;
+    const desculpa = () => { if (K && K.degrau(com) > 0 && !com.desculpou) botao('🙏 ' + doCarisma(CF.assuntos.desculpa.abre, com, 'Desculpa.'), pedirDesculpa, 'ajuda', chanceDe('desculpa', 'amistoso')); };
     if (no === 'conversa'){
-      for (const [id, rotulo, resposta] of perguntas()) botao(rotulo, () => { ev.perguntou.add(id); conversa.jogador = id === 'errado' ? 'nega' : 'escuta'; conversa.t = 0; dizer(resposta()); mostrarNo(); });
+      /* duas perguntas de cada vez (as outras vão aparecendo), para caber nas teclas 1 a 9 */
+      for (const [id, rotulo, resposta] of perguntas().slice(0, 2)) botao(doCarisma(CF?.perguntas[id], com, rotulo), () => perguntar(id, resposta));
+      if (K && ['confianca', 'verdade', 'mais'].some(assuntoLivre)) botao('🗣 Convencer ou insistir…', () => irPara('assuntos'));
       const faz = texto(M.ac);
+      const aceite = (postura, reserva) => (K ? K.dito(CF.aceitar[postura], c) : reserva).replace('{faz}', faz);
       if (ev.perguntou.has('causa')){
-        botao(`Faz sentido o que vocês defendem. Vou ${faz}.`, () => aceitar('concordo'), 'ajuda');
-        botao(`Não concordo com vocês. Mas vou ${faz}.`, () => aceitar('discordo'), 'ajuda');
+        botao(aceite('concordo', `Faz sentido o que vocês defendem. Vou ${faz}.`), () => aceitar('concordo'), 'ajuda');
+        botao(aceite('discordo', `Não concordo com vocês. Mas vou ${faz}.`), () => aceitar('discordo'), 'ajuda', M.recruta ? undefined : chanceDe('discordo', 'direto'));
       }
-      botao(`Vou ${faz}. A conversa fica pra depois.`, () => aceitar('neutro'), 'ajuda');
-      if (ev.tipo === 'ferido') botao('Executar.', () => { conversa.no = 'confirmar'; conversa.jogador = 'aponta'; conversa.t = 0; dizer(ev.perguntou.has('causa') ? 'Não… eu te contei no que eu acredito. Vai me matar por isso?' : 'Não… espera… não faz isso!', 'medo'); mostrarNo(); }, 'perigo');
-      botao('Agora não. (ir embora)', () => cenaDe('sair'));
+      botao(aceite('neutro', `Vou ${faz}. A conversa fica pra depois.`), () => aceitar('neutro'), 'ajuda');
+      if (ev.tipo === 'ferido') botao('Executar.', () => { conversa.no = 'confirmar'; conversa.jogador = 'aponta'; conversa.t = 0; K?.gesto(com, null); dizer(ev.perguntou.has('causa') ? 'Não… eu te contei no que eu acredito. Vai me matar por isso?' : 'Não… espera… não faz isso!', 'medo'); mostrarNo(); }, 'perigo');
+      desculpa();
+      botao(doCarisma(CF?.sair, com, 'Agora não. (ir embora)'), () => cenaDe('sair'));
+    } else if (no === 'assuntos'){
+      for (const id of ['confianca', 'verdade', 'mais']) if (assuntoLivre(id)) botao(doCarisma(CF.assuntos[id].abre, com), () => { conversa.assunto = id; irPara('tom'); });
+      desculpa();
+      botao('↩ Voltar', () => irPara('conversa'));
+    } else if (no === 'tom'){
+      const id = conversa.assunto, A = CF.assuntos[id];
+      for (const tom of TONS_DO[id]) botao(K.TONS[tom] + ': “' + doCarisma(A[tom], com) + '”', () => tentarAssunto(id, tom), tom === 'duro' ? 'perigo' : undefined, chanceDe(id, tom));
+      botao('↩ Voltar', () => irPara('assuntos'));
     } else if (no === 'confirmar'){
       botao('Executar.', () => cenaDe('executar'), 'perigo');
       botao('Baixar a arma e voltar a conversar.', () => { conversa.no = 'conversa'; conversa.jogador = 'escuta'; dizer('…Obrigado. Escuta, eu ainda preciso de ajuda.', 'pede'); mostrarNo(); });
@@ -240,13 +352,17 @@ const Eventos = (() => {
       else botao('Chegar perto e aceitar o que ele oferece.', () => resolver(false), 'ajuda');
       botao('Manter distância, com a mão na arma.', () => resolver(true, M.escolha?.[0]));
     } else if (no === 'destino'){
-      botao('Da parte de quem mandou. Está fechado.', () => { conversa.no = 'entregar'; conversa.jogador = 'acena'; dizer(falaDeEntrega(), 'entrega'); mostrarNo(); });
+      if (K){
+        for (const tom of TONS_DO.destino) botao(K.TONS[tom] + ': “' + doCarisma(CF.assuntos.destino[tom], com) + '”', () => convencerDestino(tom), 'ajuda', chanceDe('destino', tom));
+        desculpa();
+        botao('Recuar e tentar daqui a pouco.', () => { fecharConversa(); ev.adiar = 7; recuar(com, 3.2); });
+      } else botao('Da parte de quem mandou. Está fechado.', () => { conversa.no = 'entregar'; conversa.jogador = 'acena'; dizer(falaDeEntrega(), 'entrega'); mostrarNo(); });
     } else if (no === 'cobrar'){
       botao('Ainda estou nisso.', () => fecharConversa());
       if (TRAZER.includes(ev.tipo) && quantoTenho() >= ev.quantos) botoes.unshift({rotulo:'Está aqui: ' + oQuePedem() + '.', tipo:'ajuda', faz:() => { if (!conversa || quantoTenho() < ev.quantos) return; consumirPedido(); conversa.no = 'entregar'; conversa.jogador = 'recebe'; dizer(falaDeEntrega(), 'entrega'); mostrarNo(); }});
       botao('Desistir da tarefa.', () => { fecharConversa(); falhar('distancia'); f().api.aviso('Você desistiu da tarefa', 1.8); });
     }
-    falar(quemFala(com), conversa.dito, botoes.map((b, i) => ({...b, rotulo:(i + 1) + '. ' + b.rotulo})));
+    mostrar();
   }
   /* o que ele diz na hora de agradecer: se vai trair, deixa escapar um sinal */
   const falaDeEntrega = () => { const x = F.faccoes[ev.fac]; return (ev.trai ? x.dica + ' ' : '') + (ev.M.fim || (ev.M.recruta ? 'Obrigado de verdade.' : x.obrigado)) + ' Chega mais perto.'; };
@@ -263,15 +379,21 @@ const Eventos = (() => {
     const alvo = ev.fase === 'destino' ? ev.destino : ev.n; if (!alvo) return;
     const M = ev.M;
     if (ev.fase === 'chamando'){ ev.fase = 'conversando'; abrirConversa(alvo, 'conversa'); dizer(texto(M.ab), alvo.estado === 'ferido' ? 'pede' : 'fala'); mostrarNo(); }
-    else if (ev.fase === 'conversando'){ abrirConversa(alvo, 'conversa'); dizer('Voltou. E aí, vai me ajudar?', alvo.estado === 'ferido' ? 'pede' : 'fala'); mostrarNo(); }
+    else if (ev.fase === 'conversando'){ abrirConversa(alvo, 'conversa'); dizer(car()?.degrau(alvo) > 0 ? 'Ah, é você. Vai ajudar ou veio falar besteira?' : 'Voltou. E aí, vai me ajudar?', alvo.estado === 'ferido' ? 'pede' : 'fala'); mostrarNo(); }
     else if (ev.fase === 'destino'){ abrirConversa(alvo, 'destino'); dizer(texto(M.dest || 'Veio da parte de quem? Deixa eu ver.')); mostrarNo(); }
     else if (ev.fase === 'voltar'){ abrirConversa(alvo, 'entregar'); alvo.estado = 'cliente'; dizer(falaDeEntrega(), 'entrega'); mostrarNo(); }
     else if (ev.fase === 'trazer'){ abrirConversa(alvo, 'cobrar'); dizer(quantoTenho() >= ev.quantos ? 'Trouxe?' : 'Preciso de ' + oQuePedem() + '. ' + (ev.tipo === 'toras' ? 'Aqui perto de mim tem ' + quantoTenho() + '.' : 'Você tem ' + quantoTenho() + '.')); mostrarNo(); }
   }
   function aceitar(postura){
-    ev.postura = postura; ev.trai = Math.random() < chanceDeTraicao();
+    /* discordar na cara é arriscado: com carisma baixo soa como ofensa */
+    const K = car(), n = conversa.com; let comoCaiu = null;
+    if (postura === 'discordo' && K && !ev.M.recruta){
+      if (K.tentar(n, 'discordo', 'direto').ok) comoCaiu = CF.discordou.respeita;
+      else { if (caiuMal(n, K.irritar(n, {tom:'direto'}))) return; comoCaiu = CF.discordou.ofende; }
+    }
+    ev.postura = postura; if (!ev.decidido) ev.trai = Math.random() < chanceDeTraicao();
     const x = F.faccoes[ev.fac], M = ev.M;
-    const reacao = M.recruta ? 'Obrigado.' : postura === 'concordo' ? x.concorda : postura === 'discordo' ? x.discorda : 'Beleza. Menos conversa.';
+    const reacao = M.recruta ? 'Obrigado.' : postura === 'concordo' ? x.concorda : postura === 'discordo' ? (comoCaiu || x.discorda) : 'Beleza. Menos conversa.';
     conversa.jogador = postura === 'discordo' ? 'nega' : 'acena'; conversa.t = 0;
     dizer(reacao + ' ' + texto(M.ped));
     cenaDe(ev.tipo === 'ferido' ? 'tratar' : 'comecar');
@@ -286,7 +408,7 @@ const Eventos = (() => {
   function resolver(atento, op){
     const quem = conversa.com, traiu = ev.trai, M = ev.M, fac = ev.fac;
     fecharConversa();
-    if (traiu){ trair(quem, !atento); return; }
+    if (traiu){ trair(quem, !atento && !ev.avisado); return; }      /* quem arrancou a verdade já estava esperando */
     quem.balao = {texto:op?.fala || (atento ? 'Desconfiado, hein? Justo.' : 'Valeu.'), t:op?.fala ? 4 : 2.4};
     if (M.recruta) comu()?.recrutar(M.recruta);
     else if (op?.perde){
@@ -301,6 +423,9 @@ const Eventos = (() => {
     if (M.premio && !op?.perde) for (const p of M.premio) inv()?.receber({...p});
     for (const o of [ev.n, ev.destino].filter(Boolean)) if (NPCs.vivo(o)) o.relacao = op?.perde ? null : 'amiga';
     soltarGente();
+    const aMais = ev.extra && !op?.perde && !M.recruta ? PAGA_A_MAIS[fac] : null;
+    if (aMais) inv()?.receber({...aMais});
+    if (aMais) setTimeout(() => f().api.aviso('Paga a mais, como combinado: ' + aMais.n + '× ' + nomeDoItemDe(aMais.tipo), 3), 3700);
     if (M.cap) f().api.aviso('História ' + NPCs.nomeDaFaccao(fac) + ' · capítulo ' + M.cap + ' concluído: ' + M.titulo, 3.6);
     else if (M.premio && !op?.perde) f().api.aviso('Você ganhou: ' + M.premio.map(p => p.n + '× ' + nomeDoItemDe(p.tipo)).join(', '), 3);
     encerrar('cumpriu', true);
@@ -428,11 +553,14 @@ const Eventos = (() => {
     relogioNaTela();
     if (conversa){
       conversa.t += dt;
-      if (zumbiEmCima() || m.jog.morto){ f().api.aviso('A conversa foi interrompida', 1.6); fecharConversa(); if (ev) ev.adiar = 4; return; }
+      const g = conversa.com.gesto; if (g?.dono === 'conversa' && S().tempo - g.desde > 3) conversa.com.gesto = null;
+      /* fora dos eventos: se quem conversava largou a conversa para se defender, ou caiu, ela acaba */
+      const largou = conversa.papo && (!NPCs.vivo(conversa.com) || conversa.com.estado !== 'cliente');
+      if (zumbiEmCima() || m.jog.morto || largou){ f().api.aviso('A conversa foi interrompida', 1.6); fecharConversa(); if (ev) ev.adiar = 4; return; }
       if (conversa.cena) passoDaCena(dt);
       return;
     }
-    for (const n of S().lista) if (NPCs.vivo(n) && !n.traidor && !n.evento && nivelDe(n.fac) && NPCCena.gancho.vida?.disfarce() !== n.fac && S().relacao[n.fac] === 'amiga' && !saudou.has(n) && longeDe(n) < 7 && NPCCena.ateOnde(n, 1.5, {x:jog.x, z:jog.z}, 1.4) >= 1){
+    for (const n of S().lista) if (NPCs.vivo(n) && !n.traidor && !n.briga && !n.rancor && !n.evento && nivelDe(n.fac) && NPCCena.gancho.vida?.disfarce() !== n.fac && S().relacao[n.fac] === 'amiga' && !saudou.has(n) && longeDe(n) < 7 && NPCCena.ateOnde(n, 1.5, {x:jog.x, z:jog.z}, 1.4) >= 1){
       saudou.add(n); n.balao = {texto:'Esse brasão… é dos nossos.', t:2.6};
     }
     if (!ev){
@@ -544,7 +672,7 @@ const Eventos = (() => {
   let caixa = null, faixa = null, ficha = null, tirarFicha = 0, opcoes = [];
   function montarTela(){
     const tela = document.querySelector('.tela');
-    caixa = document.createElement('div'); caixa.id = 'conversa'; caixa.hidden = true; caixa.innerHTML = '<b></b><p></p><div></div>';
+    caixa = document.createElement('div'); caixa.id = 'conversa'; caixa.hidden = true; caixa.innerHTML = '<b></b><span class="humor"></span><p></p><div></div>';
     faixa = document.createElement('button'); faixa.type = 'button'; faixa.id = 'avisoEvento'; faixa.hidden = true;
     faixa.addEventListener('click', () => { faixa.blur(); if (aoAlcance()){ ev.adiar = 0; comecarConversa(); } });
     ficha = document.createElement('div'); ficha.id = 'cartaoBrasao'; ficha.hidden = true;
@@ -554,8 +682,15 @@ const Eventos = (() => {
     if (!caixa) return;
     caixa.hidden = !quem; opcoes = botoes || []; document.body.classList.toggle('conversando', !!conversa);
     if (!quem) return;
-    caixa.children[0].textContent = quem; caixa.children[1].textContent = texto_;
-    caixa.children[2].replaceChildren(...opcoes.map(o => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.rotulo; if (o.tipo) b.className = o.tipo; b.addEventListener('click', () => { b.blur(); o.faz(); }); return b; }));
+    caixa.querySelector('b').textContent = quem; caixa.querySelector('p').textContent = texto_;
+    /* o carisma e o humor de quem ouve (nas conversas que dependem disso) */
+    const faixa_ = conversa && car() ? car().estado(conversa.com) : null, linha = caixa.querySelector('.humor');
+    linha.hidden = !faixa_; if (faixa_){ linha.textContent = faixa_.texto + (faixa_.dica ? ' · ' + faixa_.dica : ''); linha.dataset.degrau = faixa_.degrau; }
+    caixa.querySelector('div').replaceChildren(...opcoes.map(o => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = o.rotulo; if (o.tipo) b.className = o.tipo;
+      if (o.chance !== undefined){ const s = document.createElement('small'); s.textContent = o.chance + '%'; s.className = o.chance >= 65 ? 'boa' : o.chance >= 40 ? 'media' : 'ruim'; b.append(' ', s); }
+      b.addEventListener('click', () => { b.blur(); o.faz(); }); return b;
+    }));
     caixa.scrollTop = 0;
   }
   function aviso(a){
@@ -579,6 +714,8 @@ const Eventos = (() => {
   estilo.textContent = `#conversa{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:min(660px,calc(100% - 16px));background:rgba(17,17,20,.93);color:#f5f5ef;border-top:4px solid var(--laranja);padding:10px 12px;z-index:6;font:14px Inter,system-ui,sans-serif;max-height:60%;overflow:auto}
     #conversa b{display:block;color:var(--laranja);font-size:12px;text-transform:uppercase;letter-spacing:.04em}#conversa p{margin:4px 0 7px;font-size:14.5px;line-height:1.34}
     #conversa div{display:grid;grid-template-columns:1fr 1fr;gap:4px}@media(max-width:560px){#conversa div{grid-template-columns:1fr}}
+    #conversa .humor{display:block;font-size:11.5px;color:#b9d9ff;margin-top:2px}#conversa .humor[data-degrau="1"]{color:#ffd35c}#conversa .humor[data-degrau="2"],#conversa .humor[data-degrau="3"]{color:#ff8a7e;font-weight:800}#conversa .humor[hidden]{display:none}
+    #conversa button small{display:inline-block;font-size:10.5px;font-weight:800;padding:0 4px;color:#101114}#conversa button small.boa{background:#7fd69b}#conversa button small.media{background:#ffd35c}#conversa button small.ruim{background:#ff8a7e}
     #conversa div button{width:100%;text-align:left;background:#2a2a30;color:#fff;border:1px solid rgba(255,255,255,.22);padding:5px 8px;font:700 12px/1.25 Inter,system-ui,sans-serif;cursor:pointer}
     #conversa div button:hover{background:var(--laranja);color:#17171a}#conversa div button.ajuda{border-color:#35c768}#conversa div button.perigo{border-color:#e0453a;color:#ffb3ab}#conversa div button.perigo:hover{background:#c8332a;color:#fff}
     #avisoEvento{position:absolute;left:50%;top:104px;transform:translateX(-50%);z-index:3;background:rgba(23,23,26,.88);color:#fff;border:1px solid #e8b81e;padding:7px 13px;font:800 13px Inter,system-ui,sans-serif;white-space:nowrap;cursor:default}
@@ -630,6 +767,8 @@ const Eventos = (() => {
   montarTela(); montarPainel(); aplicarBrasoes();
   NPCCena.gancho.eventos = gancho;
   NPCCena.gancho.extras.push({desenhar:desenharMarcos});
-  return {TODAS, disponivel, N, CFG, criarEvento, comecarConversa, chanceDeTraicao:(fac, postura) => { const guarda = ev; ev = {fac, postura, incomodo:0}; const c = chanceDeTraicao(); ev = guarda; return c; },
+  const ui = {abrirPapo, fechar:fecharConversa, mostrar:() => { if (conversa) mostrarNo(); }, dizer, irPara, recuar, cartao,
+    jogador:gesto => { if (conversa){ conversa.jogador = gesto; conversa.t = 0; } }, atual:() => conversa};
+  return {TODAS, disponivel, N, CFG, ui, aoAlcance, criarEvento, comecarConversa, chanceDeTraicao:(fac, postura) => { const guarda = ev; ev = {fac, postura, incomodo:0}; const c = chanceDeTraicao(); ev = guarda; return c; },
     estado:() => ({ev, conversa, tarefas:{...tarefas}, resultado:ultimoResultado, opcoes, relogio}), nivelDe, contarTarefa, aplicarBrasoes, definirRelogio:s => { relogio = s; }};
 })();

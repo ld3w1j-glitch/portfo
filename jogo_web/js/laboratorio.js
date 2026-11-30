@@ -19,13 +19,23 @@ const Laboratorio = (() => {
 
   /* ---------------------------------------------------------------- os ajustes */
   const cfg = {fantasma:true, camera:'cima', velocidade:1, guerra:true, noite:false, facA:'asfalto', qtdA:3, facB:'viralatas', qtdB:3, zumbi:'comum', qtdZumbi:5,
-    facTorres:'serra', mistura:'mista', armadilha:'urso', cena:null, bando:'viralatas', atividade:'bola', taticaA:'', taticaB:''};
+    facTorres:'serra', mistura:'mista', armadilha:'urso', facConversa:'asfalto', cena:null, bando:'viralatas', atividade:'bola', taticaA:'', taticaB:''};
   const vida = () => typeof FaccoesVida === 'object' && FaccoesVida ? FaccoesVida : null;
   const MISTURAS = {mista:{nome:'1 fabricada e 2 de sucata', tipos:['fab', 'sucata', 'sucata']}, fab:{nome:'As 3 fabricadas', tipos:['fab', 'fab', 'fab']}, sucata:{nome:'As 3 de sucata', tipos:['sucata', 'sucata', 'sucata']}};
   const NOME_ZUMBI = () => Object.fromEntries(Object.entries(Combate.TIPOS).map(([k, t]) => [k, t.nome]));
 
   /* ---------------------------------------------------------------- os sistemas e como cada um funciona */
   const SISTEMAS = {
+    conversa:{nome:'Conversa e carisma', cor:'#7fd69b', como:() => {
+      if (typeof Carisma !== 'object' || !Carisma) return ['Não carregou.'];
+      const K = Carisma, melhor = (j, sinal) => Object.entries(j.gosto).sort((a, b) => (b[1] - a[1]) * sinal)[0][0];
+      return ['Carisma de 0 a 10: começa em ' + K.N.base + '; sobe com as habilidades de Conversa, com a prática e com o brasão de quem você fala. Arma na mão, fome, sede, sono e doença baixam. Agora: ' + K.parcelas(null).map(([r, v]) => r.toLowerCase() + ' ' + (v > 0 ? '+' : '') + v).join(', ') + '.',
+        'Chance de cada resposta: a base do assunto, mais ' + K.N.porPonto + '% por ponto de carisma acima de 5 (menos, abaixo), mais ' + K.N.porGosto + '% por grau de gosto da facção, menos ' + K.N.porIrritacao + '% por irritação. Chefe é mais difícil; olheiro, mais fácil.',
+        'Com carisma 3 ou menos, as falas saem atrapalhadas e até uma pergunta simples pode cair mal.',
+        'Resposta ruim irrita: atravessado, no limite e acabou. Aí a pessoa expulsa ou ataca. Quem briga é só quem está ali; dá para fugir.',
+        'Gosto (funciona / vai mal): ' + NPCs.IDS.map(id => nomeCurto(id) + ' ' + K.TONS[melhor(K.JEITOS[id], 1)] + ' / ' + K.TONS[melhor(K.JEITOS[id], -1)]).join('; ') + '.',
+        'Chance de partir para a briga quando a paciência acaba, com o carisma de agora: ' + NPCs.IDS.map(id => nomeCurto(id) + ' ' + Math.round(K.chanceDeAtaque({fac:id}) * 100) + '%').join(' · ') + '.'];
+    }, ajuste:'chances, paciência e pavio de cada facção, falas, o que dá ou tira carisma'},
     zumbis:{nome:'Zumbis', cor:'#e0453a', como:() => [
       'Vagam até verem alguém de perto (3,2 m para qualquer lado, ou 13 m à frente). Aí perseguem a pessoa mais perto: você ou um NPC.',
       'Barulho (gerador, torreta, grito) só ACORDA quem está vagando: ele passa a perseguir a pessoa mais perto, não vai até o barulho. Quem puxa o zumbi para um ponto é a isca.',
@@ -151,6 +161,7 @@ const Laboratorio = (() => {
     const zs = m.zumbis.filter(Combate.vivo), ns = S().lista.filter(NPCs.vivo), A = posto();
     const porFac = [...new Set(ns.map(n => n.fac))].map(fac => nomeCurto(fac) + ' ' + conta(ns, n => n.fac === fac));
     const linha = {
+      conversa:(() => { if (typeof Carisma !== 'object' || !Carisma) return '—'; const u = Carisma.ultima(); return 'carisma ' + Carisma.nivel(null) + ' de 10' + (u ? ' · última resposta: ' + (u.tom ? Carisma.TONS[u.tom].toLowerCase() : u.assunto) + ', ' + u.chance + '%, ' + (u.ok ? 'deu certo' : 'deu errado') : ' · ninguém conversou ainda'); })(),
       zumbis:zs.length ? zs.length + ' de pé · ' + conta(zs, z => ['perseguindo', 'preparando', 'atacando', 'agarrando', 'recuperando'].includes(z.estado)) + ' atacando ou perseguindo · ' + conta(zs, z => z.estado === 'atraido') + ' na isca' : 'nenhum em campo',
       npcs:ns.length ? porFac.join(' · ') + ' · em luta: ' + conta(ns, n => ['combate', 'preparando', 'atacando', 'recuperando', 'mirando'].includes(n.estado)) + ' · fugindo ou escondidos: ' + conta(ns, n => ['susto', 'fugindo', 'abrigado'].includes(n.estado)) : 'nenhum em campo',
       torretas:A ? (!(A.vida > 0) ? 'sem energia (gerador destruído)' : !A.painel ? 'desligadas pelo painel' : A.torres.map(T => ({vigiando:'vigiando', detectando:'reconhecendo', alerta:'ATIRANDO', procurando:'procurando', embaralhada:'embaralhada', reiniciando:'reiniciando', desligada:'desligada'})[T.estado]).join(' · ')) : '—',
@@ -308,11 +319,37 @@ const Laboratorio = (() => {
       montar(){ painelDoPosto(false); porNPCs('tropeiros', 3, {x:8, z:1.5}, {x:-8, z:1.5}); porNPCs('asfalto', 5, {x:-8.8, z:1.5}, {x:8, z:1.5}); porNPCs('asfalto', 1, {x:-8.8, z:4.5}, {x:8, z:1.5}); vida().taticaDe('tropeiros', 'circulo'); vida().taticaDe('asfalto', 'linha'); }},
   });
 
+  /* ---- conversa e carisma: aqui você anda e fala (a câmera é a sua e ninguém está "só observando") */
+  const naConversa = () => { cfg.guerra = false; painelDoPosto(false); cfg.fantasma = false; cfg.camera = 'jogador'; S().guerra = false; };
+  /* põe uma pessoa num ponto certo, olhando para você */
+  function porNaFrente(fac, ondeEle, ondeEu){
+    const [n] = porNPCs(fac, 1, ondeEle, ondeEu); if (!n) return null;
+    const rumo = Math.atan2(ondeEu.x - ondeEle.x, ondeEu.z - ondeEle.z);
+    Object.assign(n, {x:ondeEle.x, z:ondeEle.z, rumo, posto:{x:ondeEle.x, z:ondeEle.z, rumo}, quer:{x:ondeEle.x, z:ondeEle.z}, espera:60});
+    return n;
+  }
+  const euEm = (p, olhando) => Arena.irPara(p.x, p.z, Math.atan2(olhando.x - p.x, olhando.z - p.z));
+  const facDaConversa = () => nomeCurto(cfg.facConversa);
+  Object.assign(CENAS, {
+    guarda:{grupo:'conversa', nome:'Guarda desconfiado: “Parado! Quem é você?”', sistemas:['conversa', 'npcs'],
+      conta:'Um guarda da facção escolhida (em Ajustes) desconfia de você. Aperte E, ou toque no botão verde ou vermelho, e responda. Se demorar ou chegar muito perto, a paciência acaba.',
+      observe:['a porcentagem de cada jeito de falar', 'o corpo dele mostrando o humor', 'errando até o fim: expulsão ou briga', 'compare com o carisma fixado em 1 e em 9'],
+      montar(){ naConversa(); const eu_ = {x:0, z:-2}, ele = {x:0, z:3.4}; euEm(eu_, ele); porNaFrente(cfg.facConversa, ele, eu_); S().relacao[cfg.facConversa] = 'desconfiada'; }},
+    puxar:{grupo:'conversa', nome:'Puxar conversa com gente em paz', sistemas:['conversa', 'npcs'],
+      conta:'Duas pessoas da facção escolhida estão em paz com você. Chegue perto, olhando para uma, e aperte E: cumprimentar, perguntar da área, pedir água ou comida, ou provocar.',
+      observe:['as falas mudando conforme o carisma', 'o que ele conta da área bate com o que está no pátio', 'provocando duas vezes: o que acontece com cada facção'],
+      montar(){ naConversa(); const eu_ = {x:0, z:-1}, ele = {x:0, z:1.2}; euEm(eu_, ele); porNaFrente(cfg.facConversa, ele, eu_); porNaFrente(cfg.facConversa, {x:3.2, z:2.6}, eu_); S().relacao[cfg.facConversa] = 'amiga'; porZumbis('comum', 1, {x:-13, z:-14}); }},
+    pedido:{grupo:'conversa', nome:'Pedido de ajuda com entrega (evento)', sistemas:['conversa', 'npcs'],
+      conta:'Alguém da facção escolhida chama você para levar um pacote. Pergunte, tente convencer ou insistir, aceite e, na entrega, convença quem recebe.',
+      observe:['“Convencer ou insistir”: ganhar confiança, arrancar a verdade e pedir paga a mais', 'discordar da causa com carisma baixo e alto', 'se arrancar a verdade, ele avisa da traição antes'],
+      montar(){ naConversa(); const eu_ = {x:0, z:-6}; euEm(eu_, P.meio); S().relacao[cfg.facConversa] = 'desconfiada'; if (typeof Eventos === 'object') setTimeout(() => { if (cfg.cena === 'pedido' && !Eventos.criarEvento('entrega', cfg.facConversa)) f().api.aviso('Não achei lugar para o pedido: toque no botão da cena de novo', 2.4); }, 400); }},
+  });
+
   function rodarCena(id){
     const C = CENAS[id]; if (!C) return;
     soltarJogo(); limpar(); padroes(); cfg.cena = id; cfg.camera = 'cima'; recentrar();
     C.montar(); S().guerra = cfg.guerra; anotar('Cena montada: ' + C.nome, C.sistemas[0]);       /* a guerra (ou a paz) já vale no primeiro quadro */
-    aba = 'explica'; if (estreita()) aberto = false;
+    aba = 'explica'; if (estreita() || C.grupo === 'conversa') aberto = false;       /* na conversa, o menu sai da frente */
     desenhar(); aplicarCamera();
   }
 
@@ -388,7 +425,7 @@ const Laboratorio = (() => {
 
   function abaCenas(){
     const lista = [el('p', 'nota', 'Cada botão limpa o pátio e monta uma situação. Depois a explicação aparece sozinha.')];
-    for (const [bloco, nomeDoBloco] of [['facoes', 'Vida e confronto das facções'], ['sistemas', 'Sistemas do jogo']]){
+    for (const [bloco, nomeDoBloco] of [['conversa', 'Conversa e carisma'], ['facoes', 'Vida e confronto das facções'], ['sistemas', 'Sistemas do jogo']]){
       lista.push(titulo(nomeDoBloco));
       for (const [id, C] of Object.entries(CENAS)){
         if ((C.grupo || 'sistemas') !== bloco) continue;
@@ -410,6 +447,13 @@ const Laboratorio = (() => {
     l.push(marca('Noite', cfg.noite, noite));
     l.push(marca('Mostrar até onde os NPCs enxergam', $('npcVisao')?.checked, v => { const c = $('npcVisao'); if (c){ c.checked = v; c.dispatchEvent(new Event('change', {bubbles:true})); } }));
     l.push(marca('Mostrar o que os NPCs pensam', $('npcPensa')?.checked, v => { const c = $('npcPensa'); if (c){ c.checked = v; c.dispatchEvent(new Event('change', {bubbles:true})); } }));
+
+    if (typeof Carisma === 'object' && Carisma){
+      l.push(titulo('Conversa e carisma'));
+      l.push(grupoDe(escolha('Facção da conversa', FACS(), cfg.facConversa, v => { cfg.facConversa = v; }), escolha('Carisma', {auto:'do jogo', ...Object.fromEntries(Array.from({length:11}, (_, i) => ['n' + i, String(i)]))}, Carisma.teste() === null ? 'auto' : 'n' + Carisma.teste(), v => { Carisma.fixar(v === 'auto' ? null : Number(v.slice(1))); const s = $('carTeste'); if (s) s.value = v === 'auto' ? 'auto' : v.slice(1); })));
+      l.push(grupoDe(botao('💬 Guarda', () => rodarCena('guarda')), botao('💬 Puxar conversa', () => rodarCena('puxar')), botao('💬 Pedido', () => rodarCena('pedido'))));
+      l.push(el('p', 'nota', 'O carisma fixado aqui vale só no laboratório. Agora, com ' + facDaConversa() + ': ' + Carisma.nivel(cfg.facConversa) + ' de 10.'));
+    }
 
     const V = vida();
     if (V){
@@ -560,6 +604,7 @@ const Laboratorio = (() => {
       body.celular:not(.lab-observando) #labAbrir{top:auto;bottom:46%;left:8px}body.celular:not(.lab-observando) #labLegendas{top:118px}
       body.celular #labLegendas{right:62px}.tela.lab-estreita #labLegendas{right:6px!important}body.drone-fpv #labAbrir,body.drone-fpv #labLegendas,body.drone-fpv #lab{display:none}
       body.menu-aberto #lab,body.menu-aberto #labAbrir{visibility:hidden}
+      body.conversando #lab,body.conversando #labAbrir,body.conversando #labLegendas{visibility:hidden}
       .tela.lab-estreita #lab{left:0;right:0;top:auto;bottom:0;width:100%;height:56%;max-height:calc(100% - 44px)}
       .tela.lab-estreita #labLegendas{left:6px;right:6px;top:46px;width:auto}`;
     document.head.append(estilo);
@@ -592,6 +637,7 @@ const Laboratorio = (() => {
   }
 
   montarTela(); velocidade(1);
+  if (typeof Carisma === 'object' && Carisma) Carisma.ouvir(t_ => anotar(t_, 'conversa'));
   if (vida()){ vida().ouvir(anotar); vida().usarOlho(() => { if (!observando()) return f().api.jog; const o = camera().olho; return {x:o[0], z:o[2]}; }); }
   if (temTorretas()){ Torretas.ouvir(anotar); aplicarTorres(); miras(true, true, true); }
   NPCCena.gancho.extras.push({passo, zerar(){ rotina = null; }});

@@ -41,6 +41,11 @@ const Progressao = (() => {
     automacao:{ramo:'Tecnologia', nome:'Automação de segurança', custo:3, pede:'energia', nivel:5, desc:'Libera o alarme com sensor.'},
     drones:{ramo:'Tecnologia', nome:'Montagem de drones', custo:2, pede:'ferramentas', nivel:3, desc:'Libera montar os mini drones FPV de sucata, o protegido e o de corrida.'},
     drones2:{ramo:'Tecnologia', nome:'Drones de longo alcance', custo:3, pede:'drones', nivel:6, desc:'Libera o mini FPV de longo alcance e o drone FPV grande.'},
+    /* o carisma pesa em todas as conversas (carisma.js) */
+    labia1:{ramo:'Conversa', nome:'Boa conversa', custo:1, desc:'+1 de carisma.', efeito:{carisma:1}},
+    labia2:{ramo:'Conversa', nome:'Jeito com as pessoas', custo:2, pede:'labia1', nivel:3, desc:'Mais 2 de carisma.', efeito:{carisma:2}},
+    calma:{ramo:'Conversa', nome:'Sangue frio', custo:2, pede:'labia1', desc:'Quem conversa com você aguenta uma resposta ruim a mais antes de perder a paciência.', efeito:{calma:1}},
+    leitura:{ramo:'Conversa', nome:'Ler as pessoas', custo:1, desc:'Mostra o jeito de falar que funciona e o que vai mal com cada pessoa.', efeito:{leitura:1}},
     medicina:{ramo:'Raras', nome:'Medicina de campo', custo:3, rara:'medico', desc:'Libera o kit de socorro. Curativos +40% e o remédio cura 30% mais rápido.', efeito:{curativo:.4, medicina:.3}},
     engenharia:{ramo:'Raras', nome:'Engenharia de abrigo', custo:3, rara:'engenheiro', desc:'Tapar e consertar janelas e portas gasta 1 tábua a menos.', efeito:{obra:1}},
     mecanica:{ramo:'Raras', nome:'Mecânica', custo:3, rara:'mecanico', desc:'Suas armas de mão se gastam 40% mais devagar.', efeito:{durabilidade:.4}},
@@ -193,6 +198,10 @@ const Progressao = (() => {
   function conteudo(){
     if (aba === 'habilidades'){
       const lista = [el('p', 'Pontos livres: ' + P.pontos + '. Experiência vem de tarefas, zumbis, árvores, fabricação, pistas e recrutas.', 'nota')];
+      if (typeof Carisma === 'object' && Carisma){
+        const c = Carisma.nivel(null);
+        lista.push(cartao('Carisma ' + c + ' de 10 (' + Carisma.NOME_FAIXA[Carisma.faixaDe(c)] + ')', [[Carisma.parcelas(null).map(([r, v]) => r + ' ' + (v > 0 ? '+' : '') + v).join(' · ')], ['Sobe com as habilidades de Conversa, com a prática (a cada ' + Carisma.N.praticaPorPonto + ' conversas que dão certo, +1, até +' + Carisma.N.praticaMax + ') e com o brasão de quem você fala. Arma na mão, fome, sede, sono e doença atrapalham.']]));
+      }
       let ramo = '';
       for (const [k, h] of Object.entries(HABILIDADES)){
         if (h.ramo !== ramo){ ramo = h.ramo; lista.push(el('h4', ramo === 'Raras' ? 'Raras (professor na comunidade ou livro)' : ramo)); }
