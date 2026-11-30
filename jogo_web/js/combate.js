@@ -86,11 +86,32 @@ const Combate = (() => {
   const noChao = z => z.estado === 'caido' || z.rastejando;
   const evento = (m, tipo, mais = {}) => m.eventos.push({tipo, ...mais});
 
-  /* ---------------------------------------------------------------- barulho e percepção */
+  /* ---------------------------------------------------------------- barulho e percepção
+     Os zumbis só seguem quem eles veem ou ouvem (pedido do usuário: como os NPCs). Sem te ver, vão até onde te
+     viram pela última vez, vasculham em volta e desistem. Todos os números são PROVISÓRIOS */
+  const OLHOS = {alcance:14, agachado:7.5, deitado:3.6, abertura:1.35, colado:2.4, perde:1.5, desiste:11, vagueia:2.4, ouvePasso:3.2, ouveCorrida:9};
   function barulho(m, onde, raio){
-    for (const z of m.zumbis) if (vivo(z) && z.estado === 'vagando' && dist(z, onde) < raio){ z.alvoRumo = rumoAte(z, onde); muda(z, 'alerta', .5 + z.semente * .6); evento(m, 'ronco', {z, tipo2:'ronco'}); }
+    for (const z of m.zumbis){
+      if (!vivo(z) || dist(z, onde) >= raio) continue;
+      if (z.estado === 'vagando'){ z.alvoRumo = rumoAte(z, onde); z.pista = {x:onde.x, z:onde.z}; muda(z, 'alerta', .5 + z.semente * .6); evento(m, 'ronco', {z, tipo2:'ronco'}); }
+      else if (z.estado === 'procurando'){ z.pista = {x:onde.x, z:onde.z}; z.vasculha = null; z.perdido = Math.min(z.perdido || 0, 3); }   /* um barulho novo muda a busca */
+    }
   }
-
+  /* ele está vendo o sobrevivente? A conta com parede é refeita umas cinco vezes por segundo */
+  function enxerga(m, z, p){
+    const d = dist(z, p), alcance = p.deitado ? OLHOS.deitado : p.agachado ? OLHOS.agachado : OLHOS.alcance;
+    if (d > alcance) return false;
+    if (d > (p.deitado ? 1.2 : OLHOS.colado) && Math.abs(angulo(rumoAte(z, p) - z.rumo)) > OLHOS.abertura) return false;
+    if (!m.linha && !m.abrigo) return true;
+    if (!(m.tempo - z.vistoEm < .2)){ z.vistoEm = m.tempo; z.linhaLivre = m.linha ? m.linha(z, p) : m.abrigo.visao(z, p); }
+    return z.linhaLivre !== false;
+  }
+  /* passos perto: correndo, de longe; andando em pé, só bem perto. Abaixado não faz barulho */
+  const ouve = (z, p) => !!p.andando && (p.correndo ? dist(z, p) < OLHOS.ouveCorrida : !p.agachado && !p.deitado && dist(z, p) < OLHOS.ouvePasso);
+  function perder(m, z, onde){
+    z.pista = onde ? {x:onde.x, z:onde.z} : null; z.vasculha = null; z.perdido = 0; z.agarrao = false;
+    muda(z, 'procurando'); evento(m, 'ronco', {z, tipo2:'ronco'});
+  }
   /* segue o caminho do abrigo até um alvo. true = há parede no meio e ele já decidiu o que fazer */
   function peloCaminho(m, z, alvo, agora, qual){
     const guia = m.abrigo ? m.abrigo.guiar(z, alvo, agora, qual) : null; if (!guia) return null;
@@ -319,7 +340,7 @@ const Combate = (() => {
     let quer = 0, rumo = null, giro = z.rastejando ? 1.6 : t.bruto ? 2.2 : 3.4;
     z.travado = Math.max(0, (z.travado || 0) - dt); z.lento = Math.max(0, (z.lento || 0) - dt);
     /* o barulho da isca puxa quem não está em cima do sobrevivente */
-    if (z.estado === 'vagando' || z.estado === 'alerta' || z.estado === 'perseguindo'){
+    if (z.estado === 'vagando' || z.estado === 'alerta' || z.estado === 'perseguindo' || z.estado === 'procurando'){
       const isca = iscaDe(m, z);
       if (isca && !(d < 2.4 && (!m.abrigo || m.abrigo.visao(z, p)))){ z.isca = isca; muda(z, 'atraido'); evento(m, 'ronco', {z, tipo2:'ronco'}); }
     }
@@ -329,13 +350,39 @@ const Combate = (() => {
         z.ronco -= dt;
         if (z.tempo > 2 + z.semente * 3){ z.tempo = 0; z.alvoRumo = angulo(z.rumo + (acaso() - .5) * 2.4); }
         rumo = z.alvoRumo; quer = z.tempo < 1.4 ? .28 : 0; giro = 1;
-        if (!m.jog.morto && (d < 3.2 || d < 13 && Math.abs(angulo(para - z.rumo)) < 1.2)){ muda(z, 'alerta', .4 + z.semente * .5); evento(m, 'ronco', {z, tipo2:'ronco'}); }
+        if (!m.jog.morto && (enxerga(m, z, p) || ouve(z, p))){ z.pista = {x:p.x, z:p.z}; muda(z, 'alerta', .4 + z.semente * .5); evento(m, 'ronco', {z, tipo2:'ronco'}); }
         break;
       case 'alerta':
-        rumo = para; giro = 2.6; if (z.tempo >= z.dura) muda(z, 'perseguindo'); break;
+        rumo = z.pista ? rumoAte(z, z.pista) : para; giro = 2.6;
+        if (!m.jog.morto && (enxerga(m, z, p) || ouve(z, p))) z.pista = {x:p.x, z:p.z};
+        if (z.tempo >= z.dura){
+          if (!m.jog.morto && enxerga(m, z, p)){ z.semVer = 0; z.ultimo = {x:p.x, z:p.z}; muda(z, 'perseguindo'); }
+          else perder(m, z, z.pista);                                   /* só ouviu: vai conferir o lugar */
+        }
+        break;
+      case 'procurando': {
+        z.perdido = (z.perdido || 0) + dt;
+        if (!m.jog.morto && (enxerga(m, z, p) || ouve(z, p))){ z.pista = {x:p.x, z:p.z}; muda(z, 'alerta', .25 + z.semente * .2); break; }
+        if (z.perdido > OLHOS.desiste || !z.pista){ z.pista = null; z.vasculha = null; muda(z, 'vagando'); z.alvoRumo = z.rumo; break; }
+        /* primeiro vai direto ao lugar; chegando, vasculha os arredores */
+        let meta = z.vasculha || z.pista;
+        if (dist(z, meta) < .75 || z.vasculha && z.tempo > z.vasculha.ate){
+          const a = acaso() * 6.283, r = .8 + acaso() * OLHOS.vagueia;
+          meta = z.vasculha = {x:z.pista.x + Math.sin(a) * r, z:z.pista.z + Math.cos(a) * r, ate:z.tempo + 1.6 + acaso()};
+        }
+        const volta = peloCaminho(m, z, meta, m.tempo, 'busca' + (z.vasculha ? 'v' : ''));
+        const forca = z.vasculha ? .34 : .72;
+        if (volta){ rumo = volta.rumo; quer = volta.quer * forca; }
+        else { rumo = rumoAte(z, meta); quer = Math.abs(angulo(rumo - z.rumo)) < 1.1 ? forca : .1; }
+        giro = 2;
+        break;
+      }
       case 'perseguindo': {
         rumo = para;
         if (m.jog.morto){ muda(z, 'vagando'); break; }
+        /* está vendo (ou ouvindo)? Se ficar um instante sem nenhum dos dois, passa a procurar onde te viu */
+        if (m.jog.agarrado || enxerga(m, z, p) || ouve(z, p)){ z.semVer = 0; z.ultimo = {x:p.x, z:p.z}; }
+        else if ((z.semVer = (z.semVer || 0) + dt) > OLHOS.perde){ z.semVer = 0; perder(m, z, z.ultimo || p); break; }
         /* com parede no meio, vai pela entrada mais fácil: porta aberta, janela quebrada ou a barreira mais fraca */
         const volta = m.jog.agarrado ? null : peloCaminho(m, z, p, m.tempo, m.jog.remoto ? 'r' + m.jog.remoto : undefined);
         if (volta){ rumo = volta.rumo; quer = volta.quer; break; }
@@ -518,6 +565,8 @@ const Combate = (() => {
     if (z.estado === 'vagando') bracos(-.12 + s * .1, -.2 - s * .1, -.2, -.3, .1);
     else if (corre > .4) bracos(-.9 - s * .8, -.9 + s * .8, -1.1, -1.1, .15);
     else bracos(-1.18 + Math.sin(t * 2.6) * .13, -1.32 + Math.cos(t * 2.1) * .13);
+    /* te perdeu: anda farejando, a cabeça vai de um lado para o outro */
+    if (z.estado === 'procurando'){ o.cabeca = [-.16 + Math.sin(z.tempo * 2.3) * .08, Math.sin(z.tempo * 1.7 + z.semente * 6) * .62, manco * .14]; bracos(-.34 + s * .08, -.42 - s * .08, -.4, -.5, .12); }
     if (z.estado === 'alerta'){ o.cabeca = [-.3, Math.sin(z.tempo * 14) * .1, manco * .1]; bracos(-.5 - suave(z.tempo / .5) * .6, -.6 - suave(z.tempo / .5) * .6); }
     if (z.estado === 'preparando'){
       /* o aviso: os braços sobem e o corpo vai para trás, tremendo */
@@ -599,5 +648,5 @@ const Combate = (() => {
     return {rot:montarPose(o), tombo, pressa};
   }
 
-  return {J, G, CONDICOES, ETAPAS, condicao, dormir, vagas, ARMAS_PERTO, TIPOS, armaDePerto, criar, novoZumbi, passo, barulho, comecouGolpe, acertar, desgastar, resistencia, cansado, empurrar, esquivar, pisar, lutar, matar, derrubar, ferir, comSobrevivente, vivo, noChao, ZONA, pose, golpearJogador, muda};
+  return {OLHOS, enxerga, J, G, CONDICOES, ETAPAS, condicao, dormir, vagas, ARMAS_PERTO, TIPOS, armaDePerto, criar, novoZumbi, passo, barulho, comecouGolpe, acertar, desgastar, resistencia, cansado, empurrar, esquivar, pisar, lutar, matar, derrubar, ferir, comSobrevivente, vivo, noChao, ZONA, pose, golpearJogador, muda};
 })();

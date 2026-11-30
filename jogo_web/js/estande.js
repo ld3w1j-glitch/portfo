@@ -759,6 +759,13 @@ const Estande = (() => {
       if (!mm.preso && vm.pente) desenhaPente(mm);
       if (mm.cartucho){ desenha(cubo, matriz(mm.cartucho, mm.d.q, [.016, .016, .042]), tom('#D9A636')); desenha(cubo, matriz(aplica(mm.cartucho, mm.d.q, [0, 0, .028]), mm.d.q, [.011, .011, .016]), tom('#B5662F')); }
       gl.uniform1f(U.brilho, .12); desenhaMao(mm.maoD); desenhaMao(mm.e); gl.uniform1f(U.brilho, 0);
+      /* o que se come ou bebe (consumo.js), no espaço da visão */
+      if (mm.item && typeof Itens === 'object' && Itens){ gl.uniform1f(U.brilho, .1); desenha(Itens.malhaDe({tipo:mm.item.tipo}, true), matriz(mm.item.t, mm.item.q, [mm.item.s, mm.item.s, mm.item.s])); gl.uniform1f(U.brilho, 0); }
+      if (mm.colher){
+        const vai = tira(mm.colher.ate, mm.colher.de), L_ = Math.hypot(...vai) || 1;
+        desenha(cubo, matriz(mais(mm.colher.de, vez(vai, .5)), deAte([0, 0, 1], vez(vai, 1 / L_)), [.009, .009, L_]), tom('#B9BEC6'));
+        desenha(cubo, matriz(mm.colher.ate, UM, [.022, .008, .022]), tom(mm.colher.cheia ? '#A86A35' : '#C9CED6'));
+      }
       if (vm.mira && !mm.preso){
         const Mm = matriz(mm.d.t, mm.d.q);
         gl.uniform1f(U.brilho, 1); desenha(vm.mira.solido, Mm); gl.uniform1f(U.brilho, 0);
@@ -1105,6 +1112,7 @@ const Estande = (() => {
     const pes = c.y || 0;
     for (const k of solidos){
       if (k[2] > pes + 1.4 || naCena && k[3] <= pes + .31) continue;
+      if (c.x + raio_ < k[0] || c.x - raio_ > k[1] || c.z + raio_ < k[4] || c.z - raio_ > k[5]) continue;
       const px = preso(c.x, k[0], k[1]), pz = preso(c.z, k[4], k[5]), dx = c.x - px, dz = c.z - pz, d = Math.hypot(dx, dz);
       if (d < raio_ && d > 1e-5){ c.x = px + dx / d * raio_; c.z = pz + dz / d * raio_; }
     }

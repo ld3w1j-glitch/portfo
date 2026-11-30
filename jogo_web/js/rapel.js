@@ -9,7 +9,8 @@ const Rapel = (() => {
     metrosPorPano:.8,        /* quanto cada pano rende */
     minimoPanos:2,
     corpo:1.8,               /* pendurado na ponta, os pés ficam isto abaixo do fim da corda */
-    arremesso:10,            /* altura máxima para lançar o gancho */
+    arremesso:14,            /* altura máxima para lançar o gancho */
+    larguraMinima:.55,       /* superfície mais estreita que isto não serve para a corda */
     quedaMinima:1.8,         /* abaixo disto não vale a pena o rapel: dá para pular */
     descer:1.55, subir:.8,   /* m/s */
     salto:1.15,              /* quanto desce a mais num salto de rapel */
@@ -59,9 +60,28 @@ const Rapel = (() => {
     for (const s of [-.2, -.45, -.68]) for (const w of [-.2, 0, .2]){ const [x, z] = em(s, w); if (noPonto(caixas, p.caixa, x, z, p.base + .45, p.topo + 1.1)) return 'tem coisa no caminho da corda: tente em outro ponto'; }
     return '';
   }
+  const proibida = k => /árvore|água|limite|outra quadra/.test((k.motivo || '') + ' ' + (k.semCorda || ''));
+  /* as paredes lisas e os telhados das construções, que o parkour não enxerga: a face virada para ele, a mais alta */
+  function paredeAlta(caixas, e){
+    const fx = Math.sin(e.rumo), fz = Math.cos(e.rumo); let achou = null;
+    for (const k of caixas){
+      if (!k.liso && !k.telhado || k.y1 - e.y <= Parkour.AJUSTES.agarrar || proibida(k) || k.x1 - k.x0 > 60 || k.z1 - k.z0 > 60) continue;
+      if (k.x0 > e.x + 3 || k.x1 < e.x - 3 || k.z0 > e.z + 3 || k.z1 < e.z - 3) continue;
+      for (const [nx, nz, plano, a0, a1, fundo] of [[0, 1, k.z0, k.x0, k.x1, k.z1 - k.z0], [0, -1, k.z1, k.x0, k.x1, k.z1 - k.z0], [1, 0, k.x0, k.z0, k.z1, k.x1 - k.x0], [-1, 0, k.x1, k.z0, k.z1, k.x1 - k.x0]]){
+        const aFrente = fx * nx + fz * nz; if (aFrente < .72 || a1 - a0 < A.larguraMinima) continue;
+        const dist = nx ? (plano - e.x) * nx : (plano - e.z) * nz; if (dist < -.05 || dist > 1.7) continue;
+        const lado = nx ? e.z + fz / aFrente * dist : e.x + fx / aFrente * dist; if (lado < a0 - .05 || lado > a1 + .05) continue;
+        /* de duas na mesma face (a parede e o telhado dela), fica a de cima */
+        if (achou && (dist > achou.dist + .4 || Math.abs(dist - achou.dist) <= .4 && k.y1 <= achou.caixa.y1)) continue;
+        achou = {caixa:k, dist, nx, nz, plano, a0, a1, fundo, altura:k.y1 - e.y};
+      }
+    }
+    return achou;
+  }
   function comEspaco(caixas, p){
     if (!p) return p;
-    p.bloqueio = p.caixa.semCorda || impedimento(caixas, p);
+    /* qualquer superfície com tamanho serve (pedido do usuário). Só ficam de fora a árvore, a água e o limite do mapa */
+    p.bloqueio = proibida(p.caixa) ? p.caixa.semCorda || 'aqui a corda não prende' : p.a1 - p.a0 < A.larguraMinima ? 'estreito demais para a corda' : impedimento(caixas, p);
     if (!p.bloqueio){
       /* de lado, só vai até onde continua havendo espaço */
       for (const [chave, sentido] of [['dMin', -1], ['dMax', 1]]){
@@ -88,10 +108,14 @@ const Rapel = (() => {
       }
     }
     /* 2) embaixo de um muro que as mãos não alcançam: lançar o gancho e subir */
-    const o = Parkour.olhar(caixas, e, 2.4);
+    let o = Parkour.olhar(caixas, e, 2.4);
+    const alta = e.modo === 'chao' ? paredeAlta(caixas, e) : null;
+    if (alta && (!o || o.dist > alta.dist - .45 && (o.tipo !== 'alto' || o.caixa.y1 < alta.caixa.y1))) o = {...alta, tipo:'alto'};
     if (o && (o.tipo === 'alto' || (o.tipo === 'recusa' && o.altura > Parkour.AJUSTES.agarrar))){
       const lado = preso(o.nx ? e.z : e.x, o.a0 + .3, Math.max(o.a0 + .3, o.a1 - .3)), origem = o.nx ? [o.plano, lado] : [lado, o.plano];
-      return comEspaco(caixas, {como:'subir', caixa:o.caixa, fx:o.nx, fz:o.nz, origem, a0:o.a0, a1:o.a1, fundo:o.fundo, topo:o.caixa.y1, base:e.y, altura:o.altura, dist:o.dist, cortada:o.tipo === 'recusa' && !o.caixa.semCorda});
+      const achada = comEspaco(caixas, {como:'subir', caixa:o.caixa, fx:o.nx, fz:o.nz, origem, a0:o.a0, a1:o.a1, fundo:o.fundo, topo:o.caixa.y1, base:e.y, altura:o.altura, dist:o.dist, cortada:o.tipo === 'recusa' && !!o.caixa.cacos});
+      /* parede de casa só é oferecida quando dá para usar: por dentro, o aviso ficaria o tempo todo na tela */
+      return achada?.bloqueio && (o.caixa.liso || o.caixa.telhado) ? null : achada;
     }
     return null;
   }

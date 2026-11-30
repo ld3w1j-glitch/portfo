@@ -78,6 +78,21 @@ const Cena = (() => {
   /* a construção procedural (de forte ou do bairro) em que está este ponto */
   const edificioEm = (x, z) => (typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(x, z) : null) || novas?.edificioEm(x, z) || CIDADE?.edificioEm(x, z) || null;
   const TIPOS_DE_CASA = ['casa_telha', 'casa_laje', 'quatro_aguas', 'comercio'];
+  /* o telhado em que dá para pisar (pedido do usuário: rapel em qualquer superfície que tenha tamanho). Uma laje de
+     colisão sem desenho; no telhado inclinado ela fica a meia água. Onde a construção já tem piso no alto, não põe */
+  function telhadoSolido(x0, x1, z0, z1, baixo, alto){
+    if (x1 - x0 < .8 || z1 - z0 < .8) return;
+    const y = baixo + (alto - baixo) * .45;
+    caixa(x0 - .02, x1 + .02, y, z0 - .02, z1 + .02, 'predio', {invisivel:true, agarra:false, telhado:true, y0:baixo - .12, motivo:'é o telhado'});
+  }
+  function telhadoDe(b){
+    if (b.marco || b.andares > 1 && b.solidos?.some(s => s.y1 > 5 && (s.x1 - s.x0) * (s.z1 - s.z0) > 6)) return;
+    const telhas = (b.blocos || []).filter(k => k[7] === 'teto' && (k[1] - k[0]) * (k[5] - k[4]) > .5);
+    if (!telhas.length) return;
+    const baixo = Math.min(...telhas.map(k => k[2])), alto = Math.max(...telhas.map(k => k[3]));
+    if (baixo < 1.9) return;
+    telhadoSolido(b.x0, b.x1, b.z0, b.z1, baixo, Math.min(alto, baixo + 2.2));
+  }
   /* a colisão sai da mesma planta do desenho. As paredes de fora vêm do abrigo, com portas e janelas à parte */
   function erguerCasa(x, z, indice){
     const tipo = TIPOS_DE_CASA[(SEMENTE + indice * 3) % TIPOS_DE_CASA.length], opcoes = Casas.DE_TIPO[tipo], planta = opcoes[(SEMENTE + indice) % opcoes.length], P = Casas.PLANTAS[planta];
@@ -87,9 +102,26 @@ const Cena = (() => {
     for (const r of Casas.paredes(planta, 0, false)) if (!(abrigo && r.fora))
       caixa(x + r.x0, x + r.x1, r.tipo === 'movel' ? .85 : r.tipo === 'guarda' ? .95 : Casas.ALT, z + r.z0, z + r.z1, 'predio', {...parte, movel:r.tipo === 'movel'});
     caixa(x - P.w / 2, x + P.w / 2, Casas.PISO, z - P.d / 2, z + P.d / 2, 'predio', {...parte, piso:true});
+    telhadoSolido(x - P.w / 2, x + P.w / 2, z - P.d / 2, z + P.d / 2, Casas.ALT, Casas.ALT + 1);
   }
   /* em que casa está este ponto (ou null) */
   const casaEm = (x, z) => casas.find(c => { const dx = x - c.x, dz = z - c.z, co = Math.cos(c.rot || 0), se = Math.sin(c.rot || 0); return Math.abs(dx * co - dz * se) < c.w / 2 - .12 && Math.abs(dx * se + dz * co) < c.d / 2 - .12; }) || null;
+  /* para a câmera: dentro de uma construção, devolve onde ela cabe (dentro das paredes, abaixo do teto e fora de
+     móveis, portas e vidros). Na rua e no terraço, null */
+  function interior(x, y, z){
+    const casa = casaEm(x, z), predio = casa ? null : edificioEm(x, z);
+    if (!casa && !predio) return null;
+    /* em cima do telhado é ar livre */
+    if (CAIXAS.some(k => k.telhado && x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1 && (y || 0) >= k.y1 - .3)) return null;
+    const ANDAR = 2.78, andar = Math.max(0, Math.floor(((y || 0) + .5) / ANDAR));
+    if (predio && predio.andares > 1 && andar >= predio.andares) return null;                  /* no terraço é ar livre */
+    const piso = andar * ANDAR, teto = predio?.marco ? (y || 0) + 4.2 : piso + 2.52, R = .13;
+    const perto = CAIXAS.filter(k => k.y1 > k.y0 + .005 && k.y1 > piso - .3 && k.y0 < teto + .3 && k.x1 > x - 4 && k.x0 < x + 4 && k.z1 > z - 4 && k.z0 < z + 4);
+    const noTerreno = casa
+      ? (px, pz) => { const dx = px - casa.x, dz = pz - casa.z, co = Math.cos(casa.rot || 0), se = Math.sin(casa.rot || 0); return Math.abs(dx * co - dz * se) < casa.w / 2 - .22 && Math.abs(dx * se + dz * co) < casa.d / 2 - .22; }
+      : (px, pz) => px > predio.x0 + .22 && px < predio.x1 - .22 && pz > predio.z0 + .22 && pz < predio.z1 - .22;
+    return {piso, teto, cabe:(px, py, pz) => py < teto && py > piso + .2 && noTerreno(px, pz) && !perto.some(k => px > k.x0 - R && px < k.x1 + R && py > k.y0 - R && py < k.y1 + R && pz > k.z0 - R && pz < k.z1 + R)};
+  }
   function povoar(){
     if (typeof Povoar !== 'object') return;
     if (abrigo) Casas.opcoes.semFolhas = true;
@@ -159,12 +191,14 @@ const Cena = (() => {
     for (const f of planta?.fortes || []){
       for (const m of f.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda no forte', y0:m.y0 || 0});
       if (abrigo) for (const b of f.edificios || []) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda no forte'});
+      for (const b of f.edificios || []) telhadoDe(b);
       if (f.portao){ const g = f.portao.caixa; f.portao.solido = caixa(g.x0, g.x1, g.y1, g.z0, g.z1, 'predio', {invisivel:true, liso:true, agarra:false, derrubavel:true, motivo:g.motivo, semCorda:'não dá para usar a corda no portão'}); }
     }
     /* as casas procedurais do bairro: o que segura o corpo, e as portas e janelas */
     for (const b of novas?.edificios || []){
       for (const q of b.solidos) caixa(q.x0, q.x1, q.y1, q.z0, q.z1, 'predio', {invisivel:true, liso:true, agarra:false, y0:q.y0 || 0, motivo:q.motivo || 'é parede da casa', semCorda:'é parte de uma casa: não dá para usar a corda'});
       if (abrigo) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'é parte de uma casa: não dá para usar a corda'});
+      telhadoDe(b);
     }
     /* as casas fechadas: uma caixa só cada uma, sem porta que abra */
     for (const b of novas?.fechadas || []) caixa(b.x0, b.x1, b.alto, b.z0, b.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:'a casa está toda vedada', semCorda:'é parte de uma casa: não dá para usar a corda'});
@@ -199,6 +233,7 @@ const Cena = (() => {
     CIDADE.montar({caixa, plantarArvore, decorado});
     for (const q of CIDADE.solidos()) caixa(q.x0, q.x1, q.y1, q.z0, q.z1, 'predio', {invisivel:true, liso:true, agarra:false, y0:q.y0 || 0, motivo:q.motivo || 'é parede', semCorda:'não dá para usar a corda aqui'});
     for (const b of CIDADE.edificios) if (abrigo) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda aqui'});
+    for (const b of CIDADE.edificios) telhadoDe(b);
     saidaDoBairro = {...CIDADE.PONTOS.inicio};
   }
   if (ativa) BAIRRO ? povoarBairro() : CIDADE ? povoarCidade() : LAB ? povoarLab() : povoar();
@@ -317,25 +352,19 @@ const Cena = (() => {
     desenharArvores();
     if (BAIRRO) desenharBairro();
     if (mortos.length) EnfeitesZumbi.desenhar(api, mortos, e || saidaDoBairro);
-    if (CIDADE) CIDADE.desenhar(api, e || saidaDoBairro, e && vendoDeFora ? CIDADE.edificioEm(e.x, e.z) : null);
-    if (novas){ const quem = e || saidaDoBairro; novas.desenhar(api, quem, e && vendoDeFora ? novas.edificioEm(e.x, e.z) : null, alturaDoCorte(e?.y || 0)); }
-    /* dentro de uma casa, visto de fora: o telhado some e as paredes são cortadas à meia altura */
-    const aqui = e && vendoDeFora ? casaEm(e.x, e.z) : null;
+    if (CIDADE) CIDADE.desenhar(api, e || saidaDoBairro, null);
+    if (novas){ const quem = e || saidaDoBairro; novas.desenhar(api, quem, null, null); }
+    /* dentro de uma casa nada é cortado: quem entra é a câmera (interior, lá em cima, e terceira.js) */
     for (const casa of casas){
       const longe_ = BAIRRO && e ? Math.hypot(casa.x - e.x, casa.z - e.z) : 0;
       if (longe_ > 95) continue;
       /* de longe, a casa é desenhada simples */
       if (longe_ > 42){ if (!casa.simples) casa.simples = decorar([casa], 'longe'); api.desenha(casa.simples, api.matriz([0, 0, 0])); continue; }
       if (!casa.malhas) casa.malhas = ['casco', 'dentro', 'teto'].map(parte => decorar([casa], parte));
-      const [casco, dentro, teto] = casa.malhas, aberta = casa === aqui;
-      if (aberta) api.corte(1.3);
-      api.desenha(casco, api.matriz([0, 0, 0])); api.desenha(dentro, api.matriz([0, 0, 0]));
-      if (aberta) api.corte(null); else api.desenha(teto, api.matriz([0, 0, 0]));
+      const [casco, dentro, teto] = casa.malhas;
+      api.desenha(casco, api.matriz([0, 0, 0])); api.desenha(dentro, api.matriz([0, 0, 0])); api.desenha(teto, api.matriz([0, 0, 0]));
     }
-    if (abrigo){
-      const dentro = e && vendoDeFora && (BAIRRO || CIDADE) ? edificioEm(e.x, e.z) : null;
-      Abrigo.desenhar(abrigo, api, dentro || aqui, tempo, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:60} : null, dentro ? CIDADE ? CIDADE.corteEm(dentro, e.y) ?? 99 : alturaDoCorte(e.y) : 1.31);
-    }
+    if (abrigo) Abrigo.desenhar(abrigo, api, null, tempo, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:60} : null);
     if (arm) Armadilhas.desenhar(arm, api, tempo);
     desenharObjetos();
     desenharCorda();
@@ -375,8 +404,7 @@ const Cena = (() => {
   const alturaDoCorte = y => (y > 2 ? 2.78 : 0) + 1.31;
   function desenharVidros(cubo){
     if (!abrigo) return;
-    const dentro = e && vendoDeFora && (BAIRRO || CIDADE) ? edificioEm(e.x, e.z) : null;
-    Abrigo.vidros(abrigo, cubo, dentro ? null : e && vendoDeFora ? casaEm(e.x, e.z) : null, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:48} : null);
+    Abrigo.vidros(abrigo, cubo, null, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:48} : null);
   }
   function desenharCorda(){
     if (!e || typeof Rapel !== 'object') return;
@@ -755,6 +783,6 @@ const Cena = (() => {
   function ligar(a){ api = a; }
   const corte = y => api?.corte(y);
 
-  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : CIDADE ? 'cidade' : LAB ? 'laboratorio' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, mortos:() => mortos, casas:() => casas, casaEm:(x, z) => casaEm(x, z) || novas?.ocupaEm(x, z) || CIDADE?.edificioEm(x, z) || null, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, deitar, maosOcupadas, ocupado, leitura,
+  return {interior, corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : CIDADE ? 'cidade' : LAB ? 'laboratorio' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, mortos:() => mortos, casas:() => casas, casaEm:(x, z) => casaEm(x, z) || novas?.ocupaEm(x, z) || CIDADE?.edificioEm(x, z) || null, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, deitar, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

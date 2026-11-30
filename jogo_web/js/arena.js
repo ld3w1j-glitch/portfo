@@ -9,6 +9,7 @@ const Arena = (() => {
   const lerp = (a, b, t) => a + (b - a) * t;
   const puxa = (v, alvo, ritmo, dt) => v + (alvo - v) * (1 - Math.exp(-ritmo * dt));
   const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const suaveP = x => { const t = preso(x, 0, 1); return t * t * (3 - 2 * t); };
 
   const CENARIOS = {
     treino:{nome:'Treino: um zumbi', zumbis:['comum']},
@@ -77,7 +78,8 @@ const Arena = (() => {
       alvo.tombo = 0; alvo.pressa = 20;
     }
     const k = 1 - Math.exp(-alvo.pressa * dt);
-    z.rot = z.rot ? Animacao.misturar(z.rot, alvo.rot, k) : alvo.rot;
+    if (!z.rot) z.mola = null;
+    z.rot = Inercia.seguir(z.mola || (z.mola = Inercia.criar()), alvo.rot, dt, alvo.pressa);
     z.tomboVisto = z.tomboVisto === undefined ? alvo.tombo : z.tomboVisto + (alvo.tombo - z.tomboVisto) * k;
     const g = Animacao.globais(z.rot), esc = z.t.escala, tombo = z.tomboVisto, deitado = preso(Math.abs(tombo) / 1.35, 0, 1);
     const chaoPe = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
@@ -131,7 +133,15 @@ const Arena = (() => {
     if (typeof DroneFPV === 'object' && DroneFPV?.desenhar) DroneFPV.desenhar(api);
     if (terceira()){ desenharCorda3(); desenharHaste(); desenharRecarga3(); }
     const droneAtivo = typeof DroneFPV === 'object' && DroneFPV?.ativo?.();
-    if (droneAtivo || terceira() || npcs?.eventos?.conversando() || npcs?.vida?.animando()) for (const p of minhasPartes) api.desenha(p.peca.malha, api.matriz(p.t, p.q), danoTela > .55 ? [1.35, .85, .82] : [1, 1, 1]);
+    if (droneAtivo || terceira() || npcs?.eventos?.conversando() || npcs?.vida?.animando()) for (const p of minhasPartes){
+      if (corpo.semCabeca && terceira() && p.peca.nome === 'cabeca') continue;       /* câmera colada: a cabeça não tapa a vista */
+      api.desenha(p.peca.malha, api.matriz(p.t, p.q), danoTela > .55 ? [1.35, .85, .82] : [1, 1, 1]);
+    }
+    if (comidaNaMao && terceira()){
+      const it = comidaNaMao.item, C_ = comidaNaMao.colher;
+      if (it && typeof Itens === 'object' && Itens) api.desenha(Itens.malhaDe({tipo:it.tipo}, true), api.matriz(it.t, it.q, [it.s, it.s, it.s]));
+      if (C_){ api.risco(C_.de, C_.ate, .014, '#B9BEC6', 0); api.cubo(C_.ate, null, [.03, .012, .03], C_.cheia ? '#A86A35' : '#C9CED6', 0); }
+    }
     if (droneAtivo && DroneFPV?.desenharOperador) DroneFPV.desenharOperador(api, minhasPartes, Estande.jog.rumo);
     for (const z of m.zumbis){
       if (!z.partes || z.estado === 'morto' && z.tempo > 25) continue;
@@ -272,6 +282,7 @@ const Arena = (() => {
   }
   let meuRag = null, chaveDoMeuModelo = 'nenhum:andando';
   let minhasPartes = [], meuCorpo = null, maoDaArma = null, camMira = null, miraPeso = 0;
+  let comidaNaMao = null;
   /* a ponta do cano vista de fora: a partir da mão, para onde ele está olhando */
   function boca3(){
     if (terceira() && armaDeCorda) return mais(armaDeCorda.segura, [armaDeCorda.f[0] * .3, armaDeCorda.f[1] * .3 + .05, armaDeCorda.f[2] * .3]);
@@ -298,6 +309,9 @@ const Arena = (() => {
     /* conversando, o corpo segue a animação da conversa */
     const falando = npcs?.eventos?.poseDoJogador(junto ? junto.rot : q.rot, Math.min(dt, .1)) || (naCena ? npcs?.vida?.pose(junto ? junto.rot : q.rot) || npcs?.lenha?.pose(junto ? junto.rot : q.rot) : null);
     if (falando){ if (junto) junto.rot = falando; else q.rot = falando; }
+    /* comendo, bebendo ou fazendo curativo (consumo.js): a mão leva o item à boca */
+    const comendo = naCena && typeof Consumo === 'object' && Consumo && Consumo.ativo() ? Consumo.poseDoJogador(junto ? junto.rot : q.rot) : null;
+    if (comendo){ q.corda = q.haste = q.recarga = null; if (junto){ junto.rot = comendo.rot; junto.semArma = true; } else { q.rot = comendo.rot; q.semArma = true; } }
     /* arrastando um corpo (corpos.js): a pose e o lado para onde o corpo fica virado vêm de lá */
     const finaliza = naCena && typeof Atordoamento === 'object' && Atordoamento ? Atordoamento.poseDoJogador() : null;
     const arrasta = finaliza || (naCena && !falando && typeof Corpos === 'object' && Corpos ? Corpos.poseDoJogador() : null);
@@ -323,7 +337,25 @@ const Arena = (() => {
     }
     /* na cobertura, ela diz para onde o corpo fica virado (na parede alta, de costas para a parede) */
     const naCobertura = naCena && npcs?.cobertura && !falando && !arrasta && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo)) ? npcs.cobertura : null;
-    const rumoDeBase = junto ? junto.rumo : jog.rumo, rumo = naCobertura ? naCobertura.rumoDoCorpo(rumoDeBase) : rumoDeBase;
+    const rumoDeBase = junto ? junto.rumo : jog.rumo;
+    let rumo = naCobertura ? naCobertura.rumoDoCorpo(rumoDeBase) : rumoDeBase;
+    {
+      /* quando quem manda no corpo muda (pegar ou largar um corpo, execução, conversa, drone, apanhar), a pose passa de
+         uma para a outra num instante curto, sem corte (pedido do usuário: animações fluidas) */
+      const fonte = apanhando ? 'apanha' : finaliza ? 'execucao' : arrasta ? 'arrasta' : comendo ? 'come' : falando ? 'fala' : poseDrone ? 'drone' : 'normal';
+      const alvo = junto || q;
+      if (corpo.fonte !== undefined && fonte !== corpo.fonte && corpo.ultima) corpo.passagem = {...corpo.ultima, t:0, dura:fonte === 'apanha' ? .09 : .36};
+      corpo.fonte = fonte;
+      const P_ = corpo.passagem;
+      if (P_){
+        const u = suaveP((P_.t += dt) / P_.dura);
+        alvo.rot = Animacao.misturar(P_.rot, alvo.rot, u);
+        alvo.tombo = P_.tombo + ((alvo.tombo || 0) - P_.tombo) * u;
+        rumo = P_.rumo + angulo(rumo - P_.rumo) * u;
+        if (u >= 1) corpo.passagem = null;
+      }
+      corpo.ultima = {rot:alvo.rot, tombo:alvo.tombo || 0, rumo};
+    }
     const encostado = naCobertura ? naCobertura.ajusteDoCorpo() : {x:0, z:0};
     const maosCheias = naCena && !!(npcs?.vida?.animando() || npcs?.lenha?.carregando());
     const semArma = maosCheias || (junto ? junto.semArma : q.semArma);
@@ -346,6 +378,8 @@ const Arena = (() => {
     minhasPartes = md.pecas.map(p => ({peca:p, t:mais(base, leva(g[p.nome].pos)), q:api.qm(q0, g[p.nome].q)})); chaveDoMeuModelo = md.chave;
     meuCorpo = {quadril:mais(base, leva(g.quadril.pos)), torax:mais(base, leva(g.torax.pos)), cabeca:mais(base, leva(g.cabeca.pos))};
     maoDaArma = semArma || q.corda || q.haste ? null : mais(base, leva(g.mao_d.pos));
+    /* o que ele está comendo ou bebendo, na mão */
+    comidaNaMao = comendo ? {item:comendo.item && {tipo:comendo.tipo, t:mais(base, leva(comendo.item.base)), q:api.qm(q0, Consumo.deitar(comendo.item.eixo)), s:comendo.item.escala}, colher:comendo.colher && {de:mais(base, leva(comendo.colher.de)), ate:mais(base, leva(comendo.colher.ate)), cheia:comendo.colher.cheia}} : null;
     armaDeCorda = null; hasteNaMao = null; penteSolto = null; cartuchoNaMao = null;
     if (recarga && (soltoDaArma || recarga.cartucho?.naMao)){
       const esq = Animacao.esqueleto(junto ? junto.rot : q.rot);
@@ -404,6 +438,11 @@ const Arena = (() => {
 
   /* ---------------------------------------------------------------- antes de o braço se mexer: o que o jogador PODE fazer */
   function antes(dt, c){
+    /* de boca cheia não se ataca: tentar atacar ou atirar interrompe a refeição, sem gastar o item */
+    if (typeof Consumo === 'object' && Consumo && Consumo.ativo()){
+      if (Consumo.atual().t > .3 && (c.atirar || c.apertou || c.bater)) Consumo.largar('Você parou para se defender: nada foi gasto');
+      c.atirar = c.apertou = c.bater = c.mirar = c.recarregar = false;
+    }
     const j = m.jog, est = api.estado();
     if (typeof DroneFPV === 'object' && DroneFPV?.ativo?.()){
       c.atirar = c.apertou = c.mirar = c.bater = c.correr = c.recarregar = false;
@@ -451,6 +490,9 @@ const Arena = (() => {
     npcs?.sombras(m);
     const alto = naCena && (jog.y || 0) > .8;
     const p = {x:jog.x, z:jog.z, y:naCena ? Cena.estado()?.piso ?? Cena.estado()?.y ?? 0 : 0, alto, rumo:jog.rumo, defendendo:est.f.tipo === 'golpe' && est.bloqueio > .35, correndo:c.correr, andando:c.andando > 0};
+    /* para a visão dos zumbis: agachado e deitado aparecem menos, e parede esconde */
+    p.agachado = naCena && ((Cena.estado()?.agacha || 0) > .5 || (Cena.estado()?.deita || 0) > .5); p.deitado = naCena && (Cena.estado()?.deita || 0) > .6;
+    if (naCena && !m.linha && typeof NPCCena === 'object' && NPCCena) m.linha = (z, q) => NPCCena.ateOnde(z, 1.45, q, (q.y || 0) + (q.deitado ? .3 : q.agachado ? .95 : 1.4)) >= 1;
     Combate.passo(m, p, dt, z => api.empurrar(z, .3));
     jog.x = p.x; jog.z = p.z;
     if (naCena) Cena.depois(dt, {jog, m, combate:paraCena()});
@@ -643,7 +685,7 @@ const Arena = (() => {
       else if (e.tipo === 'barreira'){ naBarreira(e); multi?.mundo?.barreira(e); }
       else if (e.tipo === 'ataqueRemoto'){ if (!npcs?.ataqueDeZumbi(e)) multi?.mundo?.ataqueRemoto(e); }
       else if (e.tipo === 'esquivaCedo') api.aviso('Ainda não dá para esquivar de novo', .6);
-      else if (e.tipo === 'ferido'){ if (e.motivo !== 'mordida' && terceira()) meuSangue(.55, .15); danoTela = Math.min(1, danoTela + .35 + e.dano / 60); direcaoDano = e.lado; direcaoTempo = .9; camera.tremor = 1.3; api.tocar('dor'); }
+      else if (e.tipo === 'ferido'){ if (corpo.mola && !m.jog.agarrado) Inercia.pancada(corpo.mola, 'tronco', -Math.cos(e.lado || 0), -Math.sin(e.lado || 0), preso(.45 + e.dano / 45, .5, 1.5)); if (e.motivo !== 'mordida' && terceira()) meuSangue(.55, .15); danoTela = Math.min(1, danoTela + .35 + e.dano / 60); direcaoDano = e.lado; direcaoTempo = .9; camera.tremor = 1.3; api.tocar('dor'); }
       else if (e.tipo === 'defendeu'){ faiscaDaDefesa(.5); api.tocar('material', onde, api.estado().id); camera.tremor = .8; if (Combate.desgastar(m, api.estado().id, 1)) quebrar(); }
       else if (e.tipo === 'defesaNaHora'){ faiscaDaDefesa(1); api.tocar('material', onde, api.estado().id); api.aviso('Defesa na hora! Contra-ataque', 1.1); camera.tremor = .6; }
       else if (e.tipo === 'guardaQuebrada') api.aviso('Sem fôlego: a guarda abriu', 1.4);
@@ -676,6 +718,9 @@ const Arena = (() => {
     /* derrubado por um NPC, em 1ª pessoa: os olhos seguem o rosto dele e a cabeça tomba a cada soco */
     const dentro = g?.gente && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.deDentro(camera.alto) : null;
     jog.alto = camera.alto; jog.rola = camera.rola + Math.sin(m.tempo * 47) * t + (dentro && !terceira() ? dentro.rola : 0);
+    /* em 1ª pessoa, a cabeça acompanha: abaixa um pouco para morder e balança mastigando */
+    const comendo_ = !terceira() && typeof Consumo === 'object' && Consumo && Consumo.ativo() ? Consumo.primeira() : null;
+    if (comendo_) jog.alto += Math.sin(m.tempo * 21) * .006 * comendo_.K.mastiga - .018 * comendo_.K.boca * (1 - comendo_.K.cabecaAtras) + .02 * comendo_.K.cabecaAtras - .008 * comendo_.K.gole;
     jog.tranco += Math.sin(m.tempo * 61) * t * .6;
     if (dentro) jog.olha = puxa(jog.olha, dentro.olha, 11, dt);
     else if (g) jog.olha = puxa(jog.olha, g.noChao ? .42 : g.etapa >= 3 ? -.1 : -.04, 5, dt);
@@ -728,8 +773,15 @@ const Arena = (() => {
   let maosDeSegurar = null;
   function maos(){
     const g = m?.jog.agarrado, chute = !g && !terceira() && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.chuteFinal() : null;
-    if (!g && !chute) return null;
+    const refeicao = !g && !chute && !terceira() && typeof Consumo === 'object' && Consumo && Consumo.ativo() ? Consumo.primeira() : null;
+    if (!g && !chute && !refeicao) return null;
     if (!maosDeSegurar) maosDeSegurar = api.maosAbertas();
+    if (refeicao){
+      /* a mão leva o item até logo abaixo dos olhos */
+      const mao_ = (lado, p) => { const s = lado === 'd' ? -1 : 1, perto_ = refeicao.K.boca; return {t:p, q:api.qm(api.qy(s * -.3), api.qm(api.qz(s * (.34 + .3 * perto_)), api.qx(-.34 - .5 * perto_))), s:s > 0 ? [-1, 1, 1] : undefined, mao:maosDeSegurar, lado, cotovelo:[s * .55, -.74, -.38]}; };
+      const it = refeicao.item;
+      return {preso:true, d:{t:[0, -2, .3], q:[0, 0, 0, 1]}, maoD:mao_('d', refeicao.d), e:mao_('e', refeicao.e), item:it && {tipo:refeicao.tipo, t:it.base, q:Consumo.deitar(it.eixo), s:it.escala}, colher:refeicao.colher};
+    }
     if (chute){
       /* as duas mãos empurram o peito dele para longe e saem da vista */
       const mao_ = lado => { const s = lado === 'd' ? -1 : 1;
@@ -818,24 +870,40 @@ const Arena = (() => {
   function visao(dt){
     const daConversa = npcs?.eventos?.camera() || npcs?.vida?.camera(); if (daConversa) return daConversa;
     if (!terceira() || !m) return null;
+    const interior = naCena ? Cena.interior(api.jog.x, api.jog.y || 0, api.jog.z) : null;
     const v = Terceira.camera($('camera').value, api.jog, corpo, dt, !!(m.jog.agarrado?.noChao || m.jog.morto),
-      naCena && typeof NPCCena === 'object' && NPCCena ? (a, b) => NPCCena.ateOnde({x:a[0], z:a[2]}, a[1], {x:b[0], z:b[2]}, b[1]) : null);
+      naCena && typeof NPCCena === 'object' && NPCCena ? (a, b) => NPCCena.ateOnde({x:a[0], z:a[2]}, a[1], {x:b[0], z:b[2]}, b[1]) : null, interior);
+    corpo.semCabeca = !!v.coladaNaCabeca;
     const t = camera.tremor * .028, est = api.estado(), jog = api.jog;
     const quer = $('camera').value === 'ombro' && est.f.tipo === 'tiro' && !m.jog.agarrado && !m.jog.morto && !(naCena && Cena.ocupado()) ? preso(est.mira * 1.15, 0, 1) : 0;
     miraPeso = puxa(miraPeso, quer, 16, dt);
     let olho = v.olho, dir = v.dir; camMira = null;
     if (miraPeso > .01){
       const d = api.direcao(), F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)], e = api.olho();
-      const perto = [e[0] - d[0] * 1.95 + D[0] * .82, e[1] - d[1] * 1.3 + .3, e[2] - d[2] * 1.95 + D[2] * .82];
+      /* B troca de ombro também mirando (pedido do usuário): o lado desliza até o outro */
+      const querLado = Terceira.AJUSTE.lado < -.05 ? -1 : 1;
+      corpo.ladoMira = corpo.ladoMira === undefined ? querLado : puxa(corpo.ladoMira, querLado, 10, dt);
+      let perto = [e[0] - d[0] * 1.95 + D[0] * .82 * corpo.ladoMira, e[1] - d[1] * 1.3 + .3, e[2] - d[2] * 1.95 + D[2] * .82 * corpo.ladoMira];
+      if (interior){
+        const cabe_ = Terceira.ateOndeCabe(interior, e, perto);
+        perto = cabe_;
+      }
       olho = v.olho.map((x, i) => lerp(x, perto[i], miraPeso));
       const junto = v.dir.map((x, i) => lerp(x, d[i], miraPeso)), n = Math.hypot(...junto) || 1; dir = junto.map(x => x / n);
       /* o tiro sai da linha da câmera, já passado o corpo: acerta onde a cruz está */
-      if (miraPeso > .5) camMira = {origem:olho.map((x, i) => x + d[i] * 2.1)};
+      if (miraPeso > .5){
+        /* passa pouco do corpo e nunca atravessa a parede da frente quando a câmera está apertada */
+        const ate = preso((e[0] - olho[0]) * d[0] + (e[1] - olho[1]) * d[1] + (e[2] - olho[2]) * d[2] + .3, .35, 2.1);
+        camMira = {origem:olho.map((x, i) => x + d[i] * ate)};
+      }
     }
     document.body.classList.toggle('mira3', miraPeso > .5);
     /* derrubado por um NPC: a câmera de 3ª pessoa vai para o lado, para a cena aparecer inteira */
     const lado_ = naCena && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.cameraDeFora({olho, dir}) : null;
-    if (lado_){ olho = lado_.olho; dir = lado_.dir; }
+    if (lado_){
+      olho = lado_.olho; dir = lado_.dir;
+      if (interior){ const c_ = [api.jog.x, (api.jog.y || 0) + .9, api.jog.z]; olho = Terceira.ateOndeCabe(interior, c_, olho); }
+    }
     return {olho:[olho[0] + Math.sin(m.tempo * 47) * t, olho[1] + Math.sin(m.tempo * 61) * t, olho[2]], dir};
   }
   function ligarAjustesDaCamera(){
@@ -846,7 +914,11 @@ const Arena = (() => {
     $('camPadrao').addEventListener('click', () => { Object.assign(A_, Terceira.PADRAO_CAM); corpo.olhaCam = -.3; Terceira.guardarCam(); mostrar(); $('camPadrao').blur(); });
     addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target?.matches?.('input[type=text], input[type=number], textarea') || $('camera').value !== 'ombro') return;
-      if (e.key === 'b' || e.key === 'B') A_.lado = Math.abs(A_.lado) < .15 ? .7 : -A_.lado;
+      if (e.key === 'b' || e.key === 'B'){
+        /* com um corpo ao alcance, o B é de arrastar (corpos.js) */
+        if (typeof Corpos === 'object' && Corpos && (Corpos.arrastando() || Corpos.aoAlcance())) return;
+        A_.lado = Math.abs(A_.lado) < .15 ? .7 : -A_.lado;
+      }
       else if (e.key === '+' || e.key === '=') A_.dist = Math.max(1.4, A_.dist - .3);
       else if (e.key === '-' || e.key === '_') A_.dist = Math.min(6.5, A_.dist + .3);
       else return;

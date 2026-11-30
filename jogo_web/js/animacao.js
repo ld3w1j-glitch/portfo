@@ -170,33 +170,47 @@ const Animacao = (() => {
     peNoChao(rot, 'd', 0, -.35); peNoChao(rot, 'e', 0, .05);
     return rot;
   }
-  /* um instante da passada. f = fase em radianos; corrida = 0 anda, 1 corre */
+  /* um ressalto suave em volta de um ponto do ciclo: 1 no centro, 0 fora da largura (ângulos em radianos) */
+  const ressalto = (f, centro, largura) => { const d = Math.abs(Math.atan2(Math.sin(f - centro), Math.cos(f - centro))); return d >= largura ? 0 : Math.cos(Math.PI / 2 * d / largura) ** 2; };
+  /* um instante da passada. f = fase em radianos; corrida = 0 anda, 1 corre.
+     Para cada perna, no ciclo dela (g): g = +90° o calcanhar toca o chão na frente; de 90° a 270° ela apoia e vai para
+     trás; perto de 250° o pé empurra com a ponta; de -90° a 90° ela vem pelo ar, dobrada */
   function passada(f, corrida, arma, mods){
     const s = Math.sin(f), c = Math.cos(f), L = (a, b) => a + (b - a) * corrida;
     const rot = {};
-    const gira = L(.07, .1) * s, inclina = L(.05, .24);
-    rot.quadril = Y(-gira * .6); rot.cintura = Y(gira * .3); const torax = junta(Y(gira), X(inclina)); rot.torax = torax; rot.cabeca = junta(Y(-gira * .7), X(-inclina * .6));
+    /* a bacia gira com a perna que avança e cai um pouco do lado que está no ar; os ombros vão ao contrário;
+       a cabeça compensa para o olhar ficar firme */
+    const baciaY = -L(.085, .12) * s, baciaZ = L(.045, .03) * c, inclina = L(.055, .25) + L(.012, .03) * Math.cos(2 * f);
+    const ombros = L(.12, .17) * s, ginga = -L(.028, .015) * c;
+    rot.quadril = junta(Y(baciaY), Z(baciaZ));
+    rot.cintura = junta(Y(-baciaY * .55), Z(-baciaZ * .8));
+    const torax = junta(Y(ombros), Z(ginga), X(inclina)); rot.torax = torax;
+    rot.cabeca = junta(Y(-(ombros + baciaY * .45) * .85), Z(-ginga * .8 - baciaZ * .2), X(-inclina * .72));
     for (const [lado, sinal] of [['d', 1], ['e', -1]]){
-      const ss = s * sinal, cc = c * sinal;
-      const quadril_ = -L(.5, .78) * ss - L(0, .14);
-      const balanco = Math.max(0, cc);                                  /* a perna que está indo para a frente */
-      const joelho = L(.06, .22) + L(.95, 1.65) * Math.pow(balanco, 1.3) + L(.16, .3) * Math.max(0, -cc) * Math.max(0, Math.sin(2 * f) * sinal);
-      rot['coxa_' + lado] = junta(Z(lado === 'd' ? -.02 : .02), X(quadril_)); rot['canela_' + lado] = X(joelho);
-      /* o pé fica plano no apoio; no ar a ponta desce, e levanta um pouco antes de tocar o chão */
-      const ponta = balanco * L(.28, .5) - Math.max(0, ss) * Math.max(0, 1 - balanco * 2) * .2;
+      const g = sinal > 0 ? f : f + Math.PI;
+      /* quadril: vai à frente para pisar e fica para trás no empurrão */
+      const quadril_ = -L(.46, .74) * Math.sin(g) - L(.03, .17) - L(.03, .08) * ressalto(g, .2, 1.4);
+      /* joelho: dobra muito no balanço, cede ao receber o peso e volta a dobrar na saída do pé */
+      const joelho = L(.05, .2) + L(1.12, 1.86) * ressalto(g, L(.02, -.12), 1.85) + L(.26, .34) * ressalto(g, L(2.15, 2.35), .95) + L(.12, .26) * ressalto(g, 4.3, .75);
+      rot['coxa_' + lado] = junta(Z((lado === 'd' ? -.02 : .02) - baciaZ * .75), X(quadril_)); rot['canela_' + lado] = X(joelho);
+      /* pé: toca de calcanhar (ponta para cima), assenta, empurra com a ponta e recolhe a ponta para não raspar */
+      const ponta = -L(.3, .12) * ressalto(g, 1.62, .62) + L(.52, .66) * ressalto(g, 4.5, .95) - L(.1, .04) * ressalto(g, .5, 1.1) + L(.1, .3) * ressalto(g, -.8, 1);
       peNoChao(rot, lado, ponta, 0);
     }
     if (arma){
       /* armado: os braços seguram a arma e só acompanham o tronco */
       Object.assign(rot, bracosArmados(arma, 'guarda', torax, mods));
       if (classeDaArma(arma) !== 'longa' && classeDaArma(arma) !== 'haste'){            /* o braço livre continua balançando */
-        rot.braco_e = junta(Z(L(.09, .14)), X(-L(.42, .9) * s)); rot.antebraco_e = X(-L(.24, 1.35) - L(.16, .25) * Math.max(0, s)); rot.mao_e = UM;
+        const b = Math.sin(f - .24);
+        rot.braco_e = junta(Z(L(.09, .14)), X(-L(.38, .85) * b)); rot.antebraco_e = X(-L(.26, 1.38) - L(.24, .3) * Math.max(0, b)); rot.mao_e = X(-L(.1, .08) * Math.sin(f - .62));
       }
     } else for (const [lado, sinal] of [['d', 1], ['e', -1]]){
-      const ss = s * sinal;                                             /* o braço vai ao contrário da perna do mesmo lado */
-      rot['braco_' + lado] = junta(Z((lado === 'd' ? -1 : 1) * L(.08, .14)), X(L(.4, .95) * ss));
-      rot['antebraco_' + lado] = X(-L(.22, 1.4) - L(.2, .28) * Math.max(0, -ss));
-      rot['mao_' + lado] = UM;
+      /* o braço vai ao contrário da perna do mesmo lado e chega um instante depois; o cotovelo dobra mais vindo à frente
+         e a mão ainda solta atrás do cotovelo */
+      const b = Math.sin(f - .24) * sinal, atrasado = Math.sin(f - .62) * sinal;
+      rot['braco_' + lado] = junta(Z((lado === 'd' ? -1 : 1) * L(.075, .15)), X(L(.36, .92) * b + L(.03, -.06)));
+      rot['antebraco_' + lado] = X(-L(.2, 1.42) - L(.3, .32) * Math.max(0, -b) + L(.05, .08) * atrasado);
+      rot['mao_' + lado] = X(L(.12, .09) * atrasado - .03);
     }
     return rot;
   }

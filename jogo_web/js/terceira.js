@@ -412,7 +412,12 @@ const Terceira = (() => {
     } else c.morte = 0;
 
     const k = 1 - Math.exp(-pressa * dt);
-    c.rot = c.rot ? Animacao.misturar(c.rot, rot, k) : rot;
+    /* parado, sem mirar nem bater: respira e passa o peso de uma perna para a outra; mais ofegante quanto menos fôlego */
+    const temMola = typeof Inercia === 'object';
+    if (temMola && c.mexe < .12 && !g && !j.morto && !(j.levantando > 0) && !est.golpe && !((c.apontar || 0) > .15) && !haste)
+      rot = Inercia.respirar(rot, c.tempo, {cansado:preso((65 - j.folego) / 65, 0, 1), peso:preso(1 - c.mexe * 8, 0, 1), pernas:!d.abaixado});
+    if (!c.rot) c.mola = null;
+    c.rot = temMola ? Inercia.seguir(c.mola || (c.mola = Inercia.criar()), rot, dt, pressa) : c.rot ? Animacao.misturar(c.rot, rot, k) : rot;
     c.tombo = puxa(c.tombo, tombo, g?.noChao ? 9 : 14, dt);
     return {rot:c.rot, tombo:c.tombo, avanco:g || j.morto ? 0 : c.avanco, semArma:!!g, apontando:haste ? haste.pronto : c.apontar || 0, corda, haste, recarga};
   }
@@ -425,6 +430,48 @@ const Terceira = (() => {
   const AJUSTE = {...PADRAO_CAM};
   try { const g = JSON.parse(localStorage.getItem('wo-camera-3p')); if (g) for (const k of Object.keys(AJUSTE)) if (Number.isFinite(g[k])) AJUSTE[k] = g[k]; } catch (e){}
   const guardarCam = () => { try { localStorage.setItem('wo-camera-3p', JSON.stringify(AJUSTE)); } catch (e){} };
+  /* trocando de ombro (B), o lado desliza em vez de pular */
+  function ladoSuave(c, dt){ c.ladoS = c.ladoS === undefined ? AJUSTE.lado : lerp(c.ladoS, AJUSTE.lado, 1 - Math.exp(-11 * dt)); return c.ladoS; }
+
+  /* ---------------------------------------------------------------- dentro de uma construção
+     Pedido do usuário: nada de cortar a casa para mostrar o interior. A câmera entra junto e fica lá dentro.
+     I = {cabe(x, y, z), piso, teto} (cena.js). Ela parte da cabeça e para no último ponto em que ainda cabe */
+  function ateOndeCabe(I, de, ate){
+    const d = [ate[0] - de[0], ate[1] - de[1], ate[2] - de[2]], passos = Math.max(1, Math.ceil(Math.hypot(...d) / .07));
+    let k = 0;
+    for (let i = 1; i <= passos; i++){ const u = i / passos; if (!I.cabe(de[0] + d[0] * u, de[1] + d[1] * u, de[2] + d[2] * u)) break; k = u; }
+    return [de[0] + d[0] * k, de[1] + d[1] * k, de[2] + d[2] * k];
+  }
+  function porDentro(jog, c, dt, noChao, I){
+    const F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)];
+    const p = preso((c.olhaCam ?? -.3) + (noChao ? -.15 : 0), -1.2, .85), lado = ladoSuave(c, dt), s = lado < 0 ? -1 : 1, forca = Math.min(1, Math.abs(lado) / .7);
+    const cabeca = [jog.x, (jog.y || 0) + (noChao ? .55 : 1.5), jog.z], dir = [F[0] * Math.cos(p), Math.sin(p), F[2] * Math.cos(p)];
+    /* os lugares, do preferido ao último recurso: no ombro, mais alto, no outro ombro e quase em cima da cabeça */
+    const LUGARES = [[2.1, .72 * s * forca, .3], [1.8, .34 * s * forca, .6], [2.0, -.62 * s, .34], [1.25, .12 * s, .82]];
+    let melhor = null, nota = -1e9;
+    LUGARES.forEach(([dist, lateral, alto], i) => {
+      const base = ateOndeCabe(I, cabeca, [cabeca[0] + D[0] * lateral * .45, cabeca[1], cabeca[2] + D[2] * lateral * .45]);
+      const quer = [cabeca[0] - dir[0] * dist + D[0] * lateral, preso(cabeca[1] - dir[1] * dist + alto, I.piso + .35, I.teto - .04), cabeca[2] - dir[2] * dist + D[2] * lateral];
+      const olho = ateOndeCabe(I, base, quer), longe = Math.hypot(olho[0] - cabeca[0], olho[1] - cabeca[1], olho[2] - cabeca[2]);
+      /* vale a distância que sobrou; o lugar de antes ganha um bônus, para a câmera não ficar pulando entre dois */
+      const v = Math.min(longe, 1.7) - i * .16 + (c.lugarDentro === i ? .28 : 0);
+      if (v > nota){ nota = v; melhor = {olho, i}; }
+    });
+    c.lugarDentro = melhor.i;
+    const de = c.camTipo === 'dentro' ? c.olhoDentro : c.ultimoOlho && Math.hypot(c.ultimoOlho[0] - cabeca[0], c.ultimoOlho[2] - cabeca[2]) < 6 ? c.ultimoOlho : melhor.olho;
+    const k = 1 - Math.exp(-9 * dt);
+    let olho = de.map((v, i) => lerp(v, melhor.olho[i], k));
+    /* no meio do caminho ela não pode ficar atrás de uma parede */
+    const confere = ateOndeCabe(I, cabeca, olho);
+    if (Math.hypot(confere[0] - olho[0], confere[1] - olho[1], confere[2] - olho[2]) > .08) olho = confere;
+    c.olhoDentro = olho; c.camTipo = 'dentro'; c.cam = null;
+    /* apertada, ela vira um pouco para não perder o personagem de vista */
+    const longe = Math.hypot(olho[0] - cabeca[0], olho[1] - cabeca[1], olho[2] - cabeca[2]), vira = preso((1.5 - longe) / 1.1, 0, .72);
+    const ponto = [cabeca[0] + dir[0] * 2.2, cabeca[1] + dir[1] * 2.2, cabeca[2] + dir[2] * 2.2], paraLa = ponto.map((v, i) => v - olho[i]), n = Math.hypot(...paraLa) || 1;
+    const olhar = dir.map((v, i) => v + (paraLa[i] / n - v) * vira), m = Math.hypot(...olhar) || 1;
+    return {olho, dir:olhar.map(v => v / m), coladaNaCabeca:longe < .55};
+  }
+
   function ombro(jog, c, dt, noChao, bloqueio){
     const emPe = typeof window === 'object' && window.WO_EM_PE;
     const F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)];
@@ -433,7 +480,7 @@ const Terceira = (() => {
     const quer = [jog.x, (noChao ? .8 : 1.55) + (jog.y || 0), jog.z];
     c.pivo = c.pivo && c.camTipo === 'ombro' && Math.hypot(quer[0] - c.pivo[0], quer[2] - c.pivo[2]) < 2.5 ? c.pivo.map((v, i) => lerp(v, quer[i], 1 - Math.exp(-(i === 1 ? 10 : 22) * dt))) : quer;
     /* inclinando para espiar, a câmera vai junto para aquele lado */
-    const incl = jog.incl || 0, lado = AJUSTE.lado * (emPe ? .4 : 1) - incl * .75, dist = (AJUSTE.dist + (noChao ? .4 : 0)) * (emPe ? 1.2 : 1);
+    const incl = jog.incl || 0, lado = ladoSuave(c, dt) * (emPe ? .4 : 1) - incl * .75, dist = (AJUSTE.dist + (noChao ? .4 : 0)) * (emPe ? 1.2 : 1);
     const dir = [F[0] * Math.cos(p), Math.sin(p), F[2] * Math.cos(p)];
     const base = [c.pivo[0] + D[0] * lado * .45, c.pivo[1], c.pivo[2] + D[2] * lado * .45];
     let olho = [c.pivo[0] - dir[0] * dist + D[0] * lado, c.pivo[1] - dir[1] * dist + AJUSTE.altura, c.pivo[2] - dir[2] * dist + D[2] * lado];
@@ -445,8 +492,14 @@ const Terceira = (() => {
     c.cam = null; c.camTipo = 'ombro';
     return {olho, dir};
   }
-  function camera(tipo, jog, c, dt, noChao, bloqueio){
-    if (tipo === 'ombro') return ombro(jog, c, dt, noChao, bloqueio);
+  function camera(tipo, jog, c, dt, noChao, bloqueio, interior){
+    if (interior){ const v = porDentro(jog, c, dt, noChao, interior); c.ultimoOlho = v.olho; return v; }
+    /* saiu da casa: a câmera de fora recomeça perto e vai se afastando */
+    if (c.camTipo === 'dentro'){ c.folga = .35; c.pivo = null; c.cam = null; }
+    const v = tipo === 'ombro' ? ombro(jog, c, dt, noChao, bloqueio) : deLonge(tipo, jog, c, dt, noChao);
+    c.ultimoOlho = v.olho; return v;
+  }
+  function deLonge(tipo, jog, c, dt, noChao){
     const F = [Math.sin(jog.rumo), 0, Math.cos(jog.rumo)], D = [-Math.cos(jog.rumo), 0, Math.sin(jog.rumo)];           /* frente e direita dele */
     const em = (frente, direita, alto) => [jog.x + F[0] * frente + D[0] * direita, alto + (jog.y || 0), jog.z + F[2] * frente + D[2] * direita];
     let olho, mira;
@@ -459,5 +512,5 @@ const Terceira = (() => {
     return {olho:c.cam.olho, dir:dir.map(v => v / n)};
   }
 
-  return {AJUSTE, PADRAO_CAM, guardarCam, GOLPES, CAMERAS, criar, avisar, posar, camera, aplicarGolpe, avancoDoGolpe};
+  return {AJUSTE, PADRAO_CAM, guardarCam, GOLPES, CAMERAS, criar, avisar, posar, camera, ateOndeCabe, aplicarGolpe, avancoDoGolpe};
 })();

@@ -252,7 +252,17 @@ const Inventario = (() => {
     mal.trata = {t:0, dura:dura * (1 - Math.min(.5, bonus('medicina')))};
     aviso('💊 O remédio começou a agir: leva cerca de ' + Math.ceil(mal.trata.dura / 60) + ' min para curar de todo', 3.4);
   }
+  /* comer, beber, remédio e curativo primeiro são feitos no corpo (consumo.js); o item só é gasto no fim.
+     Sem a animação (ou item sem gesto), vale na hora, como antes */
   function tomar(i){
+    const d = Itens.def(i), jeito = typeof Consumo === 'object' && Consumo && (d.usa || d.tratamento) ? Consumo.jeitoDe(i.tipo, d) : null;
+    if (!jeito) return consumir(i);
+    if (d.tratamento && !doente()){ aviso('Você não está doente: guarde o remédio'); return; }
+    if (d.tratamento && mal.trata){ aviso('O remédio anterior ainda está fazendo efeito'); return; }
+    if (Consumo.ativo()){ aviso('Termine o que está fazendo primeiro', 1.4); return; }
+    if (Consumo.comecar({tipo:i.tipo, jeito, nome:d.nome, fim:() => { if (lugarDe(i) || i === naMao) consumir(i); else aviso('O item não está mais com você', 1.6); }}) && aberto) abrir(false);
+  }
+  function consumir(i){
     const d = Itens.def(i), j = mundo().jog;
     if (d.tratamento){
       if (!doente()){ aviso('Você não está doente: guarde o remédio'); return; }

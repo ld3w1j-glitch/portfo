@@ -5,7 +5,7 @@
 const MultiMundo = (() => {
   if (typeof Multijogador !== 'object' || !(typeof Cena === 'object' && Cena.ativa)) return null;
   const POR_SEGUNDO = 10;
-  const ESTADOS = ['vagando', 'alerta', 'perseguindo', 'preparando', 'atacando', 'recuperando', 'agarrando', 'cambaleando', 'caido', 'levantando', 'morrendo', 'morto', 'batendo', 'pulando', 'atraido'];
+  const ESTADOS = ['vagando', 'alerta', 'perseguindo', 'preparando', 'atacando', 'recuperando', 'agarrando', 'cambaleando', 'caido', 'levantando', 'morrendo', 'morto', 'batendo', 'pulando', 'atraido', 'procurando'];
   const sombras = new Map();                     /* anfitrião: o que se sabe do corpo de cada colega */
   let relogio = 0, seqZumbi = 0, seqArm = 0, eraAnfitriao = false, agarrado = null;
   let vaosVistos = [], pilhasVistas = [], armsVistas = new Map();

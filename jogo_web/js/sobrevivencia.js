@@ -164,6 +164,14 @@ const Sobrevivencia = (() => {
     falar(n, 'Armada. Ninguém pisa ali!', 2.4);
     contar(NPCs.nomeDaFaccao(n.fac) + ' armou: ' + Armadilhas.TIPOS[A.armadilha].curto);
   }
+  /* no meio da briga (tatica-npc.js): ele já se abaixou e armou; aqui ela vai para o chão, com dono */
+  function porNaBriga(n, q){
+    if (!arm()) return false;
+    const tipo = um((ARMA_DE[n.fac] || ['fio']).filter(t => Armadilhas.TIPOS[t] && (Armadilhas.TIPOS[t].preparo || 1.5) < 3.4)) || 'estrepes';
+    n.minas = Math.max(1, n.minas || 0);
+    porArmadilhaDeles(n, {armadilha:tipo, ponto:{x:q.x, z:q.z, rumo:q.rumo}});
+    return true;
+  }
   /* você pisando na armadilha de alguém. A geometria é a mesma que vale para os outros (armadilhas.js) */
   const EM_MIM = {urso:{dano:18, para:2.4}, tabua:{dano:8, para:1.1}, fio:{dano:3, para:1.2}};
   let avisouAmiga = -99, ladoAntes = new WeakMap();
@@ -265,5 +273,5 @@ const Sobrevivencia = (() => {
   montarPainel();
   NPCCena.gancho.extras.push({passo, zerar(){ proximaDe.clear(); ladoAntes = new WeakMap(); avisouAmiga = -99; }});
 
-  return {N, CFG, LAB, ARMA_DE, vale, preparar, necessidades, parar, comecar, buscar, cantoPerto, livreParaCuidar, texto, resumoDe, tentarArmar, dasDeles, ouvir:fn => ouvintes.push(fn), contar};
+  return {N, CFG, LAB, ARMA_DE, vale, preparar, necessidades, parar, comecar, buscar, cantoPerto, livreParaCuidar, texto, resumoDe, tentarArmar, porNaBriga, dasDeles, ouvir:fn => ouvintes.push(fn), contar};
 })();

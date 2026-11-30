@@ -44,10 +44,13 @@ const Corpos = (() => {
   }
   function soltar(motivo){
     if (!eu) return;
-    eu.n.puxado = null; eu = null; Cena.limitar('corpo', null);
+    eu.n.puxado = null; eu = null; Cena.limitar('corpo', null);                 /* os ombros descem sozinhos (npc-cena.js) */
     if (motivo) f().api.aviso(motivo, 2);
   }
-  const alternar = () => eu ? (soltar(), true) : pegar();
+  /* soltar de propósito: ele se abaixa, deita o corpo no chão e só então larga (pedido do usuário: sem soltar de uma vez) */
+  const DEITAR = .85;
+  function deitarCorpo(){ if (eu && !eu.larga){ eu.larga = {t:0}; Cena.limitar('corpo', .001); } }
+  const alternar = () => eu ? (deitarCorpo(), true) : pegar();
   function arrastando(dt){
     const n = eu.n, j = f().api.jog;
     if (!S().lista.includes(n) || !soltoNoChao(n) || !podeAgora()) return soltar();
@@ -57,6 +60,11 @@ const Corpos = (() => {
     if (d > .12) eu.u = {x:dx / d, z:dz / d};
     const u = eu.u || {x:Math.sin(j.rumo), z:Math.cos(j.rumo)};
     eu.t += dt; eu.k = Math.min(1, eu.k + dt / .45);
+    if (eu.larga){
+      if ((eu.larga.t += dt) >= DEITAR) return soltar();
+      if (n.puxado) n.puxado.baixa = Math.min(1, eu.larga.t / (DEITAR * .85));
+      return;
+    }
     if (eu.ant) eu.anda += Math.hypot(j.x - eu.ant.x, j.z - eu.ant.z);
     eu.ant = {x:j.x, z:j.z};
     n.puxado = {x:j.x + u.x * .52, z:j.z + u.z * .52, rumo:Math.atan2(u.x, u.z), k:eu.k};
@@ -69,7 +77,12 @@ const Corpos = (() => {
     const a = Math.sin(eu.anda * 5.4), pega = Math.min(1, eu.k), ciclo = eu.t % 3.4, olha = ciclo > 2.3 ? Math.sin((ciclo - 2.3) / 1.1 * Math.PI) : 0;
     const rot = NPCCena.em(Animacao.parado('nenhum', {}), {torax:[.62 - Math.abs(a) * .05, a * .07 + olha * .5], cabeca:[-.38, olha * 1.05], braco_d:[-.95 - olha * .1, 0, .12], antebraco_d:[-.22], braco_e:[-.95, 0, -.12], antebraco_e:[-.22],
       coxa_d:[-.62 + a * .34, 0, -.12], canela_d:[.95 - a * .22], pe_d:[-.18], coxa_e:[-.62 - a * .34, 0, .12], canela_e:[.95 + a * .22], pe_e:[-.18]}, pega);
-    return {rot, rumo:eu.n.puxado?.rumo ?? f().api.jog.rumo};
+    const rumo = eu.n.puxado?.rumo ?? f().api.jog.rumo;
+    if (!eu.larga) return {rot, rumo};
+    /* abaixa até deitar o corpo; no fim, já começa a se endireitar */
+    const u = Math.min(1, eu.larga.t / DEITAR), desce = Math.sin(Math.min(1, u / .72) * Math.PI / 2), sobe = Math.max(0, (u - .72) / .28);
+    const baixo = NPCCena.em(rot, {torax:[.98, 0], cabeca:[-.5, 0], coxa_d:[-1.3, 0, -.14], canela_d:[1.8], pe_d:[-.35], coxa_e:[-.82, 0, .14], canela_e:[1.72], pe_e:[-.5], braco_d:[-.72, 0, .1], antebraco_d:[-.12], braco_e:[-.72, 0, -.1], antebraco_e:[-.12]}, desce);
+    return {rot:NPCCena.em(baixo, {torax:[.2, 0], cabeca:[-.05, 0], coxa_d:[-.25, 0, -.08], canela_d:[.35], pe_d:[-.05], coxa_e:[-.15, 0, .08], canela_e:[.3], pe_e:[-.05], braco_d:[-.12, 0, -.1], antebraco_d:[-.2], braco_e:[-.12, 0, .1], antebraco_e:[-.2]}, sobe), rumo};
   }
   function tela(){
     const perto = !eu && f()?.api && podeAgora() && !(typeof Atordoamento === 'object' && Atordoamento?.executando()) ? aoAlcance() : null;

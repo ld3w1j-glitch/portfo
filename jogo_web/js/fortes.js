@@ -346,15 +346,10 @@ const Fortes = (() => {
   }
   function desenharCasas(F, api, jog){
     const meio = api.matriz([0, 0, 0]);
-    const dentro = $('camera')?.value === 'primeira' ? null : P.edificioEm(jog.x, jog.z);
     const por = (b, camada) => { const m = malhaDaCasa(b, camada); if (m) api.desenha(m, meio); };
-    for (const b of F.edificios){
+    for (const b of F.edificios){                                   /* inteiras, sempre: quem entra é a câmera */
       const longe = Math.hypot(b.x - jog.x, b.z - jog.z); if (longe > 85) continue;
-      if (b !== dentro){ por(b, 'base'); por(b, 'cima'); por(b, 'teto'); continue; }
-      const emCima = (jog.y || 0) > 2;
-      Cena.corte((emCima ? 2.78 : 0) + 1.31);
-      por(b, 'base'); if (emCima) por(b, 'cima');
-      Cena.corte(null);
+      por(b, 'base'); por(b, 'cima'); por(b, 'teto');
     }
   }
   function desenhar(){

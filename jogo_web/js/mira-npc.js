@@ -9,9 +9,9 @@
 const MiraNPC = (() => {
   const N = {
     alcance:26, raio:.42,                                    /* até onde a mira "pega" em alguém, e a folga em volta do corpo */
-    desvio:{reage:[.2, .42], dura:.56, passo:1.15, pausa:[1.6, 2.8], abaixa:.22, folego:9},
-    baixar:{reage:.45, prazo:4.2, segundoAviso:2.1, prazoDeNovo:1.1, soltou:.6, anda:6, desiste:20, perto:18},
-    investida:{velocidade:4.6, pega:1.15, desiste:18, maximo:7},
+    desvio:{reage:[.12, .26], dura:.56, passo:1.15, pausa:[1.6, 2.8], abaixa:.22, folego:9},
+    baixar:{reage:.25, prazo:4.2, segundoAviso:2.1, prazoDeNovo:1.1, soltou:.6, anda:6, desiste:20, perto:18},
+    investida:{velocidade:5, pega:1.15, desiste:18, maximo:7},
     surra:{socos:[5, 6], entre:.82, golpe:.36, dano:[5, 8], vidaMinima:12, comeca:.22, esvazia:.55, solta:1},
     bronca:3,
     /* a cena no chão, em segundos: o salto dele, a sua queda e o tempo a mais deitado antes de levantar */

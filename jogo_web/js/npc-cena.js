@@ -120,6 +120,12 @@ const NPCCena = (() => {
     else if (k === 'vigiar') return em(parado, {cabeca:[-.03, Math.sin(t * .55) * .75], torax:[.02, Math.sin(t * .55) * .2]}, 1);
     return em(parado, o, 1);
   }
+  /* o afazer pronto; à mesa, comendo de verdade, com o alimento na mão */
+  function poseDaRotina(n, parado){
+    const rot = poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo);
+    if (n.fazendo.tipo !== 'comer' || n.fazendo.deitado || typeof Consumo !== 'object') return {rot, jeito:'andando', pressa:9};
+    return refeicaoDoNPC(n, rot, 'comer');
+  }
 
   /* ---------------------------------------------------------------- com um corpo (corpos.js): fechar os olhos, arrastar, revistar, guardar */
   function poseComCorpo(n, acao, tempo){
@@ -156,6 +162,17 @@ const NPCCena = (() => {
   }
 
   /* ---------------------------------------------------------------- a pose de cada um */
+  /* o que cada um come e bebe (o mesmo NPC repete o gosto) */
+  const COMIDAS = ['pao', 'fruta', 'carne', 'biscoito', 'lata', 'banana', 'sardinha', 'queijo'], BEBIDAS = ['agua', 'agua', 'refri', 'cafe', 'agua', 'suco'];
+  /* o NPC comendo, bebendo ou se tratando: os mesmos movimentos seus (consumo.js), com uma pausa entre uma vez e outra.
+     base = a pose em que ele está (de pé, sentado na roda); só tronco, cabeça e braços mudam */
+  function refeicaoDoNPC(n, base, acao){
+    const lista = acao === 'beber' ? BEBIDAS : COMIDAS, tipo = acao === 'curativo' ? 'bandagem' : lista[Math.floor((n.semente * 997) % lista.length)];
+    const jeito = acao === 'curativo' ? 'curativo' : Consumo.jeitoDe(tipo, typeof Itens === 'object' && Itens ? Itens.CAT[tipo] : null) || (acao === 'beber' ? 'garrafa' : 'morder');
+    const dura = Consumo.JEITOS[jeito].dura, ciclo = (S.tempo + n.semente * 11) % (dura + 1.4);
+    const r = Consumo.pose(base, jeito, Math.min(ciclo, dura), Consumo.alturaDe(tipo));
+    return {rot:r.rot, jeito:'andando', pressa:20, semArma:true, comida:{item:r.item && {...r.item, tipo}, colher:r.colher}};
+  }
   function pose(n){
     const arma = n.arma, gesto = n.estado, t = n.tempo, tempo = S.tempo + n.semente * 9;
     const mods = f.meuModelo(arma, 'andando', false, dono(n)).mods;
@@ -165,7 +182,10 @@ const NPCCena = (() => {
     /* saindo da sua mira, mandando abaixar, te derrubando e socando (mira-npc.js): o gesto entra por cima do passo */
     const daMira = typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.pose(n, {rot, parado, mexe, em, suave}) : null;
     if (daMira) return daMira;
-    if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
+    /* granada, armadilha, execução, fuga para chamar reforço e a cobertura (tatica-npc.js) */
+    const daTatica = typeof TaticaNPC === 'object' ? TaticaNPC.pose(n, {rot, parado, mexe, em, suave}) : null;
+    if (daTatica) return daTatica;
+    if (n.fazendo && gesto === 'rotina') return poseDaRotina(n, parado);
     /* cego pela granada, ou sendo finalizado (atordoamento.js) */
     if ((gesto === 'cego' || gesto === 'execucao') && typeof Atordoamento === 'object' && Atordoamento){ const q = gesto === 'cego' ? Atordoamento.poseCego(n) : Atordoamento.poseDaVitima(n); if (q) return q; }
     /* folga, comemoração, luto, treino, formação: o gesto vem de faccoes-vida.js */
@@ -174,9 +194,13 @@ const NPCCena = (() => {
     const acao = gesto === 'folga' && mexe < .25 && (!n.acao?.onde || n.acao.chegou) ? n.acao?.pose || n.acao?.tipo : null;
     if (n.gesto && (gesto === 'folga' || gesto === 'manobra' || gesto === 'entregue' || gesto === 'cliente' && n.gesto.dono === 'conversa') && typeof FaccoesPoses === 'object'){
       const g = FaccoesPoses.pose(n, {rot, parado, mexe, tempo:S.tempo, em, suave, arma, mods});
-      if (g){ if (acao === 'comer') g.rot = em(g.rot, aBoca(S.tempo, 0), 1); return g; }
+      if (g){
+        if (acao !== 'comer') return g;
+        const c_ = refeicaoDoNPC(n, g.rot, 'comer');
+        return {...g, rot:c_.rot, semArma:true, comida:c_.comida};
+      }
     }
-    if (acao === 'beber') return {rot:em(rot, aBoca(S.tempo, 1), 1), jeito:'andando', pressa:9, semArma:true};
+    if (acao === 'beber' || acao === 'comer' || acao === 'curativo') return refeicaoDoNPC(n, rot, acao);
     const doCorpo = acao && poseComCorpo(n, acao, tempo);
     if (doCorpo) return doCorpo;
     if (acao === 'armar' || acao === 'curativo') return {rot:em(rot, acao === 'armar'
@@ -317,15 +341,25 @@ const NPCCena = (() => {
     n.pecasDoCorpo = n.partes.map(p => p.peca); n.parado = 0; n.centro = null; n.pegou = null; n.ergueDe = null;
   }
   /* os ombros presos nas mãos de quem arrasta; as pernas vêm raspando no chão */
-  function segurar(n){
+  function segurar(n, dt = .016){
     const q = n.puxado;
-    if (!q){ if (n.pegou){ Ragdoll.prender(n.rag, null); n.pegou = null; } return; }
+    if (!q){
+      if (n.pegou){ const P_ = n.rag.P; n.larga = {t:0, d:P_.ombro_d.p.slice(), e:P_.ombro_e.p.slice()}; n.pegou = null; }
+      if (n.larga){
+        /* solto: os ombros descem devagar até o chão, em vez de despencar */
+        const u = suave((n.larga.t += dt) / .62), chao_ = (n.y || 0) + .17, baixa = p => [p[0], p[1] > chao_ ? p[1] + (chao_ - p[1]) * u : p[1], p[2]];
+        if (n.larga.t < .66) Ragdoll.prender(n.rag, {ombro_d:baixa(n.larga.d), ombro_e:baixa(n.larga.e)});
+        else { Ragdoll.prender(n.rag, null); n.larga = null; }
+      }
+      return;
+    }
+    n.larga = null;
     const P = n.rag.P, lx = Math.cos(q.rumo), lz = -Math.sin(q.rumo);
     if (!n.pegou){
       n.pegou = {d:P.ombro_d.p.slice(), e:P.ombro_e.p.slice(), lado:(P.ombro_d.p[0] - P.ombro_e.p[0]) * lx + (P.ombro_d.p[2] - P.ombro_e.p[2]) * lz >= 0 ? 1 : -1};
       Ragdoll.paredes(n.rag, f.api.solidos().filter(k => Math.abs((k[0] + k[1]) / 2 - q.x) < (k[1] - k[0]) / 2 + 18 && Math.abs((k[4] + k[5]) / 2 - q.z) < (k[5] - k[4]) / 2 + 18));
     }
-    const k = suave(q.k), meio = (de, s) => { const alvo = [q.x + lx * .19 * s, .56, q.z + lz * .19 * s]; return de.map((v, i) => v + (alvo[i] - v) * k); };
+    const k = suave(q.k), alturaDosOmbros = .56 - .39 * suave(q.baixa || 0), meio = (de, s) => { const alvo = [q.x + lx * .19 * s, alturaDosOmbros, q.z + lz * .19 * s]; return de.map((v, i) => v + (alvo[i] - v) * k); };
     Ragdoll.prender(n.rag, {ombro_d:meio(n.pegou.d, n.pegou.lado), ombro_e:meio(n.pegou.e, -n.pegou.lado)});
   }
   function atualizarSolto(n, dt){
@@ -340,7 +374,8 @@ const NPCCena = (() => {
   function comecarALevantar(n){
     const qd = Ragdoll.onde(n.rag, 'quadril');
     n.ergueDe = n.partes.map(p => ({nome:p.peca.nome, t:p.t.slice(), q:p.q.slice()})); n.ergueT = 0;
-    if (livre(qd[0], qd[2])){ n.x = qd[0]; n.z = qd[2]; }
+    const piso = navegador() ? navegador().chao(qd[0], qd[2], qd[1] + .15) : 0;
+    if (piso > .4 ? navegador().cabe(qd[0], qd[2], piso) : livre(qd[0], qd[2])){ n.x = qd[0]; n.z = qd[2]; n.y = n.yVisto = piso; }
     n.rag = null; n.pegou = null; n.centro = null; n.rot = null;
   }
   const entreGiros = (a, b, k) => { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, r = a.map((v, i) => v + (b[i] * s - v) * k), t_ = Math.hypot(...r) || 1; return r.map(v => v / t_); };
@@ -362,10 +397,14 @@ const NPCCena = (() => {
     return r;
   }
 
-  /* a mão que leva à boca: comendo, em mordidas; bebendo, com a cabeça para trás */
-  function aBoca(t, bebe){
-    const v = bebe ? .5 + .5 * Math.sin(t * 2.2) : Math.max(0, Math.sin(t * 4.5));
-    return {cabeca:[bebe ? -.12 - v * .3 : .14 - v * .1, 0], braco_d:[-1.05 - v * .38, 0, .3], antebraco_d:[-1.7 - v * .35]};
+  const SEM_RESPIRO = ['derrubado', 'levantando', 'caido', 'ferido', 'cego', 'execucao', 'preso', 'resgate', 'socorrendo', 'pulando', 'surrando', 'saindo', 'desviando', 'lancando', 'armando', 'executando', 'operando', 'cambaleando', 'susto'];
+  const respira_ = (n, p) => !SEM_RESPIRO.includes(n.estado) && !p.apoio && !p.deita && !n.fazendo && n.vel < .33;
+  const cansacoDe = n => preso(Math.max((70 - (n.folego ?? 100)) / 70, ['combate', 'recuperando', 'procurando'].includes(n.estado) ? .32 : 0), 0, 1);
+  /* um golpe corpo a corpo empurra o corpo de quem leva, que cede e volta */
+  function baterNoCorpo(n, zona, dir, forca){
+    if (!n.mola) return;
+    const frente = dir[0] * Math.sin(n.rumo) + dir[2] * Math.cos(n.rumo), lado = dir[0] * Math.cos(n.rumo) - dir[2] * Math.sin(n.rumo);
+    Inercia.pancada(n.mola, zona, frente, lado, forca);
   }
   function posar(n, dt){
     if (!NPCs.vivo(n)){
@@ -375,7 +414,7 @@ const NPCCena = (() => {
         if (n.baque) socar(n, 1.4);
       }
       if (n.rag){
-        segurar(n);                                          /* quem arrasta (você ou um deles) segura pelos ombros; senão, solta */
+        segurar(n, dt);                                      /* quem arrasta (você ou um deles) segura pelos ombros; senão, solta devagar */
         if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.2);
         atualizarSolto(n, dt);
       }
@@ -388,25 +427,38 @@ const NPCCena = (() => {
         else { soltar(n, {dir:direcaoDoBaque(n), forca:FORCA_DA_QUEDA[n.ferimento] || 3}); socar(n, 2); }
         n.ergueDura = n.cansou ? .7 : 1.05;
       } else if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.4);         /* atirando em quem já está no chão, o corpo sente */
-      segurar(n); atualizarSolto(n, dt);
+      segurar(n, dt); atualizarSolto(n, dt);
       return;
     }
     if (n.rag) comecarALevantar(n);
     const p = pose(n), md = f.meuModelo(['ferido', 'operando', 'cego', 'execucao'].includes(n.estado) || p.semArma || n.estado === 'resgate' && n.resgate?.fase !== 'ir' || n.estado === 'folga' && n.acao && n.acao.tipo !== 'pedir' && !(n.acao.onde && !n.acao.chegou) || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
-    const k = 1 - Math.exp(-p.pressa * dt);
-    n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
+    /* parado, ele respira e troca o peso de perna; ofega depois de correr ou brigar (inercia.js) */
+    if (respira_(n, p)) p.rot = Inercia.respirar(p.rot, S.tempo + n.semente * 9, {cansado:cansacoDe(n), peso:preso(1 - n.vel * 3, 0, 1), pernas:n.vel < .12 && !n.agachado});
+    if (!n.rot) n.mola = null;
+    n.rot = Inercia.seguir(n.mola || (n.mola = Inercia.criar()), p.rot, dt, p.pressa);       /* cada junta acelera e freia, com peso */
     const g = Animacao.globais(tranco(n, n.rot, dt)), pes = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
     /* no chão: sentado apoia o quadril, ajoelhado apoia o joelho */
-    const chao = n.estado === 'ferido' || p.apoio === 'quadril' ? g.quadril.pos[1] - .17 : p.apoio === 'joelho' ? g.canela_e.pos[1] - .09 : pes;
+    const apoioQuer = (n.estado === 'ferido' || p.apoio === 'quadril' ? g.quadril.pos[1] - .17 : p.apoio === 'joelho' ? g.canela_e.pos[1] - .09 : pes) - pes;
+    /* trocar o apoio (pés, joelho, quadril) desliza, sem o corpo pular de altura */
+    n.apoioS = n.apoioS === undefined ? apoioQuer : n.apoioS + (apoioQuer - n.apoioS) * (1 - Math.exp(-15 * dt));
+    const chao = pes + n.apoioS;
     /* tropeçou: o corpo inteiro cai de bruços e depois volta a ficar de pé */
-    const deita = n.ergueDe ? 0 : n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : p.deita || 0;
+    const deitaQuer = n.ergueDe ? 0 : n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : p.deita || 0;
+    n.deitaS = n.ergueDe || n.deitaS === undefined ? deitaQuer : n.deitaS + (deitaQuer - n.deitaS) * (1 - Math.exp(-18 * dt));
+    const deita = n.deitaS;
     const naCama = n.estado === 'rotina' && n.fazendo?.deitado ? n.fazendo.deita : null;
     const q0 = naCama ? f.api.qm(f.api.qy(n.rumo), f.api.qx(-1.53)) : deita ? f.api.qm(f.api.qy(n.rumo), f.api.qx(deita)) : f.api.qy(n.rumo);
     const leva = v => f.api.girar(q0, [v[0], v[1] - chao, v[2]]);
     let sobe = 0;
     if (Math.abs(deita) > .05){ let baixo = 9; for (const nome of ['quadril', 'torax', 'cabeca', 'mao_d', 'mao_e', 'pe_d', 'pe_e', 'canela_d', 'canela_e']) baixo = Math.min(baixo, leva(g[nome].pos)[1]); sobe = Math.max(0, .12 - baixo) * preso(Math.abs(deita) / 1.35, 0, 1); }
-    const base = [n.x, naCama ? naCama.y + .1 : sobe + (n.alto || 0) + (p.pulo || 0), n.z];
+    /* o piso em que ele pisa, suavizado para o degrau não dar tranco */
+    const piso = n.y || 0;
+    n.yVisto = n.yVisto === undefined || Math.abs(n.yVisto - piso) > 1.2 ? piso : n.yVisto + (piso - n.yVisto) * (1 - Math.exp(-14 * dt));
+    const base = [n.x, naCama ? naCama.y + .1 : n.yVisto + sobe + (n.alto || 0) + (p.pulo || 0), n.z];
     n.partes = md.pecas.map(x => ({peca:x, t:mais(base, leva(g[x.nome].pos)), q:f.api.qm(q0, g[x.nome].q)}));
+    const c_ = p.comida;
+    n.naMaoItem = c_?.item ? {tipo:c_.item.tipo, t:mais(base, leva(c_.item.base)), q:f.api.qm(q0, Consumo.deitar(c_.item.eixo)), s:c_.item.escala} : null;
+    n.naMaoColher = c_?.colher ? {de:mais(base, leva(c_.colher.de)), ate:mais(base, leva(c_.colher.ate)), cheia:c_.colher.cheia} : null;
     n.centro = mais(base, leva(g.torax.pos)); n.cabeca = mais(base, leva(g.cabeca.pos));
     n.mao = mais(base, leva(g.mao_d.pos));
     if (n.ergueDe){
@@ -422,7 +474,10 @@ const NPCCena = (() => {
   let vidros = new Map();
   function ateOnde(a, ya, b, yb){
     const dx = b.x - a.x, dz = b.z - a.z, dy = yb - ya; let menor = 1;
+    /* o retângulo que a linha ocupa: caixa fora dele é descartada sem conta (o bairro tem milhares) */
+    const ax = Math.min(a.x, b.x), bx = Math.max(a.x, b.x), az = Math.min(a.z, b.z), bz = Math.max(a.z, b.z);
     for (const k of Cena.CAIXAS){
+      if (k.x0 > bx || k.x1 < ax || k.z0 > bz || k.z1 < az) continue;
       let t0 = 0, t1 = menor, fora = false;
       for (const [o, d, mn, mx] of [[a.x, dx, k.x0, k.x1], [a.z, dz, k.z0, k.z1], [ya, dy, k.y0, k.y1]]){
         if (Math.abs(d) < 1e-9){ if (o < mn || o > mx){ fora = true; break; } continue; }
@@ -439,9 +494,11 @@ const NPCCena = (() => {
   /* dá para ir de a até b em linha reta sem o corpo (30 cm de raio) esbarrar em nada? */
   function passaReto(a, b){
     const dx = b.x - a.x, dz = b.z - a.z, folga = .28;
+    const ax = Math.min(a.x, b.x) - folga, bx = Math.max(a.x, b.x) + folga, az = Math.min(a.z, b.z) - folga, bz = Math.max(a.z, b.z) + folga;
     for (const k of Cena.CAIXAS){
       /* as mesmas alturas do empurrão das paredes (estande.js): se as duas discordam, quem anda fica preso */
-      if (k.y0 > 1.4 || k.y1 <= .31) continue;
+      if (k.y0 > (a.y || 0) + 1.4 || k.y1 <= (a.y || 0) + .31) continue;
+      if (k.x0 > bx || k.x1 < ax || k.z0 > bz || k.z1 < az) continue;
       let t0 = 0, t1 = 1, fora = false;
       for (const [o, d, mn, mx] of [[a.x, dx, k.x0 - folga, k.x1 + folga], [a.z, dz, k.z0 - folga, k.z1 + folga]]){
         if (Math.abs(d) < 1e-9){ if (o < mn || o > mx){ fora = true; break; } continue; }
@@ -452,6 +509,11 @@ const NPCCena = (() => {
     }
     return true;
   }
+  let nav = null;
+  const navegador = () => nav || (typeof NavNPC === 'object' && NavNPC ? nav = NavNPC.criar(Cena.CAIXAS) : null);
+  /* porta sem tábuas é passagem: ele abre quando chega */
+  const portasQueAbrem = () => new Map((Cena.abrigo()?.aberturas || []).filter(o => o.tipo === 'porta' && !o.tabuas && o.folha).map(o => [o.folha, o]));
+
   function mundoDosNPCs(ctx){
     const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
     const w = {
@@ -462,7 +524,12 @@ const NPCCena = (() => {
       zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
       armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => Armadilhas.familia(i.tipo) !== 'isca' && i.estado === 'pronta'),
       iscas:() => m.iscas || [],
-      visao:(a, b, altura) => ateOnde(a, 1.5 + (a.alto || 0), b, altura) >= 1,
+      /* a altura do piso de cada um entra na linha de visão (no 2º andar, os olhos estão lá em cima) */
+      visao:(a, b, altura) => ateOnde(a, 1.5 + (a.alto || 0) + (a.drone ? 0 : a.y || 0), b, altura + (b.npc === true ? b.y || 0 : 0)) >= 1,
+      /* o caminho em três dimensões: escada, sair de dentro das casas e rota nova quando trava (nav-npc.js) */
+      rota:(n, meta, evitar) => navegador()?.achar(n, meta, {portas:portasQueAbrem(), evitar, agora:S.tempo}) || null,
+      chao:(x, z, y) => navegador() ? navegador().chao(x, z, y) : 0,
+      cabe:(x, z, y) => navegador() ? navegador().cabe(x, z, y) : true,
       guiar:(n, meta) => abrigo ? abrigo.guiar({t:n.t, x:n.x, z:n.z, rastejando:false, pessoa:true}, meta, m.tempo, 'npc' + n.id) : null,
       abrirPorta(o){
         if (o.tipo !== 'porta' || o.tabuas) return false;
@@ -475,6 +542,16 @@ const NPCCena = (() => {
         if (m.jog.morto) return;
         if (m.jog.esquiva > 0){ f.api.aviso('Você escapou do tiro', 1); return; }
         m.eventos.length = 0; Combate.ferir(m, dano, n, ultimaPos, 'golpe'); f.tratarEventos(m.eventos);
+      },
+      /* tatica-npc.js: a granada deles, a armadilha no meio da briga e a execução em você */
+      lancarGranada:(n, alvo) => typeof Atordoamento === 'object' && Atordoamento ? Atordoamento.lancarDeNPC(n, alvo) : null,
+      porArmadilha:(n, q) => typeof Sobrevivencia === 'object' && Sobrevivencia ? Sobrevivencia.porNaBriga(n, q) : false,
+      voceEsquivou:() => m.jog.esquiva > 0,
+      executarVoce(n, dano){
+        if (m.jog.morto) return;
+        m.eventos.length = 0; Combate.ferir(m, dano, n, ultimaPos, 'golpe'); f.tratarEventos(m.eventos);
+        if (!m.jog.morto){ m.jog.levantando = Combate.G.levantar + .5; m.jog.atordoado = Math.max(m.jog.atordoado, 2); }
+        f.api.aviso(m.jog.morto ? 'Executaram você enquanto não enxergava' : 'Quase te executaram! Levante e saia daí', 3);
       },
       tiroNoDrone(n, a){ DroneFPV?.receberTiro?.(n, a); },
       arremessarNoDrone(n, a, tipo){ DroneFPV?.arremessar?.(n, a, tipo); },
@@ -520,6 +597,8 @@ const NPCCena = (() => {
         gancho.lacos?.curou(e.n, e.ferido);                 /* quem foi socorrido fica devendo (lacos.js) */
       } else if (e.tipo === 'morreu'){
         f.api.tocar('zumbi', [e.n.x, 1.4, e.n.z], 'morte', false);
+      } else if (e.tipo === 'apanhou'){
+        const k = Math.hypot(e.n.x - e.de.x, e.n.z - e.de.z) || 1; baterNoCorpo(e.n, e.zona, [(e.n.x - e.de.x) / k, 0, (e.n.z - e.de.z) / k], .85);
       } else if (e.tipo === 'bloqueou') f.api.tocar('material', [e.n.x, 1.3, e.n.z], e.n.arma);
       else if (e.tipo === 'protegido'){
         f.api.tocar('material', [e.n.x, 1.3, e.n.z], 'taco_pregos');
@@ -528,7 +607,16 @@ const NPCCena = (() => {
       else if (e.tipo === 'chamando') f.api.aviso('📻 Estão chamando reforço! Derrube quem está no rádio antes de terminar', 3);
       else if (e.tipo === 'semRadio') f.api.aviso('Acharam o corpo, mas ninguém por perto tinha rádio', 2.6);
       else if (e.tipo === 'reforcoPedido') f.api.aviso('📻 ' + NPCs.nomeDaFaccao(e.fac) + ': reforço a caminho, chega em 2 minutos', 3.2);
-      else if (e.tipo === 'reforco') chegarReforco(e.fac, e.onde);
+      else if (e.tipo === 'reforco') chegarReforco(e.fac, e.onde, e.briga ? {rival:e.rival} : null);
+      else if (e.tipo === 'reforcoDeBriga') f.api.aviso('📻 ' + NPCs.nomeDaFaccao(e.fac) + ' está perdendo e chamou reforço: chega em ' + e.seg + ' segundos', 3.2);
+      else if (e.tipo === 'vaoTeExecutar') f.api.aviso('Alguém está vindo te executar! Saia de perto, esquive (Q) ou acerte', 2.2);
+      else if (e.tipo === 'golpeFinal'){
+        const onde = [e.n.x, 1.2 + (e.n.y || 0), e.n.z];
+        if (e.arma === 'tiro') f.api.tocar('tiro', 'pistola', Primeira.ficha('pistola')); else f.api.tocar('carne', onde, {cabeca:true, arma:e.n.arma, forte:true});
+        const alvo = e.alvo?.cabeca || (e.alvo ? [e.alvo.x, 1.1, e.alvo.z] : null);
+        if (alvo) Efeitos.sangue(alvo, [Math.sin(e.n.rumo), .15, Math.cos(e.n.rumo)], 1.2, 'vivo', .5);
+      }
+      else if (e.tipo === 'droneNoAr'){ if (Math.hypot(e.n.x - f.api.jog.x, e.n.z - f.api.jog.z) < 45) f.api.aviso('🛸 ' + NPCs.nomeDaFaccao(e.n.fac) + ' subiu um drone. Derrube quem está no controle, ou se esconda', 3.2); }
       else if (e.tipo === 'droneViu') f.api.aviso('🛸 O drone te viu! Entre numa casa ou fique embaixo de uma árvore', 3);
       else if (e.tipo === 'droneFoi') f.api.aviso('🛸 O drone ficou sem bateria e foi embora', 2.6);
       else if (e.tipo === 'droneSemOperador') f.api.aviso('🛸 O drone perdeu o operador e saiu de cena', 2.6);
@@ -551,15 +639,15 @@ const NPCCena = (() => {
     }
     return melhor || lugar(onde.x + 12, onde.z + 12);
   }
-  function chegarReforco(fac, onde){
+  function chegarReforco(fac, onde, briga = null){
     const q = entrada(onde), quantos = Math.max(0, Math.min(3, 14 - S.lista.filter(NPCs.vivo).length));
     const pontos = []; for (let i = 0; i < quantos; i++) pontos.push(lugar(q.x + [0, -2, 2][i], q.z + [0, 1.5, 1.5][i]));
     if (!pontos.length) return;
-    const patrulheiros = NPCs.patrulha(S, fac, pontos, onde, $('npcArmas')?.value || 'padrao');
+    const patrulheiros = NPCs.patrulha(S, fac, pontos, onde, $('npcArmas')?.value || 'padrao', briga);
     for (const n of S.lista) if (!n.partes) posar(n, 1);
     const operador = patrulheiros.at(-1);
     const drone = NPCs.soltarDrone(S, fac, operador, onde, operador);
-    f.api.aviso('📻 Chegou uma patrulha de busca: ' + NPCs.nomeDaFaccao(fac) + (drone ? ' (com drone)' : ''), 3.4);
+    f.api.aviso('📻 Chegou ' + (briga ? 'reforço' : 'uma patrulha de busca') + ': ' + NPCs.nomeDaFaccao(fac) + (drone ? ' (com drone)' : ''), 3.4);
   }
   /* telhado ou copa em cima: o drone não enxerga */
   function escondidoDoAlto(p){
@@ -657,6 +745,7 @@ const NPCCena = (() => {
       if (n.bicho) return gancho.caca.atingir(n, parte, golpe);
       const r = NPCs.acertar(S, n, parte, golpe, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}));
       if (r && golpe.tiro) n.baque = {...n.baque, dir:[dir[0], preso(dir[1], -.15, .25) + .06, dir[2]], parte, t:S.tempo};
+      if (r && !golpe.tiro && !r.matou) baterNoCorpo(n, r.zona, dir, golpe.forte ? 1.55 : 1);
       if (r?.matou) n.impulso = {dir:[dir[0], Math.max(.12, dir[1] + .1), dir[2]], forca:golpe.tiro ? 3 : golpe.forte ? 4.4 : 3};
       contar();
       return r;
@@ -688,12 +777,14 @@ const NPCCena = (() => {
         if (!n.partes) continue;
         const tinta = n.pisca > 0 ? [1.7, .75, .7] : $('avisoVisual').checked && n.estado === 'preparando' && Math.sin(S.tempo * 22) > 0 ? [1.45, 1.2, .75] : [1, 1, 1];
         for (const p of n.partes) f.api.desenha(p.peca.malha, f.api.matriz(p.t, p.q), tinta);
+        if (NPCs.vivo(n) && n.naMaoItem && typeof Itens === 'object' && Itens){ const it = n.naMaoItem; f.api.desenha(Itens.malhaDe({tipo:it.tipo}, true), f.api.matriz(it.t, it.q, [it.s, it.s, it.s])); }
+        if (NPCs.vivo(n) && n.naMaoColher){ const k_ = n.naMaoColher; f.api.risco(k_.de, k_.ate, .014, '#B9BEC6', 0); f.api.cubo(k_.ate, null, [.03, .012, .03], k_.cheia ? '#A86A35' : '#C9CED6', 0); }
         if (n.estado === 'operando') desenharControle(n);
       }
       if ($('npcVisao')?.checked) desenharVisao();
       if ($('npcPensa')?.checked) desenharUltimoVisto();
     },
-    zerar(){ S = Object.assign(NPCs.criar(), {relacao:S.relacao}); ultimaPos = null; gancho.eventos?.zerar(); gancho.vida?.zerar(); gancho.cobertura?.zerar(); cadaExtra('zerar'); },
+    zerar(){ S = Object.assign(NPCs.criar(), {relacao:S.relacao}); ultimaPos = null; gancho.eventos?.zerar(); gancho.vida?.zerar(); gancho.cobertura?.zerar(); if (typeof TaticaNPC === 'object') TaticaNPC.zerar(); cadaExtra('zerar'); },
   };
 
   /* ---------------------------------------------------------------- o raio de visão, desenhado no chão */

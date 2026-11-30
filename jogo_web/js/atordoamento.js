@@ -60,7 +60,8 @@ const Atordoamento = (() => {
     if (!tela){ tela = document.createElement('div'); tela.style.cssText = 'position:fixed;inset:0;background:#fffdf4;pointer-events:none;z-index:70;opacity:0'; document.body.append(tela); }
     branco = Math.max(branco, forte);
   }
-  function estourar(p){
+  /* dono = o NPC que jogou (os dele fecham o olho ao ouvir o aviso); sem dono, foi você */
+  function estourar(p, dono = null){
     const F = f(), m = F.mundo(), j = F.api.jog, de = {x:p[0], z:p[2]};
     claroes.push({p:p.slice(), t:0});
     F.api.tocar('material', p, 'frigideira'); F.api.tocar('material', p, 'corrente');
@@ -68,15 +69,23 @@ const Atordoamento = (() => {
     Combate.barulho(m, de, 26);
     let pegos = 0;
     for (const n of S().lista){
-      if (!NPCs.vivo(n) || n.bicho || dist(n, de) > N.raio) continue;
+      if (!NPCs.vivo(n) || n.bicho || dist(n, de) > N.raio || dono && n.fac === dono.fac) continue;
       if (NPCCena.ateOnde(de, Math.max(.35, p[1] + .25), n, 1.5) < .96) continue;       /* parede no meio protege */
       cegar(n, sorte(...N.cego), de); pegos++;
     }
     NPCs.ouvir(S(), de, 30, null);
     /* você também se ofusca, se estiver olhando de perto */
     const d = Math.hypot(j.x - de.x, j.z - de.z), vira = Math.abs(Math.atan2(Math.sin(Math.atan2(de.x - j.x, de.z - j.z) - j.rumo), Math.cos(Math.atan2(de.x - j.x, de.z - j.z) - j.rumo)));
-    if (d < 11 && NPCCena.ateOnde(j, 1.5, de, Math.max(.35, p[1] + .25)) >= .96) ofuscar(d < 3 ? 1 : vira < 1.2 ? 1 - d / 14 : .22);
-    F.api.aviso(pegos ? pegos + (pegos > 1 ? ' ficaram cegos' : ' ficou cego') + ' por cerca de 1 minuto. Chegue perto e aperte E' : 'A granada não pegou ninguém', 3.2);
+    if (d < 11 && NPCCena.ateOnde(j, 1.5, de, Math.max(.35, p[1] + .25)) >= .96){
+      ofuscar(d < 3 ? 1 : vira < 1.2 ? 1 - d / 14 : .22);
+      /* a granada deles: perto, ou olhando para o clarão, você fica sem enxergar e lento; eles podem vir executar */
+      if (dono && !m.jog.morto && (d < 3.5 || d < N.raio && vira < 1.6)){
+        ofuscar(1); m.jog.atordoado = Math.max(m.jog.atordoado || 0, 3.6);
+        if (typeof TaticaNPC === 'object') TaticaNPC.cegarVoce(S());
+        F.api.aviso('Granada de luz! Você não enxerga: afaste-se, esquive (Q) ou acerte quem chegar', 3.6);
+      }
+    }
+    if (!dono) F.api.aviso(pegos ? pegos + (pegos > 1 ? ' ficaram cegos' : ' ficou cego') + ' por cerca de 1 minuto. Chegue perto e aperte E' : 'A granada não pegou ninguém', 3.2);
   }
 
   /* ---------------------------------------------------------------- cego */
@@ -233,13 +242,13 @@ const Atordoamento = (() => {
     }
     if (!lugar){ F.api.aviso('Não há espaço em volta dele', 1.6); return false; }
     const rumoDele = R.lado === 'frente' ? lugar.a : lugar.a + Math.PI, meu = Math.atan2(n.x - lugar.p.x, n.z - lugar.p.z);
-    n.estado = 'execucao'; n.rumo = rumoDele; n.vel = 0; n.balao = null; n.rot = null;
-    Arena.irPara(lugar.p.x, lugar.p.z, meu);
+    const vim = {x:j.x, z:j.z, rumo:j.rumo, dele:n.rumo};                       /* os dois deslizam até a posição, sem pulo */
+    n.estado = 'execucao'; n.vel = 0; n.balao = null;
     Cena.carregar({arrastando:false, semPular:true, soltar(){}}); Cena.limitar('execucao', .001);
     /* a câmera de lado: o lado que estiver livre */
     const meio = {x:(n.x + lugar.p.x) / 2, z:(n.z + lugar.p.z) / 2}, perp = meu + Math.PI / 2;
     const ladoLivre = [1, -1].find(s => NPCCena.ateOnde(meio, 1.1, {x:meio.x + Math.sin(perp) * s * 2.5, z:meio.z + Math.cos(perp) * s * 2.5}, 1.35) >= .97) || 1;
-    EXEC = {n, R, classe, t:0, feitos:new Set(), eu:{...lugar.p, rumo:meu}, meio, perp:perp + (ladoLivre < 0 ? Math.PI : 0), antes:null};
+    EXEC = {n, R, classe, t:0, vim, rumoDele, feitos:new Set(), eu:{...lugar.p, rumo:meu}, meio, perp:perp + (ladoLivre < 0 ? Math.PI : 0), antes:null};
     Estande.cameraOverride(() => {
       if (!EXEC) return null;
       const u = EXEC.t / EXEC.R.dur, a = EXEC.perp - .5 + u * .62, raio = 2.55 - Math.sin(Math.min(1, u) * Math.PI) * .45;
@@ -270,6 +279,12 @@ const Atordoamento = (() => {
     const F = f(), n = E.n, m = F.mundo();
     if (!S().lista.includes(n) || m.jog.morto){ if (NPCs.vivo(n) && n.estado === 'execucao') n.estado = n.cego ? 'cego' : 'procurando'; return encerrar(); }
     E.t += dt;
+    if (E.vim){
+      const u = suave(E.t / .34), vira = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
+      Arena.irPara(E.vim.x + (E.eu.x - E.vim.x) * u, E.vim.z + (E.eu.z - E.vim.z) * u, vira(E.vim.rumo, E.eu.rumo));
+      n.rumo = vira(E.vim.dele, E.rumoDele);
+      if (u >= 1) E.vim = null;
+    }
     for (const [i, [quando, forte]] of E.R.golpes.entries()) if (E.t >= quando && !E.feitos.has(i)){
       E.feitos.add(i);
       if (E.R.tiro && Math.abs(quando - E.R.tiro) < .1){
@@ -295,11 +310,18 @@ const Atordoamento = (() => {
   }
   const poseDoJogador = () => EXEC ? {rot:noInstante(EXEC, EXEC.t).eu, rumo:EXEC.eu.rumo} : null;
 
+  /* a granada de um NPC: sai da mão dele em arco e cai onde ele mirou */
+  function lancarDeNPC(n, alvo){
+    const de = n.mao ? n.mao.slice() : [n.x, (n.y || 0) + 1.7, n.z], T = .85;
+    voando.push({p:de, v:[(alvo.x - de[0]) / T, ((alvo.y || 0) + .25 - de[1] + 4.9 * T * T) / T, (alvo.z - de[2]) / T], t:T + .3, gira:0, dono:n});
+    f().api.tocar('material', de, 'ferro');
+  }
+
   /* ---------------------------------------------------------------- um passo e o desenho */
   let botao = null;
   function passo(dt){
     relogioLocal += dt;
-    for (let i = voando.length - 1; i >= 0; i--){ const g = voando[i]; voar(g, Math.min(dt, .05)); if ((g.t -= dt) <= 0){ voando.splice(i, 1); estourar(g.p); } }
+    for (let i = voando.length - 1; i >= 0; i--){ const g = voando[i]; voar(g, Math.min(dt, .05)); if ((g.t -= dt) <= 0){ voando.splice(i, 1); estourar(g.p, g.dono || null); } }
     for (let i = claroes.length - 1; i >= 0; i--) if ((claroes[i].t += dt) > (claroes[i].pequeno ? .12 : .55)) claroes.splice(i, 1);
     if (!naSala()){ passoDosCegos(dt); passoDaExecucao(dt); }
     if (branco > 0){ branco = Math.max(0, branco - dt * (branco > .75 ? .22 : .6)); if (tela) tela.style.opacity = Math.min(1, branco * 1.15).toFixed(2); }
@@ -330,5 +352,5 @@ const Atordoamento = (() => {
   Cena.ofertasExtras.push(() => { const j = f()?.api.jog; if (!j || EXEC) return null; const n = alvoDeExecucao(j); return n ? {tipo:'extra', pode:true, texto:'E: finalizar (' + EXECUCOES[classeDe(f().api.estado().id, f().api.estado().municao)].nome + ')', faz:() => executar(n)} : null; });
   NPCCena.gancho.extras.push({passo, desenhar, zerar(){ voando = []; claroes = []; reserva = N.inicial; encerrar(); branco = 0; if (tela) tela.style.opacity = 0; }});
 
-  return {N, EXECUCOES, reservaDe:() => reserva, definirReserva:v => { reserva = Math.max(0, Math.min(20, v | 0)); }, classeDe, lancar, cegar, estourar, executar, quantas, poseCego, poseDaVitima, poseDoJogador, executando:() => EXEC, passo};
+  return {N, EXECUCOES, reservaDe:() => reserva, definirReserva:v => { reserva = Math.max(0, Math.min(20, v | 0)); }, classeDe, lancar, lancarDeNPC, cegar, estourar, executar, quantas, poseCego, poseDaVitima, poseDoJogador, executando:() => EXEC, passo};
 })();
