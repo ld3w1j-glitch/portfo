@@ -306,6 +306,12 @@ const Arena = (() => {
       const vazias = !finaliza;
       q.corda = q.haste = q.recarga = null; if (junto){ junto.rot = arrasta.rot; junto.semArma = vazias; junto.tombo = 0; junto.rumo = arrasta.rumo; } else { q.rot = arrasta.rot; q.semArma = vazias; q.tombo = 0; }
     }
+    /* derrubado por um NPC (mira-npc.js): o bote, a queda, os socos recebidos e o chute para se soltar */
+    const apanhando = naCena && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.poseDoJogador(junto ? junto.rot : q.rot, junto ? junto.tombo : q.tombo) : null;
+    if (apanhando){
+      q.corda = q.haste = q.recarga = null;
+      if (junto){ junto.rot = apanhando.rot; junto.tombo = apanhando.tombo; junto.semArma = true; } else { q.rot = apanhando.rot; q.tombo = apanhando.tombo; q.semArma = true; }
+    }
     const poseDrone = typeof DroneFPV === 'object' && DroneFPV?.pose?.(junto ? junto.rot : q.rot);
     if (poseDrone){
       q.corda = q.haste = q.recarga = null;
@@ -541,7 +547,8 @@ const Arena = (() => {
   let multi = null, correndoAgora = false, andandoAgora = false;
   /* NPCs (npc-cena.js): entram aqui e recebem emprestado o que precisam da arena */
   let npcs = null;
-  const ligarNPCs = g => { npcs = g; return {api, meuModelo, tratarEventos, mundo:() => m}; };
+  /* miraDaCamera e apontando: a reação dos NPCs à arma apontada (mira-npc.js) */
+  const ligarNPCs = g => { npcs = g; return {api, meuModelo, tratarEventos, mundo:() => m, miraDaCamera:() => camMira, apontando:() => corpo.apontar || 0, terceira:() => terceira()}; };
   /* um ataque de zumbi que o anfitrião mandou: quem resolve defesa, esquiva e agarrão sou eu */
   function ataqueDeZumbi(z){ if (aguardando || m.jog.morto) return; m.eventos.length = 0; Combate.golpearJogador(m, z, posDoJogador()); tratarEventos(m.eventos); }
   const contarEventos = lista => tratarEventos(lista);
@@ -666,9 +673,12 @@ const Arena = (() => {
     camera.rola = puxa(camera.rola, j.morto ? .7 : chao ? .16 : g ? Math.sin(m.tempo * 6.3) * .05 + (g.puxao || 0) * .03 : 0, 7, dt);
     camera.tremor = Math.max(0, camera.tremor - dt * 4);
     const t = camera.tremor * .016;
-    jog.alto = camera.alto; jog.rola = camera.rola + Math.sin(m.tempo * 47) * t;
+    /* derrubado por um NPC, em 1ª pessoa: os olhos seguem o rosto dele e a cabeça tomba a cada soco */
+    const dentro = g?.gente && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.deDentro(camera.alto) : null;
+    jog.alto = camera.alto; jog.rola = camera.rola + Math.sin(m.tempo * 47) * t + (dentro && !terceira() ? dentro.rola : 0);
     jog.tranco += Math.sin(m.tempo * 61) * t * .6;
-    if (g) jog.olha = puxa(jog.olha, g.noChao ? .42 : g.etapa >= 3 ? -.1 : -.04, 5, dt);
+    if (dentro) jog.olha = puxa(jog.olha, dentro.olha, 11, dt);
+    else if (g) jog.olha = puxa(jog.olha, g.noChao ? .42 : g.etapa >= 3 ? -.1 : -.04, 5, dt);
     else if (j.morto) jog.olha = puxa(jog.olha, .5, 3, dt);
     else if (j.levantando > 0) jog.olha = puxa(jog.olha, -.08, 5, dt);
   }
@@ -717,11 +727,26 @@ const Arena = (() => {
   /* ---------------------------------------------------------------- as mãos segurando o zumbi */
   let maosDeSegurar = null;
   function maos(){
-    const g = m?.jog.agarrado; if (!g) return null;
+    const g = m?.jog.agarrado, chute = !g && !terceira() && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.chuteFinal() : null;
+    if (!g && !chute) return null;
     if (!maosDeSegurar) maosDeSegurar = api.maosAbertas();
+    if (chute){
+      /* as duas mãos empurram o peito dele para longe e saem da vista */
+      const mao_ = lado => { const s = lado === 'd' ? -1 : 1;
+        return {t:[s * (.13 - chute.k * .025 + chute.some * .1), -.09 - (1 - chute.k) * .06 - chute.some * .2, .36 + chute.k * .22 - chute.some * .1], q:api.qm(api.qy(s * -.2), api.qm(api.qz(s * .3), api.qx(-.45))), s:s > 0 ? [-1, 1, 1] : undefined, mao:maosDeSegurar, lado, cotovelo:[s * .5, -.7, -.5]}; };
+      return {preso:true, d:{t:[0, -2, .3], q:[0, 0, 0, 1]}, maoD:mao_('d'), e:mao_('e')};
+    }
     const empurra = g.puxao || 0, treme = Math.sin(m.tempo * 27) * .006, aperto = g.etapa >= 3 || g.noChao ? 1 : g.etapa === 2 ? .5 : 0;
+    /* com um NPC em cima: as mãos protegem o rosto quando o soco vem, abrem com a pancada e empurram a cada clique */
+    const D = g.gente && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.deDentro(camera.alto) : null;
     const um = lado => {
       const s = lado === 'd' ? -1 : 1;
+      if (D){
+        const v = D.guarda, e = D.empurra * (1 - v), atingida = (D.vira < 0 ? 'e' : 'd') === lado ? D.baque : D.baque * .35, q_ = D.queda;
+        return {t:[s * (.2 - v * .11 + e * .02 + atingida * .12 + q_ * .1) + treme, -.17 + v * .115 - atingida * .07 + e * .035 + q_ * .1, .42 - v * .05 + e * .13],
+          q:api.qm(api.qy(s * (-.35 - v * .3 + atingida * .5)), api.qm(api.qz(s * (.35 + v * .35 + atingida * .7 + q_ * .6)), api.qx(-.25 - v * .75 - q_ * .3))), s:s > 0 ? [-1, 1, 1] : undefined,
+          mao:maosDeSegurar, lado, cotovelo:[s * (.55 - v * .25), -.72, -.4]};
+      }
       return {t:[s * (.2 - aperto * .035) + treme, (g.noChao ? -.2 : -.19) + empurra * .015 - treme, .4 - aperto * .06 + empurra * .1],
               q:api.qm(api.qy(s * -.35), api.qm(api.qz(s * .35), api.qx(-.25 - aperto * .15))), s:s > 0 ? [-1, 1, 1] : undefined,
               mao:maosDeSegurar, lado, cotovelo:[s * .55, -.72, -.4]};
@@ -741,7 +766,7 @@ const Arena = (() => {
     const dura = Combate.resistencia(m, est.id);
     $('barraArma').style.width = dura * 100 + '%'; $('barraArma').parentElement.classList.toggle('baixo', dura < .25);
     $('agarrao').hidden = !g;
-    if (g){ $('barraAgarrao').style.width = preso(g.forca, 0, 1) * 100 + '%'; $('etapaAgarrao').textContent = `Etapa ${g.etapa} de 4: ${Combate.ETAPAS[g.etapa]}`; $('agarrao').classList.toggle('chao', g.noChao); $('dicaAgarrao').textContent = g.cercado ? 'CLIQUE sem parar! Tem outros em cima' : 'CLIQUE (atacar) repetidamente para se soltar'; }
+    if (g){ $('barraAgarrao').style.width = preso(g.forca, 0, 1) * 100 + '%'; $('etapaAgarrao').textContent = g.gente ? 'No chão: te socando' : `Etapa ${g.etapa} de 4: ${Combate.ETAPAS[g.etapa]}`; $('agarrao').classList.toggle('chao', g.noChao); $('dicaAgarrao').textContent = g.cercado ? 'CLIQUE sem parar! Tem outros em cima' : 'CLIQUE (atacar) repetidamente para se soltar'; }
     const grave = j.vida < 35 ? .35 * (1 - j.vida / 35) + .12 : 0;
     $('danoTela').style.opacity = Math.min(.9, danoTela * .85 + grave).toFixed(2);
     $('danoDirecao').style.opacity = preso(direcaoTempo / .5, 0, 1); $('danoDirecao').style.transform = `rotate(${(-direcaoDano * 180 / Math.PI).toFixed(0)}deg)`;
@@ -808,6 +833,9 @@ const Arena = (() => {
       if (miraPeso > .5) camMira = {origem:olho.map((x, i) => x + d[i] * 2.1)};
     }
     document.body.classList.toggle('mira3', miraPeso > .5);
+    /* derrubado por um NPC: a câmera de 3ª pessoa vai para o lado, para a cena aparecer inteira */
+    const lado_ = naCena && typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.cameraDeFora({olho, dir}) : null;
+    if (lado_){ olho = lado_.olho; dir = lado_.dir; }
     return {olho:[olho[0] + Math.sin(m.tempo * 47) * t, olho[1] + Math.sin(m.tempo * 61) * t, olho[2]], dir};
   }
   function ligarAjustesDaCamera(){

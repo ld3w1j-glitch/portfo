@@ -33,6 +33,10 @@ const NPCs = (() => {
     },
     resgate:{espera:2, alcance:24, perigo:2.8, arrasta:1.05, pegada:.55, semAvancar:1.8, maximo:16, vidaMinima:30},
     vida:100, vidaBaixa:35,
+    /* aguentar pancada (pedido do usuário): o seu golpe tira menos vida (couro = quanto passa). Em troca, ele cansa:
+       apanhando, batendo, desviando e correndo. Sem fôlego, desaba e levanta depressa. PROVISÓRIOS */
+    couro:.55,
+    folego:{max:100, volta:9, espera:2.2, apanha:1.1, golpe:7, corre:2.4, caido:1.15, levanta:.65, depois:60, pausa:10},
     /* corpo sem roupa: quem é da facção, vendo, chama reforço pelo rádio; a patrulha chega depois */
     vistaDoCorpo:14, notaCorpo:.7, chamada:3.5, reforco:120,
     avisoNaArea:6,                                        /* "defender a área": quanto tempo o invasor tem para sair */
@@ -219,7 +223,8 @@ const NPCs = (() => {
   }
   /* no chão ou com o pé preso: não sai dali por nada */
   const IMPEDIDO = ['preso', 'derrubado', 'levantando'];
-  const OCUPADO = ['cobrando', 'combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'arremessando', 'susto', 'fugindo', 'cambaleando', 'pulando', 'socorrendo', 'resgate', ...IMPEDIDO];
+  const OCUPADO = ['cobrando', 'combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'arremessando', 'susto', 'fugindo', 'cambaleando', 'pulando', 'socorrendo', 'resgate', ...IMPEDIDO,
+    'desviando', 'mandando_baixar', 'investida', 'surrando', 'saindo', 'bronca'];          /* os seis últimos: mira-npc.js */
   function receber(S, n, r){
     if (!vivo(n) || parado(n) || n.estado === 'operando' || n.rendido) return;
     const p = memoria(n, r.chave); p.v = Math.max(p.v, .75); p.sabe = true;
@@ -738,6 +743,24 @@ const NPCs = (() => {
     if (n.equilibrio <= 0){ n.equilibrio = n.equilibrioMax || 70; muda(n, 'cambaleando', .85); return {matou:false, cambaleou:true}; }
     return {matou:false, cambaleou:false};
   }
+  /* o fôlego do NPC. Zerou: as pernas falham, ele desaba solto (ragdoll) e levanta depressa. Devolve true se desabou */
+  function cansar(S, n, quanto){
+    const F = N.folego;
+    if (!vivo(n) || parado(n)) return false;
+    n.folego = Math.max(0, (n.folego ?? F.max) - quanto); n.semEsforco = 0;
+    if (n.folego > 0 || S.tempo < (n.cansouAte || 0) || IMPEDIDO.includes(n.estado) || ['pulando', 'operando', 'surrando', 'saindo', 'entregue'].includes(n.estado)) return false;
+    largar(S, n);
+    n.folego = F.depois; n.cansouAte = S.tempo + F.pausa; n.queda = true; n.cansou = true; n.desvio = null; n.cobranca = null;
+    muda(n, 'derrubado', F.caido); n.balao = null; fala(S, n, sorteiaDe(['Ufa… perdi o ar!', 'Ai… minhas pernas!', 'Peraí… não aguento!']), 1.5, 'voz');
+    evento(S, 'caiu', {n, zona:'tombo'});
+    return true;
+  }
+  /* agora ele sabe onde você está */
+  function saber(S, n, onde){
+    n.alvo = 'eu'; n.ultimo = {x:onde.x, z:onde.z, t:S.tempo}; n.semVer = 0;
+    const p = memoria(n, 'eu'); p.v = 1; p.sabe = true;
+  }
+
   /* reação a quem atacou: se não sabia dele, é o caso "de perto e de repente" */
   function reagirA(S, n, chave, onde, w, zumbi = null){
     if (!vivo(n) || n.estado === 'caido') return;
@@ -753,6 +776,8 @@ const NPCs = (() => {
     if (!vivo(n)) return null;
     const zona = parte === 'cabeca' ? 'cabeca' : /^(coxa|canela|pe)/.test(parte) ? 'perna' : /^(braco|antebraco|mao)/.test(parte) ? 'braco' : 'tronco';
     let dano = golpe.dano * (golpe.forca ?? 1) * (zona === 'cabeca' ? 2 : zona === 'tronco' ? 1 : .55);
+    const pancada = dano;                                      /* a força do golpe cansa por inteiro, mesmo tirando menos vida */
+    if (!golpe.tiro) dano *= N.couro;
     /* o capacete reforçado segura o primeiro tiro na cabeça */
     if (golpe.tiro) dano = zona === 'cabeca' ? ((n.protecao?.cabeca ?? 1) < 1 ? 130 : 999) : Math.max(golpe.dano, 34);
     n.voltaAoEvento = false;                                                                  /* se foi você que bateu, o evento acabou */
@@ -765,7 +790,8 @@ const NPCs = (() => {
     if (r.matou && n.briga) virarHostil(S, n.fac, 'agressao');            /* mas matar um deles a facção não perdoa */
     if (!r.matou && n.estado !== 'caido' && daSuaComunidade(S, n)) fala(S, n, 'Ei! Sou eu, chefe!', 2, 'voz');
     else if (!r.matou) reagirA(S, n, 'eu', w.jogador, w);
-    return {zona, dano:Math.round(dano), matou:r.matou, derrubou:false, cambaleou:r.cambaleou, membro:null, caiu:r.caiu || null, tombo:!!r.tombo, noChao:!!r.noChao};
+    if (!golpe.tiro && !r.matou && !r.caiu && cansar(S, n, pancada * N.folego.apanha)) r.cambaleou = false;
+    return {zona,dano:Math.round(dano), matou:r.matou, derrubou:false, cambaleou:r.cambaleou, membro:null, caiu:r.caiu || null, tombo:!!r.tombo, noChao:!!r.noChao};
   }
   /* um zumbi mordeu ou arranhou um NPC */
   function atacadoPorZumbi(S, idSombra, z, w){
@@ -896,7 +922,8 @@ const NPCs = (() => {
     if (n.balao && (n.balao.t -= dt) <= 0) n.balao = null;
     if (!vivo(n)) return;
     n.suspeita = Math.max(0, (n.suspeita || 0) - dt);
-    if (n.passe && S.tempo > n.passe){ n.passe = 0; if (n.relacao === 'amiga') n.relacao = null; }   /* o "pode passar" venceu */
+    if ((n.semEsforco = (n.semEsforco ?? 9) + dt) > N.folego.espera) n.folego = Math.min(N.folego.max, (n.folego ?? N.folego.max) + N.folego.volta * dt);
+    if (n.passe&& S.tempo > n.passe){ n.passe = 0; if (n.relacao === 'amiga') n.relacao = null; }   /* o "pode passar" venceu */
     /* quem se rendeu (rendicao.js) não olha nem decide nada: só vai aonde mandam e olha para você */
     if (n.estado === 'cego' || n.estado === 'execucao'){ n.querVel = 0; n.agachado = false; return; }       /* não vê nada (atordoamento.js) */
     if (n.estado === 'entregue'){
@@ -979,8 +1006,13 @@ const NPCs = (() => {
       if (S.tempo - n.avisouEm > (n.radio ? N.repeteRadio : N.repeteGrito)) avisar(S, n, vendo.chave, vendo, w, false);
       muda(n, 'combate');
     }
+    /* viu a sua arma apontada: o inimigo sai da mira; o amigo e o desconfiado mandam abaixar */
+    if (typeof MiraNPC === 'object' && MiraNPC && !n.contraZumbi) MiraNPC.reagir(S, n, dt, w);
 
     switch (n.estado){
+      case 'desviando': case 'mandando_baixar': case 'investida': case 'surrando': case 'saindo': case 'bronca':
+        if (typeof MiraNPC === 'object' && MiraNPC) MiraNPC.pensar(S, n, dt, w); else muda(n, 'voltando');
+        break;
       case 'rotina': {
         if (n.fazendo){ if (nivel >= N.curioso) muda(n, 'curioso'); break; }
         n.espera -= dt;
@@ -1171,7 +1203,7 @@ const NPCs = (() => {
       case 'atacando': {
         const a = alvoAtual(S, n, w);
         if (a && dist(n, a) > .85) n.querVel = 1.3;
-        if (!n.acertou && n.tempo >= .1){ n.acertou = true; if (a) bater(S, n, a, w); }
+        if (!n.acertou && n.tempo >= .1){ n.acertou = true; if (a) bater(S, n, a, w); cansar(S, n, N.folego.golpe); }
         if (n.estado === 'atacando' && n.tempo >= n.dura){ muda(n, 'recuperando', N.depois); }
         break;
       }
@@ -1206,8 +1238,8 @@ const NPCs = (() => {
         if (n.travado <= 0){ fala(S, n, 'Soltei! Vou achar quem fez isso.', 2, 'voz'); n.lento = Math.max(n.lento, 7); retomar(S, n); }
         break;
       }
-      case 'derrubado': if (n.tempo >= n.dura) muda(n, 'levantando', 1.0); break;
-      case 'levantando': if (n.tempo >= n.dura){ n.queda = false; retomar(S, n); } break;
+      case 'derrubado': if (n.tempo >= n.dura) muda(n, 'levantando', n.cansou ? N.folego.levanta : 1.0); break;
+      case 'levantando': if (n.tempo >= n.dura){ if (n.cansou){ n.ofegaAte = S.tempo + 2.6; n.descanso = 1.6; n.paradoAte = S.tempo + 1.3; } n.queda = false; n.cansou = false; retomar(S, n); } break;      /* de pé depressa, mas toma fôlego antes de atacar */
       case 'resgate': passoDoSocorro(S, n, dt, w); break;
       case 'socorrendo': {
         const o = porId(S, n.socorre);
@@ -1245,14 +1277,15 @@ const NPCs = (() => {
       const cuidado = cauteloso(n);
       n.escutando = cuidado && ['investigando', 'procurando'].includes(n.estado) && !n.contraZumbi && (S.tempo + n.semente * 7) % 3.8 < .95;
       if (n.acordando > 0) n.acordando -= dt;
-      const quer = imovel || n.fazendo || n.acordando > 0 || n.escutando || n.estado === 'cambaleando' || n.estado === 'susto' ? 0 : (n.querVel || 0) * (n.lento > 0 ? N.mancando : 1) * (n.fraco ? .74 : 1) * (cuidado ? .74 : 1);
+      const quer = imovel || n.fazendo || n.acordando > 0 || n.escutando || S.tempo < (n.paradoAte || 0) || n.estado === 'cambaleando' || n.estado === 'susto' ? 0 : (n.querVel || 0) * (n.lento > 0 ? N.mancando : 1) * (n.fraco ? .74 : 1) * (cuidado ? .74 : 1);
       n.vel = imovel || n.fazendo ? 0 : n.vel + (quer - n.vel) * (1 - Math.exp(-8 * dt));
       if (n.estado !== 'pulando'){ n.x += Math.sin(n.rumo) * n.vel * dt; n.z += Math.cos(n.rumo) * n.vel * dt; }
       n.andando = n.vel > .25; n.correndo = n.vel > 2.8;
+      if (n.correndo && emAlerta(n)){ n.folego = Math.max(12, (n.folego ?? N.folego.max) - N.folego.corre * dt); n.semEsforco = 0; }    /* correr cansa, mas sozinho não derruba */
       n.fase += n.vel * dt / (n.correndo ? 2.5 : 1.45) * Math.PI * 2;
     }
     /* ninguém ocupa o mesmo lugar */
-    const de_pe = S.lista.filter(n => vivo(n) && !n.fazendo?.fixo && n.estado !== 'pulando' && !parado(n) && !IMPEDIDO.includes(n.estado));
+    const de_pe = S.lista.filter(n => vivo(n) && !n.fazendo?.fixo && n.estado !== 'pulando' && n.estado !== 'surrando' && n.estado !== 'saindo' && !parado(n) && !IMPEDIDO.includes(n.estado));
     for (let i = 0; i < de_pe.length; i++){
       const a = de_pe[i];
       for (let k = i + 1; k < de_pe.length; k++){
@@ -1279,9 +1312,9 @@ const NPCs = (() => {
   }
 
   /* o que ele está fazendo, em palavras (para o letreiro de teste) */
-  const TEXTOS = {cego:'CEGO pela granada', execucao:'sendo finalizado', folga:'à vontade', manobra:'seguindo a ordem', rotina:'de ronda', curioso:'viu algo…', investigando:'foi conferir', voltando:'voltando ao posto', desconfiado:'desconfiado', susto:'SUSTO', fugindo:'fugindo para o abrigo', abrigado:'no abrigo, esperando reforço',
+  const TEXTOS = {desviando:'saindo da sua mira', mandando_baixar:'MANDANDO ABAIXAR A ARMA', investida:'VINDO TE DERRUBAR', surrando:'te socando', saindo:'saindo de cima', bronca:'dando bronca', cego:'CEGO pela granada',execucao:'sendo finalizado', folga:'à vontade', manobra:'seguindo a ordem', rotina:'de ronda', curioso:'viu algo…', investigando:'foi conferir', voltando:'voltando ao posto', desconfiado:'desconfiado', susto:'SUSTO', fugindo:'fugindo para o abrigo', abrigado:'no abrigo, esperando reforço',
     avisando:'avisando o grupo', avancando:'cercando o último lugar visto', procurando:'procurando', operando:'operando drone', combate:'em luta', preparando:'vai golpear', arremessando:'arremessando no drone', atacando:'golpeando', recuperando:'em luta', mirando:'MIRANDO', cambaleando:'cambaleou', pulando:'pulando', preso:'preso na armadilha', derrubado:'derrubado', levantando:'levantando', socorrendo:'indo soltar um companheiro', resgate:'socorrendo um ferido', caido:'caído, ferido', entregue:'rendido, pedindo ajuda', estranhando:'estranhando você', cobrando:'COBRANDO O BRASÃO', ferido:'ferido, pedindo ajuda', cliente:'pedindo ajuda', morto:'caído'};
   const emAlerta = n => !['folga', 'estranhando', 'cobrando', 'rotina', 'curioso', 'investigando', 'voltando', 'desconfiado', 'operando', 'ferido', 'cliente', 'caido', 'entregue', 'morto'].includes(n.estado);
 
-  return {EM_GUERRA, cauteloso, fortalecer, defender, inimigos, dentroDaArea, patrulha, soltarDrone, COM_DRONE, alcanceDe, aberturaDe, responderBrasao, provocar, relacaoDe:rel, enganado, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta, zonaDoTiro, cairFerido};
+  return {muda, andar, girar, fala, saber, cansar, EM_GUERRA, cauteloso,fortalecer, defender, inimigos, dentroDaArea, patrulha, soltarDrone, COM_DRONE, alcanceDe, aberturaDe, responderBrasao, provocar, relacaoDe:rel, enganado, armadilha, conhecidas, IMPEDIDO, N, IDS, PAPEIS, NOME_PAPEL, RELACOES, TEXTOS, criar, novo, passo, vivo, acertar, ferir, ouvir, avisar, atacadoPorZumbi, virarHostil, nomeDaFaccao, rivais, emAlerta, zonaDoTiro, cairFerido};
 })();

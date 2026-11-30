@@ -162,6 +162,9 @@ const NPCCena = (() => {
     const parado = Animacao.parado(arma, mods), mexe = preso(n.vel / 1.3, 0, 1), corre = preso((n.vel - 2.4) / 1.6, 0, 1);
     let rot = mexe > .02 ? Animacao.misturar(parado, Animacao.passada(n.fase, corre, arma, mods), mexe) : {...parado}, jeito = 'andando', pressa = 14;
     const respira = Math.sin(tempo * 2.1);
+    /* saindo da sua mira, mandando abaixar, te derrubando e socando (mira-npc.js): o gesto entra por cima do passo */
+    const daMira = typeof MiraNPC === 'object' && MiraNPC ? MiraNPC.pose(n, {rot, parado, mexe, em, suave}) : null;
+    if (daMira) return daMira;
     if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
     /* cego pela granada, ou sendo finalizado (atordoamento.js) */
     if ((gesto === 'cego' || gesto === 'execucao') && typeof Atordoamento === 'object' && Atordoamento){ const q = gesto === 'cego' ? Atordoamento.poseCego(n) : Atordoamento.poseDaVitima(n); if (q) return q; }
@@ -240,6 +243,7 @@ const NPCCena = (() => {
       braco_d:[-1.02 + Math.sin(tempo * 7.5) * .24, 0, .1], antebraco_d:[-.62 - Math.sin(tempo * 7.5) * .16], braco_e:[-1.02 - Math.sin(tempo * 7.5) * .24, 0, -.1], antebraco_e:[-.62 + Math.sin(tempo * 7.5) * .16]}, 1), pressa = 12;
     if (gesto === 'socorrendo' && mexe < .2) rot = em(rot, {torax:[.55], cabeca:[-.1], coxa_d:[-1.3, 0, -.1], canela_d:[1.9], coxa_e:[-.7, 0, .1], canela_e:[1.8], braco_d:[-1.0 + Math.sin(tempo * 8) * .2, 0, .1], antebraco_d:[-.6], braco_e:[-1.0 - Math.sin(tempo * 8) * .2, 0, -.1], antebraco_e:[-.6]}, 1);
     if (!n.balao && mexe < .1) rot = em(rot, {cabeca:[respira * .012]}, .2);
+    if (typeof MiraNPC === 'object' && MiraNPC) rot = MiraNPC.ofego(n, rot, {mexe, em});          /* sem fôlego, curvado e ofegando */
     if (gesto === 'ferido'){
       /* sentado no chão, caído para trás, a mão no ferimento; cada reação mexe a cabeça e o braço livre */
       const como = n.reacaoE || 'pede', ar = Math.sin(tempo * 2.6);
@@ -380,8 +384,9 @@ const NPCCena = (() => {
     }
     if (solto(n) && (n.rag || n.partes)){
       if (!n.rag){
-        soltar(n, {dir:direcaoDoBaque(n), forca:FORCA_DA_QUEDA[n.ferimento] || 3});
-        socar(n, 2);
+        if (n.cansou) soltar(n, {dir:[Math.sin(n.rumo) * .6, -.1, Math.cos(n.rumo) * .6], forca:1.1});       /* sem fôlego: desaba para a frente, sem tranco */
+        else { soltar(n, {dir:direcaoDoBaque(n), forca:FORCA_DA_QUEDA[n.ferimento] || 3}); socar(n, 2); }
+        n.ergueDura = n.cansou ? .7 : 1.05;
       } else if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.4);         /* atirando em quem já está no chão, o corpo sente */
       segurar(n); atualizarSolto(n, dt);
       return;
@@ -406,7 +411,7 @@ const NPCCena = (() => {
     n.mao = mais(base, leva(g.mao_d.pos));
     if (n.ergueDe){
       n.ergueT += dt;
-      const k = suave(preso(n.ergueT / 1.05, 0, 1)), antes = new Map(n.ergueDe.map(a => [a.nome, a]));
+      const k = suave(preso(n.ergueT / (n.ergueDura || 1.05), 0, 1)), antes = new Map(n.ergueDe.map(a => [a.nome, a]));
       n.partes = n.partes.map(x => { const a = antes.get(x.peca.nome); return a ? {peca:x.peca, t:a.t.map((v, i) => v + (x.t[i] - v) * k), q:entreGiros(a.q, x.q, k)} : x; });
       if (k >= 1) n.ergueDe = null;
     }

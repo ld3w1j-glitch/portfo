@@ -558,7 +558,10 @@ const FaccoesVida = (() => {
   function passoDaLuta(B, dt){
     const rivais = inimigosDe(B), zumbi = B.membros.some(n => n.contraZumbi && Combate.vivo(n.contraZumbi));
     const brigando = B.membros.some(n => ['combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'susto', 'fugindo'].includes(n.estado));
-    B.sossego = !zumbi && (!rivais.length || !brigando && !rivais.some(r => B.membros.some(n => dist(n, r) < 9))) ? B.sossego + dt : 0;
+    /* você não entra em "rivais" (ali só há NPCs): enquanto alguém do bando ainda está atrás de você, inclusive caído ou
+       desviando, a briga não acabou */
+    const comVoce = B.membros.some(n => n.alvo === 'eu' && ['combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'arremessando', 'susto', 'fugindo', 'abrigado', 'avisando', 'avancando', 'procurando', 'cambaleando', 'derrubado', 'levantando', 'desviando', 'pulando'].includes(n.estado));
+    B.sossego = !zumbi && !comVoce && (!rivais.length || !brigando && !rivais.some(r => B.membros.some(n => dist(n, r) < 9))) ? B.sossego + dt : 0;
     if (B.sossego > N.semInimigo){ fimDaLuta(B, !rivais.length); return; }
     conferirSituacao(B, rivais);
   }

@@ -248,6 +248,7 @@ const Combate = (() => {
   const emVolta = (m, p, g) => m.zumbis.filter(o => o !== g.z && vivo(o) && !noChao(o) && dist(o, p) < 1.55).length;
   function disputar(m, p, dt, acaso){
     const j = m.jog, g = j.agarrado, c = CONDICOES[g.condicao];
+    if (g.gente){ g.gente(m, p, g, dt, c); return; }                /* quem segura é uma pessoa: sem mordida (mira-npc.js) */
     if (!vivo(g.z)){ j.agarrado = null; if (g.noChao) j.levantando = G.levantar; return; }
     g.total += dt; g.puxao = Math.max(0, g.puxao - dt * 6);
     if (g.forca >= 1){ soltar(m, p); return; }
