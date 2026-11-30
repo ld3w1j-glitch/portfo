@@ -348,12 +348,24 @@ const Oficina = (() => {
     b(-.28, .28, 0, .05, -.2, .26, '#26231f');
     for (let i = 0; i < 4; i++) b(-.14 + i * .002, .14 - i * .002, .85 + i * .17, 1.02 + i * .17, -.16 + i * .002, .1 - i * .002, P[i % 3]);           /* a chaminé */
   });
+  /* a rocha em voxels pequenos: um bloco irregular, de vários tons, com os veios do minério aparecendo por fora */
   const malhaDaRocha = tipo => malhaDe('rocha_' + tipo, b => {
-    const R = ROCHAS[tipo];
-    b(-.42, .4, 0, .3, -.34, .36, R.corpo); b(-.3, .24, .3, .56, -.24, .22, R.corpo); b(-.14, .14, .56, .72, -.12, .12, R.veio === R.corpo ? R.corpo : R.corpo);
-    b(.4, .56, 0, .18, -.1, .2, '#6E6A63'); b(-.56, -.42, 0, .14, -.22, .06, '#6E6A63'); b(-.1, .16, 0, .2, .36, .5, R.corpo);
-    for (const [x, y, z, w, h, d] of [[-.2, .56, .02, .06, .1, .12], [.12, .38, .22, .13, .1, .02], [-.3, .16, .36, .16, .08, .02], [.4, .1, .22, .02, .14, .1], [.02, .72, -.04, .1, .06, .1], [-.43, .12, -.14, .02, .1, .16], [.16, .2, -.36, .12, .14, .02], [.24, .42, -.08, .02, .1, .12]])
-      b(x - (w > .02 ? 0 : .004), x + w, y, y + h, z - (d > .02 ? 0 : .004), z + d, R.veio);
+    const R = ROCHAS[tipo], v = .095, tom = (hex, k) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
+    const sorte = (a, c, d, s = 0) => { let h = (a * 73856093 ^ c * 19349663 ^ d * 83492791 ^ (s + tipo.length) * 2654435761) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+    /* três volumes somados: o corpo, um ombro e uma lasca caída ao lado */
+    const BOLAS = [[0, .2, 0, .44, .36, .38], [-.14, .42, .05, .26, .3, .23], [.3, .12, .16, .24, .2, .22], [-.44, .05, -.2, .13, .1, .13], [.46, .03, -.14, .1, .08, .1]];
+    const dentro = (i, j, k) => { const x = (i + .5) * v, y = (j + .5) * v, z = (k + .5) * v; if (y < 0) return false; return BOLAS.some(([cx, cy, cz, rx, ry, rz]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2 < 1 + (sorte(i >> 1, j >> 1, k >> 1) - .5) * .55); };
+    for (let i = -7; i <= 6; i++) for (let j = 0; j <= 8; j++) for (let k = -6; k <= 5; k++){
+      if (!dentro(i, j, k)) continue;
+      const porFora = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].some(([a, c, d]) => !dentro(i + a, j + c, k + d));
+      if (!porFora) continue;                                                       /* o miolo não se vê */
+      const veio = R.veio !== R.corpo && sorte((i + j) >> 1, (k - j) >> 1, j >> 2, 3) < (tipo === 'pedra' ? .12 : .2);
+      const cor = veio ? tom(R.veio, .88 + sorte(i, j, k, 5) * .3) : tom(R.corpo, .84 + sorte(i, j, k, 7) * .3 + (!dentro(i, j + 1, k) ? .08 : 0));
+      b(i * v, (i + 1) * v, j * v, (j + 1) * v, k * v, (k + 1) * v, cor);
+      /* grãos saltados por cima, e as pontas do minério */
+      if (!dentro(i, j + 1, k) && sorte(i, j, k, 9) < (veio ? .5 : .16)){ const a = i * v + .015 + sorte(i, j, k, 11) * .03, c = k * v + .015 + sorte(i, j, k, 13) * .03; b(a, a + .045, (j + 1) * v, (j + 1) * v + .02 + (veio && tipo !== 'pedra' ? .035 : 0), c, c + .045, veio ? tom(R.veio, 1.2) : tom(R.corpo, 1.16)); }
+    }
+    for (let n = 0; n < 12; n++){ const a = n * 2.4, r = .46 + sorte(n, 1, 2, 15) * .2, x = Math.cos(a) * r, z = Math.sin(a) * r * .8, s = .035 + sorte(n, 3, 4, 17) * .04; b(x, x + s * 1.4, 0, s * .8, z, z + s, tom(R.corpo, .8 + sorte(n, 5, 6, 19) * .35)); }
   });
   function desenhar(){
     const api = f().api, j = eu();

@@ -153,9 +153,13 @@ var MODS_ARMA;
 })();
 
 /* o que serve em cada arma */
+/* pistolas e revólveres: de peça, só lanterna (pedido do usuário). Pintura e enfeite são só aparência e continuam */
+const ehDeMaoCurta = id => /pistola|revolver/.test(id);
+const LANTERNAS = ['lanterna', 'lanterna_mini', 'lanterna_fita'];
 function modServe(id, slot, mod){
   const A = ARMAS[id], M = MODS_ARMA[slot]?.[mod]; if (!A || !M) return false;
   if (slot === 'pintura' || slot === 'enfeite') return true;
+  if (ehDeMaoCurta(id) && !(slot === 'baixo' && LANTERNAS.includes(mod))) return false;
   if (slot === 'reforco') return !ehDeMira(id) && A.longa !== false && !A.tipo.match(/militar|gambiarra/) && !['arco', 'estilingue'].includes(id);
   const E = ENCAIXES[id]; if (!E || !E[slot]) return false;
   if (mod === 'bipe' && ['metralhadora', 'rifle_precisao', 'fuzil_atirador', 'metralhadora_leve', 'rifle_pesado'].includes(id)) return false;   /* ja tem bipe de fabrica */

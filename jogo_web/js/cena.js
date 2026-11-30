@@ -11,7 +11,9 @@ const Cena = (() => {
   const puxa = (v, alvo, ritmo, dt) => v + (alvo - v) * (1 - Math.exp(-ritmo * dt));
   const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
   const BAIRRO = ativa && typeof MapaBairro === 'object' && MapaBairro.ativo ? MapaBairro : null;
-  const MEIO = BAIRRO ? BAIRRO.MEIO : 22;
+  /* o quarteirão de cidade (cidade-mapa.js) */
+  const CIDADE = ativa && !BAIRRO && typeof CidadeMapa === 'object' && CidadeMapa.ativo ? CidadeMapa : null;
+  const MEIO = BAIRRO ? BAIRRO.MEIO : CIDADE ? CIDADE.MEIO : 22;
   /* o laboratório de sistemas (laboratorio-mapa.js): o mesmo tamanho da área de teste, com outro miolo */
   const LAB = ativa && !BAIRRO && typeof LabMapa === 'object' && LabMapa.ativo;
   const SEMENTE = ativa ? (Number((location.search.match(/semente=(\d+)/) || [])[1]) || 7) : 7;
@@ -22,7 +24,7 @@ const Cena = (() => {
   const CAIXAS = [], zonas = [];
   const caixa = (x0, x1, y1, z0, z1, material = 'concreto', mais = {}) => { const k = {x0, x1, y0:0, y1, z0, z1, material, ...mais}; CAIXAS.push(k); return k; };
   /* pista de obstáculos, a leste (à esquerda de quem olha para o norte), indo para o norte */
-  if (!BAIRRO && !LAB){
+  if (!BAIRRO && !LAB && !CIDADE){
   caixa(7.8, 10.2, .25, -3, -1.8);                                      /* degrau */
   caixa(7.8, 10.2, .8, 1, 1.25, 'tijolo');                              /* mureta fina */
   caixa(7.8, 10.2, .75, 4, 5.5, 'madeira');                             /* caixa funda */
@@ -43,9 +45,11 @@ const Cena = (() => {
   }
   /* muros em volta */
   for (const [a, b, c, d] of [[-MEIO - .4, -MEIO, -MEIO, MEIO], [MEIO, MEIO + .4, -MEIO, MEIO], [-MEIO, MEIO, MEIO, MEIO + .4], [-MEIO, MEIO, -MEIO - .4, -MEIO]])
-    caixa(a, b, 1.7, c, d, 'muro', {agarra:false, motivo:'é o limite da área de teste'});
+    caixa(a, b, 1.7, c, d, 'muro', BAIRRO || CIDADE?.REAL
+      ? {invisivel:true, liso:true, agarra:false, motivo:'daqui em diante é outra quadra (N segue adiante)'}      /* sem muro à vista: a rua continua */
+      : {agarra:false, motivo:'é o limite da área de teste'});
   /* alvos do estande (de frente para o sul) */
-  const PLACAS = BAIRRO || LAB ? [{x:0, z:0, r:.01, y:-40}] : [{x:-3.4, z:10.5, r:.46}, {x:-5.8, z:16, r:.5}, {x:-2.6, z:20.5, r:.62}].map(p => ({...p, y:1.42}));
+  const PLACAS = BAIRRO || LAB || CIDADE ? [{x:0, z:0, r:.01, y:-40}] : [{x:-3.4, z:10.5, r:.46}, {x:-5.8, z:16, r:.5}, {x:-2.6, z:20.5, r:.62}].map(p => ({...p, y:1.42}));
 
   /* ---- casas e vegetação vêm do gerador de mundo; nas casas dá para entrar (só de um andar nesta cena) */
   const decorado = [], casas = [];
@@ -68,7 +72,11 @@ const Cena = (() => {
   /* portas, vidros, tábuas e madeira */
   /* no bairro, portas e janelas só nas comunidades dos fortes: o caminho é calculado área por área */
   const comunidades = BAIRRO && typeof FortesPlanta === 'object' && FortesPlanta.ativa ? FortesPlanta.fortes : [];
-  const abrigo = ativa && typeof Abrigo === 'object' && (!BAIRRO || comunidades.length) ? Abrigo.criar({CAIXAS, MEIO, areas:BAIRRO ? comunidades.map(f => ({x:f.x, z:f.z, meio:f.meio + 3.5})) : null}) : null;
+  /* no bairro também há portas e janelas nas casas procedurais (bairro-casas.js), uma área de caminho para cada uma */
+  const novas = BAIRRO && typeof BairroCasas === 'object' && BairroCasas.ativa ? BairroCasas : null;
+  const abrigo = ativa && typeof Abrigo === 'object' && (!BAIRRO || comunidades.length || novas) ? Abrigo.criar({CAIXAS, MEIO, areas:BAIRRO ? [...comunidades.map(f => ({x:f.x, z:f.z, meio:f.meio + 3.5})), ...(novas?.areas || [])] : CIDADE ? CIDADE.areas : null}) : null;
+  /* a construção procedural (de forte ou do bairro) em que está este ponto */
+  const edificioEm = (x, z) => (typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(x, z) : null) || novas?.edificioEm(x, z) || CIDADE?.edificioEm(x, z) || null;
   const TIPOS_DE_CASA = ['casa_telha', 'casa_laje', 'quatro_aguas', 'comercio'];
   /* a colisão sai da mesma planta do desenho. As paredes de fora vêm do abrigo, com portas e janelas à parte */
   function erguerCasa(x, z, indice){
@@ -123,7 +131,7 @@ const Cena = (() => {
     for (const o of BAIRRO.objetos){
       k++;
       const meiaDele = o.cat === 'casa' ? Math.hypot(Casas.PLANTAS[o.planta]?.w || 6, Casas.PLANTAS[o.planta]?.d || 6) / 2 : o.id === 'carro' || o.id === 'muro' || o.id === 'garagem' ? Math.hypot(o.w || 2, o.d || 2) / 2 : .6;
-      if (planta?.dentro(o.x, o.z, meiaDele) || torres?.dentro(o.x, o.z, meiaDele)) continue;
+      if (planta?.dentro(o.x, o.z, meiaDele) || torres?.dentro(o.x, o.z, meiaDele) || novas?.troca(o) || novas?.cobre(o)) continue;
       if (o.cat === 'casa'){
         const P_ = Casas.PLANTAS[o.planta]; if (!P_) continue;
         casas.push({tipo:o.id, planta:o.planta, x:o.x, z:o.z, rot:o.rot, w:P_.w, d:P_.d, cor:o.cor, velha:o.velha});
@@ -137,7 +145,7 @@ const Cena = (() => {
         continue;
       }
       if (o.id === 'latao_lixo' || o.id === 'saco_lixo'){ lixoDoBairro.push({tipo:o.id === 'latao_lixo' ? 'lata' : 'saco', x:o.x, z:o.z}); continue; }
-      enfeite({...o, modelo:o.id === 'carro' ? 'carro@' + o.variante : Povoar.modeloDe(o), longe:o.id === 'carro'});
+      enfeite({...o, modelo:o.id === 'carro' ? 'carro@' + o.variante : Povoar.modeloDe(o)});        /* o carro é o mesmo modelo da Garagem */
       if (o.id === 'muro'){
         /* dois pedaços, com o portão no meio */
         const e_ = Math.abs(o.sx || 1), g = -.6 * e_ * (o.espelho ? -1 : 1);
@@ -153,16 +161,30 @@ const Cena = (() => {
       if (abrigo) for (const b of f.edificios || []) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda no forte'});
       if (f.portao){ const g = f.portao.caixa; f.portao.solido = caixa(g.x0, g.x1, g.y1, g.z0, g.z1, 'predio', {invisivel:true, liso:true, agarra:false, derrubavel:true, motivo:g.motivo, semCorda:'não dá para usar a corda no portão'}); }
     }
+    /* as casas procedurais do bairro: o que segura o corpo, e as portas e janelas */
+    for (const b of novas?.edificios || []){
+      for (const q of b.solidos) caixa(q.x0, q.x1, q.y1, q.z0, q.z1, 'predio', {invisivel:true, liso:true, agarra:false, y0:q.y0 || 0, motivo:q.motivo || 'é parede da casa', semCorda:'é parte de uma casa: não dá para usar a corda'});
+      if (abrigo) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'é parte de uma casa: não dá para usar a corda'});
+    }
+    /* as casas fechadas: uma caixa só cada uma, sem porta que abra */
+    for (const b of novas?.fechadas || []) caixa(b.x0, b.x1, b.alto, b.z0, b.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:'a casa está toda vedada', semCorda:'é parte de uma casa: não dá para usar a corda'});
     /* os muros e as peças das áreas de torretas (o desenho é feito em torretas.js) */
     for (const a of torres?.areas || []) for (const m of a.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda aqui'});
     /* onde começa: o ponto de rua livre mais perto do meio */
     const livre_ = p => !CAIXAS.some(q => q.y1 > .3 && p.x > q.x0 - .6 && p.x < q.x1 + .6 && p.z > q.z0 - .6 && p.z < q.z1 + .6);
     saidaDoBairro = BAIRRO.pontosDeRua.filter(livre_).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0] || {x:0, z:0, rumo:0};
+    /* chegando da cidade (&pe=..&pn=..): entra pela rua do lado de onde veio, olhando para dentro */
+    const veio = [location.search.match(/[?&]pe=(-?\d+)/), location.search.match(/[?&]pn=(-?\d+)/)];
+    if (veio[0] && veio[1] && BAIRRO.paraCena){
+      const [vx, vz] = BAIRRO.paraCena(Number(veio[0][1]), -Number(veio[1][1])), q_ = {x:preso(vx, -MEIO + 7, MEIO - 7), z:preso(vz, -MEIO + 7, MEIO - 7)};
+      const porta_ = BAIRRO.pontosDeRua.filter(p => livre_(p) && Math.abs(p.x) < MEIO - 6.5 && Math.abs(p.z) < MEIO - 6.5).sort((a, b) => Math.hypot(a.x - q_.x, a.z - q_.z) - Math.hypot(b.x - q_.x, b.z - q_.z))[0];
+      if (porta_) saidaDoBairro = {x:porta_.x, z:porta_.z, rumo:Math.atan2(-porta_.x, -porta_.z)};
+    }
     /* três árvores à mão perto do começo, para experimentar a machadinha (uma pequena) */
     let postas = 0;
     for (let t = 0; t < 120 && postas < 3; t++){
       const a = t * 2.4, d = 6 + (t % 7), p = {x:saidaDoBairro.x + Math.sin(a) * d, z:saidaDoBairro.z + Math.cos(a) * d};
-      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || planta?.dentro(p.x, p.z, 2) || torres?.dentro(p.x, p.z, 2) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
+      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || novas?.ocupaEm(p.x, p.z) || planta?.dentro(p.x, p.z, 2) || torres?.dentro(p.x, p.z, 2) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
       plantarArvore(['arvore@0', 'ipe_amarelo@1', 'mangueira@2'][postas], p.x, p.z, a, postas === 1 ? .6 : 1); postas++;
     }
   }
@@ -172,8 +194,33 @@ const Cena = (() => {
     LabMapa.montar({caixa, erguerCasa, plantarArvore, decorado, abrigo});
     for (const a of typeof TorretasPlanta === 'object' ? TorretasPlanta.areas : []) for (const m of a.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda aqui'});
   }
-  if (ativa) BAIRRO ? povoarBairro() : LAB ? povoarLab() : povoar();
-  if (BAIRRO && abrigo) abrigo.zerar();
+  function povoarCidade(){
+    if (typeof Povoar !== 'object') return;
+    CIDADE.montar({caixa, plantarArvore, decorado});
+    for (const q of CIDADE.solidos()) caixa(q.x0, q.x1, q.y1, q.z0, q.z1, 'predio', {invisivel:true, liso:true, agarra:false, y0:q.y0 || 0, motivo:q.motivo || 'é parede', semCorda:'não dá para usar a corda aqui'});
+    for (const b of CIDADE.edificios) if (abrigo) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda aqui'});
+    saidaDoBairro = {...CIDADE.PONTOS.inicio};
+  }
+  if (ativa) BAIRRO ? povoarBairro() : CIDADE ? povoarCidade() : LAB ? povoarLab() : povoar();
+  /* pilhas de zumbis pelo chão e barreiras com zumbis pendurados (enfeites-zumbi.js) */
+  const mortos = [];
+  if (ativa && !LAB && typeof EnfeitesZumbi === 'object') espalharMortos();
+  function espalharMortos(){
+    const cabe = (x, z, raio) => Math.abs(x) < MEIO - 3 && Math.abs(z) < MEIO - 3 && !CAIXAS.some(k => k.y1 > .3 && x > k.x0 - raio && x < k.x1 + raio && z > k.z0 - raio && z < k.z1 + raio)
+      && !casas.some(c => Math.hypot(c.x - x, c.z - z) < Math.max(c.w, c.d) / 2 + raio) && !novas?.ocupaEm(x, z) && !CIDADE?.edificioEm(x, z)
+      && !(BAIRRO && (typeof FortesPlanta === 'object' && FortesPlanta.dentro?.(x, z, raio + 1) || typeof TorretasPlanta === 'object' && TorretasPlanta.dentro?.(x, z, raio + 1)));
+    if (BAIRRO) mortos.push(...EnfeitesZumbi.espalhar({pontos:BAIRRO.pontosDeRua, pilhas:7, barreiras:6, livre:cabe, comeco:saidaDoBairro, semente:5}));
+    else if (CIDADE?.REAL) mortos.push(...EnfeitesZumbi.espalhar({pontos:CIDADE.REAL.pontosDeRua.map((p, i, l) => { const q = l[i + 1]; return {...p, rumo:q && Math.hypot(q.x - p.x, q.z - p.z) < 7 ? Math.atan2(q.x - p.x, q.z - p.z) : undefined}; }).filter(p => CIDADE.REAL.em(p.x, p.z) !== CIDADE.REAL.AGUA), pilhas:6, barreiras:5,
+      livre:(x, z, raio) => cabe(x, z, raio) && [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].every(([a, b]) => CIDADE.REAL.em(x + a, z + b) !== CIDADE.REAL.AGUA), comeco:saidaDoBairro, semente:Math.abs(Math.round(CIDADE.REAL.E / 10) + Math.round(CIDADE.REAL.N / 10) * 7) + 1}));
+    else {
+      /* na área de teste e no quarteirão de cidade, em lugares escolhidos */
+      const lista = CIDADE ? [['pilha_a', 19, -3, .6], ['mureta', 5.5, 2.4, 1.57], ['pilha_c', -6.5, 14, 2.1], ['arame', -2.2, -13, .1], ['cavalete', -44, -2.2, 1.5], ['pilha_b', -29, 2.6, 4], ['pilha_d', 2, 27, 1], ['mureta', 40, -2.3, 1.62], ['arame', -14, -26.6, 1.45]]
+        : [['pilha_a', -15.6, -14.5, .7], ['cavalete', -11.9, -15.4, .25], ['mureta', 11.8, -15.4, -.2], ['arame', 16, -13.8, .5], ['pilha_b', 18.5, -15.1, 2.4]];
+      for (const [tipo, x, z, rot] of lista) if (cabe(x, z, .5)) mortos.push({tipo, x, z, rot});
+    }
+    for (const o of mortos) for (const k of EnfeitesZumbi.caixasDe(o)) caixa(k.x0, k.x1, k.y1, k.z0, k.z1, 'predio', {invisivel:true, liso:true, motivo:k.motivo, semCorda:'não dá para usar a corda aqui'});
+  }
+  if ((BAIRRO || CIDADE) && abrigo) abrigo.zerar();
   /* os enfeites do bairro, em blocos de 24 m: só se desenha o que está por perto */
   function desenharBairro(){
     const px = e?.x ?? saidaDoBairro.x, pz = e?.z ?? saidaDoBairro.z;
@@ -198,12 +245,14 @@ const Cena = (() => {
   function terreno(bloco, malha){
     const q = [];
     if (BAIRRO) BAIRRO.chao(q);
+    else if (CIDADE?.REAL) { /* o chão inteiro vem das ruas de verdade (cidade-real.js) */ }
     else for (let x = -MEIO; x < MEIO; x += 2) for (let z = -MEIO; z < MEIO; z += 2){
-      const rua = !LAB && (z >= -12 && z < -10 || z >= -14 && z < -12);
+      const rua = !LAB && !CIDADE && (z >= -12 && z < -10 || z >= -14 && z < -12);
       q.push({v:[[x,0,z],[x+2,0,z],[x+2,0,z+2],[x,0,z+2]], n:[0,1,0], cor:rua ? ((x + z) / 2) & 1 ? '#55575c' : '#5a5c61' : ((x + z) / 2) & 1 ? '#8C8F82' : '#95988A'});
     }
-    if (!BAIRRO && !LAB) for (let x = -MEIO + 1; x < MEIO - 1; x += 3) bloco(q, x, x + 1.4, .001, .012, -12.06, -11.94, '#C9A23A');
+    if (!BAIRRO && !LAB && !CIDADE) for (let x = -MEIO + 1; x < MEIO - 1; x += 3) bloco(q, x, x + 1.4, .001, .012, -12.06, -11.94, '#C9A23A');
     if (LAB) LabMapa.chao(q, bloco);
+    if (CIDADE) CIDADE.chao(q, bloco);
     for (const k of CAIXAS){
       if (k.invisivel) continue;
       const [cor, topo] = CORES[k.material];
@@ -241,7 +290,7 @@ const Cena = (() => {
     quintal.objetos = []; quintal.meio = MEIO;
     quintal.paredes = CAIXAS.filter(k => k.porta || !k.folha && k.y0 < .2 && k.y1 > .2).map(k => { const p = {x0:k.x0, x1:k.x1, z0:k.z0, z1:k.z1, h:k.y1}; if (k.porta) k.noQuintal = p; return p; });
     const poe = (t, x, z) => quintal.objetos.push(Fisica.objeto(t, x, z, quintal.sorteio));
-    if (LAB) return;                                                    /* o laboratório fica sem objetos soltos: atrapalham a vista */
+    if (LAB || CIDADE) return;                                          /* o laboratório fica sem objetos soltos: atrapalham a vista */
     if (BAIRRO){ for (const o of [...lixoDoBairro].sort((a, b) => Math.hypot(a.x - saidaDoBairro.x, a.z - saidaDoBairro.z) - Math.hypot(b.x - saidaDoBairro.x, b.z - saidaDoBairro.z)).slice(0, 28)) poe(o.tipo, o.x, o.z); return; }
     for (const [x, z] of [[-1.2, -5.5], [-.75, -5.2], [-1.0, -4.9], [3.8, -7.2], [4.2, -7.0], [-5.6, -8.6], [5.6, 3]]) poe('saco', x, z);
     for (const [x, z] of [[1.4, -5.2], [2.5, -6.4], [-3.2, -7.4], [-4.6, -3.4], [5.4, -4.4], [4.6, 10.8]]) poe('lata', x, z);
@@ -267,6 +316,9 @@ const Cena = (() => {
     if (malhaDecorado) api.desenha(malhaDecorado, api.matriz([0, 0, 0]));
     desenharArvores();
     if (BAIRRO) desenharBairro();
+    if (mortos.length) EnfeitesZumbi.desenhar(api, mortos, e || saidaDoBairro);
+    if (CIDADE) CIDADE.desenhar(api, e || saidaDoBairro, e && vendoDeFora ? CIDADE.edificioEm(e.x, e.z) : null);
+    if (novas){ const quem = e || saidaDoBairro; novas.desenhar(api, quem, e && vendoDeFora ? novas.edificioEm(e.x, e.z) : null, alturaDoCorte(e?.y || 0)); }
     /* dentro de uma casa, visto de fora: o telhado some e as paredes são cortadas à meia altura */
     const aqui = e && vendoDeFora ? casaEm(e.x, e.z) : null;
     for (const casa of casas){
@@ -281,8 +333,8 @@ const Cena = (() => {
       if (aberta) api.corte(null); else api.desenha(teto, api.matriz([0, 0, 0]));
     }
     if (abrigo){
-      const dentro = e && vendoDeFora && BAIRRO && typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(e.x, e.z) : null;
-      Abrigo.desenhar(abrigo, api, dentro || aqui, tempo, BAIRRO && e ? {x:e.x, z:e.z, longe:60} : null, dentro ? alturaDoCorte(e.y) : 1.31);
+      const dentro = e && vendoDeFora && (BAIRRO || CIDADE) ? edificioEm(e.x, e.z) : null;
+      Abrigo.desenhar(abrigo, api, dentro || aqui, tempo, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:60} : null, dentro ? CIDADE ? CIDADE.corteEm(dentro, e.y) ?? 99 : alturaDoCorte(e.y) : 1.31);
     }
     if (arm) Armadilhas.desenhar(arm, api, tempo);
     desenharObjetos();
@@ -323,8 +375,8 @@ const Cena = (() => {
   const alturaDoCorte = y => (y > 2 ? 2.78 : 0) + 1.31;
   function desenharVidros(cubo){
     if (!abrigo) return;
-    const dentro = e && vendoDeFora && BAIRRO && typeof FortesPlanta === 'object' ? FortesPlanta.edificioEm(e.x, e.z) : null;
-    Abrigo.vidros(abrigo, cubo, dentro ? null : e && vendoDeFora ? casaEm(e.x, e.z) : null, BAIRRO && e ? {x:e.x, z:e.z, longe:48} : null);
+    const dentro = e && vendoDeFora && (BAIRRO || CIDADE) ? edificioEm(e.x, e.z) : null;
+    Abrigo.vidros(abrigo, cubo, dentro ? null : e && vendoDeFora ? casaEm(e.x, e.z) : null, (BAIRRO || CIDADE) && e ? {x:e.x, z:e.z, longe:48} : null);
   }
   function desenharCorda(){
     if (!e || typeof Rapel !== 'object') return;
@@ -346,6 +398,7 @@ const Cena = (() => {
     if (!jog) return;
     if (BAIRRO) Object.assign(jog, {x:saidaDoBairro.x, z:saidaDoBairro.z, rumo:saidaDoBairro.rumo});
     if (LAB) Object.assign(jog, LabMapa.PONTOS.inicio);
+    if (CIDADE) Object.assign(jog, CIDADE.PONTOS.inicio);
     e = null; saida = null; apertou.clear(); folga = 0; ultimoY = null; rotVista = null; altQuadril = null; rumoVisto = jog.rumo; yVisto = 0; anterior = null; quedaDosOlhos = 0; jog.y = 0;
     pregando = null; salto = null; pondo = null; jogando = 0; jogo = jog; if (!soEu){ if (abrigo) abrigo.zerar(); if (arm) Armadilhas.zerar(arm); }
     const nada = typeof Modo === 'object' && Modo.sobrevivencia;
@@ -490,6 +543,9 @@ const Cena = (() => {
   const maosOcupadas = () => !!e && (!!pregando || !!pondo || jogando > 0 || ['acao', 'pendurado', 'corda', 'tratando', 'caido'].includes(e.modo));
 
   function tecla(k, repetida, combate){
+    /* L deita e levanta. Deitado, o espaço ou o C também levantam (sem pular) */
+    if (k === 'l'){ if (!repetida) querDeitar = !querDeitar && !!e && e.modo === 'chao'; return true; }
+    if (querDeitar && (k === ' ' || k === 'c')){ if (!repetida) querDeitar = false; if (k === ' ') return true; }
     if (k === ' '){ if (!repetida) apertou.add(' '); return true; }
     if (k === 'q'){ if (!repetida) combate.esquivar(); return true; }
     if (k === 'e'){ if (repetida) return true; return interagir(combate.m); }
@@ -499,6 +555,8 @@ const Cena = (() => {
     return false;
   }
   const pedir = k => apertou.add(k);
+  let querDeitar = false;
+  const deitar = v => { querDeitar = v ?? !querDeitar; return querDeitar; };
 
   /* um quadro de movimento. d = {jog, est, m, teclas, c (comando do estande), combate} */
   function mover(dt, d){
@@ -552,9 +610,10 @@ const Cena = (() => {
     }
     const naCorda = e.modo === 'corda';
     const comando = {quer:guarda || carga?.arrastando ? null : quer, correndo:correr, guarda:comandoGuarda, teto:teto_,
-      pular:deu(' ') && !travado && !preso_ && !carga, agachar:tem('c') && !travado && !preso_, usar:deu('g') && !preso_, tratar:deu('t') && !preso_,
+      pular:deu(' ') && !travado && !preso_ && !carga && !querDeitar, agachar:tem('c') && !travado && !preso_, deitar:querDeitar && !travado && !preso_ && !carga && !(typeof Corpos === 'object' && Corpos?.arrastando()), usar:deu('g') && !preso_, tratar:deu('t') && !preso_,
       cima:naCorda ? tem('w') : deu('w') || deu(' '), baixo:naCorda ? tem('s') : deu('s'), lado};
     if (travado || pregando || pondo){ e.loco.vel = 0; comando.quer = null; comando.guarda = comando.guarda && {...comando.guarda, vx:0, vz:0}; }
+    if (e.modo !== 'chao' || carga || typeof Corpos === 'object' && Corpos?.arrastando()) querDeitar = false;
     saida = Parkour.passo(e, dt, comando, CAIXAS, p);
     apertou.clear();
     if (j.atordoado > 0 && e.modo === 'chao') e.loco.vel = Math.min(e.loco.vel, 1);
@@ -572,7 +631,7 @@ const Cena = (() => {
     /* altura dos pés, sem tranco, e os olhos em 1ª pessoa */
     yVisto = e.modo === 'chao' ? e.y : puxa(yVisto, e.y, 11, dt);
     quedaDosOlhos = puxa(quedaDosOlhos, e.modo === 'caido' ? 1.05 : e.modo === 'tratando' ? .6 : 0, e.modo === 'caido' ? 9 : 5, dt);
-    jog.y = yVisto - .55 * suave(e.agacha) - quedaDosOlhos;
+    jog.y = yVisto - .55 * suave(e.agacha) - (1.18 - .55 * suave(e.agacha)) * suave(e.deita || 0) - quedaDosOlhos;
     if (j.agarrado || j.morto) jog.y = yVisto;
   }
 
@@ -650,7 +709,10 @@ const Cena = (() => {
     const olhando = combate || guarda;
     const alvo = pregando ? Math.atan2(pregando.o.x - e.x, pregando.o.z - e.z) : olhando && e.modo === 'chao' ? jog.rumo : e.rumo;
     rumoVisto = angulo(rumoVisto + angulo(alvo - rumoVisto) * (1 - Math.exp(-(olhando ? 22 : 40) * dt)));
-    return {rot:rotVista, tombo, semArma, rumo:rumoVisto, yQuadril:quadril, y:yVisto};
+    /* deitado de bruços: o corpo vai para a horizontal. Mirando ou lutando, os braços ficam à frente */
+    const k = e.modo === 'chao' && !inteiro && !pregando && !pondo ? suave(e.deita || 0) : 0;
+    const rotFinal = k > 0 ? Animacao.misturar(rotVista, Parkour.rastejando(e.loco.fase, Math.min(1, e.loco.mexe * 1.3), combate || guarda), k) : rotVista;
+    return {rot:rotFinal, tombo:tombo + (1.47 - tombo) * k, semArma:semArma || k > .15 && k < .85, rumo:rumoVisto, yQuadril:quadril, y:yVisto};
   }
   /* altura da raiz do corpo na tela, sem tranco na troca entre "pé no chão" e "no ar" */
   function assentar(dt, pose, chaoPe){
@@ -668,7 +730,7 @@ const Cena = (() => {
     if (!e) return {agora:'', frente:'', cor:''};
     const o = e.visto, num = v => v.toFixed(2).replace('.', ',');
     const FAZENDO = {acao:'escalando', ar:'no ar', pendurado:'pendurado (W sobe · S solta · A/D de lado)', corda:'na corda (S desce · W sobe · A/D de lado · Espaço salta)', caido:'caído', tratando:'tratando o ferimento'};
-    let agora = FAZENDO[e.modo] || (e.agacha > .5 ? 'abaixado' : e.loco.vel > 3 ? 'correndo' : e.loco.vel > .2 ? 'andando' : 'parado') + (guarda ? ' em guarda' : '');
+    let agora = FAZENDO[e.modo] || (e.deita > .5 ? e.loco.vel > .15 ? 'rastejando' : 'deitado' : e.agacha > .5 ? 'abaixado' : e.loco.vel > 3 ? 'correndo' : e.loco.vel > .2 ? 'andando' : 'parado') + (guarda ? ' em guarda' : '');
     if (pregando) agora = 'pregando tábuas: ' + Math.round(100 * pregando.t / pregando.dura) + '%';
     if (salto) agora = 'pulando a janela';
     if (pondo) agora = 'armando: ' + Math.round(100 * pondo.t / pondo.dura) + '%';
@@ -693,6 +755,6 @@ const Cena = (() => {
   function ligar(a){ api = a; }
   const corte = y => api?.corte(y);
 
-  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : LAB ? 'laboratorio' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
+  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : CIDADE ? 'cidade' : LAB ? 'laboratorio' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, mortos:() => mortos, casas:() => casas, casaEm:(x, z) => casaEm(x, z) || novas?.ocupaEm(x, z) || CIDADE?.edificioEm(x, z) || null, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, deitar, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

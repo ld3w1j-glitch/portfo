@@ -189,6 +189,28 @@ const Miras = (() => {
     const ur = curta ? -1.5 : E?.mira ? E.mira[0] - 1.1 : .2, uf = Math.max(ur + 4, boca[0] - (curta ? .8 : 1.5));
     const aco = gamb ? C.ferrugem : C.preto, aco2 = gamb ? C.arame2 : C.metal;
     const pe = (u, larg, ate, cor = aco2) => { const b = chao(u) - .12; o.caixa(u - .3, u + .3, -larg, larg, b, b + .3, cor); if (ate > b + .3) o.caixa(u - .17, u + .17, -larg * .45, larg * .45, b + .3, ate, cor); };
+    /* pistolas e revólveres: três pontos. Atrás, um bloco com o entalhe quadrado; na frente, uma massa grossa o bastante
+       para aparecer, com folga igual dos dois lados. Os três pontos ficam na mesma altura: é só alinhar */
+    if (curta && tipo === 'entalhe'){
+      const alto = h + .24, fundo = h - .56, meia = .54, borda = 1.2;                 /* meia = metade da abertura do entalhe */
+      const peDeTras = chao(ur) - .12;
+      o.caixa(ur - .36, ur + .36, -borda, borda, peDeTras, fundo, aco);              /* a base, presa no ferrolho */
+      o.caixa(ur - .38, ur - .36, -borda + .12, borda - .12, fundo - .2, fundo - .13, aco2);   /* o filete que separa a base do ferrolho */
+      for (const s of [-1, 1]){
+        const lados = (a, b) => s < 0 ? [-b, -a] : [a, b];
+        o.caixa(ur - .26, ur + .26, ...lados(meia, borda - .14), fundo, alto, aco);                       /* a orelha */
+        o.caixa(ur - .22, ur + .22, ...lados(borda - .14, borda), fundo, alto - .16, aco);                /* o canto chanfrado */
+        o.caixa(ur - .28, ur - .26, ...lados(meia, meia + .045), fundo + .03, alto - .02, aco2);          /* o filete que desenha o entalhe */
+        o.caixa(ur - .28, ur - .26, ...lados(meia + .045, borda - .16), alto - .05, alto - .01, aco2);
+        o.ponto(ur - .29, s * (meia + .3), h, .13, gamb ? '#D9D2B8' : C.branco);
+      }
+      const meiaMassa = .22, pm = chao(uf) - .12;
+      o.caixa(uf - .42, uf + .42, -meiaMassa - .12, meiaMassa + .12, pm, pm + .22, aco2);                /* a sapata */
+      o.caixa(uf - .16, uf + .16, -meiaMassa, meiaMassa, pm + .2, alto, aco);                            /* a massa, de topo reto na altura das orelhas */
+      o.ponto(uf - .17, 0, h, .18, gamb ? '#FF7A3A' : C.laranja);
+      if (gamb){ o.caixa(uf - .44, uf + .44, -.46, .46, pm - .02, pm + .14, C.fita); o.caixa(ur - .5, ur - .37, -borda - .02, borda + .02, peDeTras, peDeTras + .2, C.fita2); }
+      return {h, ...o.m, janela:null};
+    }
     if (tipo === 'conta'){
       const n = 7; for (let i = 0; i < n; i++){ const a = ur + (uf - ur) * i / n; o.caixa(a, a + (uf - ur) / n * .82, -.16, .16, Math.min(topo, h - .5) - .1, h - .38, i % 2 ? aco2 : aco); }
       pe(ur, .5, h - .42, aco);

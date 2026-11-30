@@ -12,7 +12,7 @@ const LUZES = {
   tarde:{nome:'Entardecer', sol:[.85, .36, .38], cor:[1.15, .82, .58], amb:[.45, .42, .52], ceu:[.86, .62, .48], fundo:'linear-gradient(#59517F,#E58B5B 62%,#F4C27A)'},
   noite:{nome:'Noite', sol:[-.4, .75, .5], cor:[.34, .42, .66], amb:[.2, .24, .36], ceu:[.09, .12, .22], fundo:'linear-gradient(#080C1C,#17213D 62%,#27304A)'},
 };
-let pref = {qualidade:'media', luz:'dia', aba:'mundo', ferramenta:'navegar', raio:18, forca:.45, material:M.terra_vermelha, passo:4, profundidade:3, ruaLargura:8, ruaMaterial:'asfalto', ruaCalcada:true, semTelhado:false, interiores:true, areaPacote:'512', verZonas:false, tamanhoZonas:150, donoPincel:'comunidade', objeto:'casa_telha', giroObjeto:0, corObjeto:0, nome:'cidade-jardim'};
+let pref = {qualidade:'media', luz:'dia', aba:'mundo', ferramenta:'navegar', raio:18, forca:.45, material:M.terra_vermelha, passo:4, profundidade:3, ruaLargura:8, ruaMaterial:'asfalto', ruaCalcada:true, semTelhado:false, interiores:true, areaPacote:'512', verZonas:false, tamanhoZonas:150, donoPincel:'comunidade', objeto:'casa_telha', giroObjeto:0, corObjeto:0, nome:'bairro'};
 const FERRAMENTAS_OBJETOS = {colocar:'Colocar objeto', limpar:'Apagar objetos'};
 const FERRAMENTAS_ZONAS = {'zona-ver':'Ver zona', 'zona-pintar':'Pintar dono', 'zona-nova':'Nova zona', 'zona-tirar':'Tirar zona'};
 if (!Povoar.TODOS[pref.objeto]) pref.objeto = 'casa_telha';
@@ -44,7 +44,7 @@ if (gl){
   const VS = `attribute vec3 p, n, c; uniform mat4 mvp; uniform vec3 pos; uniform vec2 rot; varying vec3 vn, vc, vp;
     vec3 gira(vec3 v){ return vec3(v.x*rot.x + v.z*rot.y, v.y, v.z*rot.x - v.x*rot.y); }
     void main(){ vn = gira(n); vc = c; vp = gira(p) + pos; gl_Position = mvp * vec4(vp, 1.0); }`;
-  const FS = `precision mediump float; varying vec3 vn, vc, vp; uniform vec3 sol, corSol, amb, ceu, olho; uniform float modo, alfa, longe, zonas; uniform sampler2D mapaZonas;
+  const FS = `precision mediump float; varying vec3 vn, vc, vp; uniform vec3 sol, corSol, amb, ceu, olho; uniform float modo, alfa, longe, zonas, tempo; uniform sampler2D mapaZonas;
     void main(){
       if (modo > 1.5){ gl_FragColor = vec4(vc, alfa); return; }
       vec3 n = normalize(vn);
@@ -52,14 +52,25 @@ if (gl){
       vec3 luz = amb * (.8 + .2 * r.y) + corSol * max(dot(r, sol), 0.0) * .72;
       vec3 cor = vc * luz;
       if (zonas > .5){ vec4 z = texture2D(mapaZonas, (vp.xz + ${MEIO.toFixed(1)}) / ${(MEIO * 2).toFixed(1)}); cor = mix(cor, z.rgb, z.a); }
-      if (modo > .5) cor = mix(cor, ceu, .22);
+      float opaco = alfa;
+      if (modo > .5){
+        /* a água se mexe: brilhos em blocos que correm, e o céu refletido mais forte quando se olha de lado */
+        vec2 b = floor(vp.xz * 1.7) / 1.7;
+        float onda = sin(b.x * .31 + b.y * .19 + tempo * 1.25) + sin(b.y * .43 - b.x * .17 - tempo * 1.05) + .6 * sin((b.x + b.y) * .93 + tempo * 2.1);
+        float mancha = sin(vp.x * .047 + tempo * .22) * sin(vp.z * .061 - tempo * .17);
+        float rasante = 1.0 - abs(normalize(olho - vp).y);
+        cor *= 1.0 + mancha * .055;
+        cor = mix(cor, ceu, .1 + rasante * rasante * .34);
+        cor += vec3(.05, .072, .072) * step(1.95, onda) + vec3(.026, .038, .038) * step(1.45, onda);
+        opaco = mix(.9, .97, rasante);
+      }
       float nevoa = clamp((distance(vp, olho) - longe * .65) / (longe * 1.2), 0.0, .8);
-      gl_FragColor = vec4(mix(cor, ceu, nevoa), alfa);
+      gl_FragColor = vec4(mix(cor, ceu, nevoa), opaco);
     }`;
   const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
   A = ['p', 'n', 'c'].map(a => gl.getAttribLocation(prog, a));
-  for (const n of ['mvp', 'pos', 'rot', 'sol', 'corSol', 'amb', 'ceu', 'olho', 'modo', 'alfa', 'longe', 'zonas', 'mapaZonas']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['mvp', 'pos', 'rot', 'sol', 'corSol', 'amb', 'ceu', 'olho', 'modo', 'alfa', 'longe', 'zonas', 'mapaZonas', 'tempo']) U[n] = gl.getUniformLocation(prog, n);
 }
 /* objetos: cada modelo é enviado uma vez e desenhado em todos os lugares de uma só vez */
 const inst = gl && gl.getExtension('ANGLE_instanced_arrays');
@@ -237,7 +248,7 @@ function monta(k, s){
     bp:buffer(gl.ARRAY_BUFFER, new Float32Array(v.pos)), bn:buffer(gl.ARRAY_BUFFER, nor), bc:buffer(gl.ARRAY_BUFFER, new Uint8Array(v.cor)), bi:buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(v.idx)), n:v.idx.length, agua:null};
   p.buffers = [p.bp, p.bn, p.bc, p.bi];
   if (v.aguaIdx.length){
-    const q = v.aguaPos.length / 3, an = new Int8Array(q * 3), ac = new Uint8Array(q * 3); for (let i = 0; i < q; i++){ an[3 * i + 1] = 127; ac[3 * i] = 62; ac[3 * i + 1] = 112; ac[3 * i + 2] = 126; }
+    const q = v.aguaPos.length / 3, an = new Int8Array(q * 3), ac = new Uint8Array(q * 3); for (let i = 0; i < q; i++){ an[3 * i + 1] = 127; ac[3 * i] = v.aguaCor?.[3 * i] ?? 62; ac[3 * i + 1] = v.aguaCor?.[3 * i + 1] ?? 112; ac[3 * i + 2] = v.aguaCor?.[3 * i + 2] ?? 126; }
     p.agua = {bp:buffer(gl.ARRAY_BUFFER, new Float32Array(v.aguaPos)), bn:buffer(gl.ARRAY_BUFFER, an), bc:buffer(gl.ARRAY_BUFFER, ac), bi:buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(v.aguaIdx)), n:v.aguaIdx.length};
     p.buffers.push(p.agua.bp, p.agua.bn, p.agua.bc, p.agua.bi);
   }
@@ -395,7 +406,7 @@ function alternarCaminhada(){
 let desenhoPedido = false, cursor = null, rua = [];
 function pedirDesenho(){ if (!desenhoPedido){ desenhoPedido = true; requestAnimationFrame(quadro); } }
 const teclas = new Set();
-let instante = 0;
+let instante = 0, aguaCorrendo = 0;
 function quadro(agora){
   desenhoPedido = false;
   const dt = instante ? Math.min(.05, (agora - instante) / 1000) : .016; instante = agora;
@@ -460,7 +471,9 @@ function desenhar(e = eixos()){
   desenharObjetos(e, matriz(W / H, e), L, k => vistos.has(k)); faces += facesObjetos;
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   /* o programa dos objetos usa outros índices de atributos: religa os do terreno */
-  gl.uniform1f(U.modo, 1); gl.uniform1f(U.alfa, .8);
+  gl.uniform1f(U.modo, 1); gl.uniform1f(U.alfa, .93); gl.uniform1f(U.tempo, (performance.now() / 1000) % 3600);
+  /* com água na tela, o desenho continua de leve (uns 14 por segundo) para ela correr */
+  if (visiveis.some(p => p.agua) && !aguaCorrendo && !document.hidden) aguaCorrendo = setTimeout(() => { aguaCorrendo = 0; pedirDesenho(); }, 70);
   for (const p of visiveis) if (p.agua){ liga(p.agua.bp, p.agua.bn, p.agua.bc, true); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.agua.bi); gl.drawElements(gl.TRIANGLES, p.agua.n, gl.UNSIGNED_SHORT, 0); }
   gl.depthMask(true);
   /* guias por cima do terreno */

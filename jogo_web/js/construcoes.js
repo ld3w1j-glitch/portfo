@@ -118,6 +118,14 @@ const Construcoes = (() => {
   function nova(tipo, w, d, estilo){
     return {tipo, nome:TIPOS[tipo].nome, w, d, estilo, andares:TIPOS[tipo].andares || 1, salas:[], blocos:[], solidos:[], vaos:[], pontos:[], baus:[]};
   }
+  /* um móvel com desenho detalhado (moveis-detalhados.js): o desenho simples roda sem pintar, só para gastar os mesmos
+     sorteios (a mesma semente continua dando a mesma planta), e o detalhe usa um sorteio próprio, preso ao lugar */
+  const pintarMovel = (m, b, r, x, y, z) => {
+    if (!m.detalhar) return m.desenhar(b, r);
+    m.desenhar(() => {}, r);
+    let h = (Math.round(x * 97) * 73856093 ^ Math.round(y * 97) * 19349663 ^ Math.round(z * 97) * 83492791) >>> 0 || 7;
+    m.detalhar(b, () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; });
+  };
   const bloco = (B, x0, x1, y0, y1, z0, z1, cor, camada = 'base') => { if (x1 - x0 > .002 && y1 - y0 > .002 && z1 - z0 > .002) B.blocos.push([x0, x1, y0, y1, z0, z1, cor, camada]); };
   const firme = (B, x0, x1, y0, y1, z0, z1, motivo = 'é parede') => B.solidos.push({x0, x1, y0, y1, z0, z1, motivo});
 
@@ -149,6 +157,22 @@ const Construcoes = (() => {
       const sill = v.tipo === 'porta' ? 0 : v.sill, topo = v.tipo === 'porta' ? 2.2 : v.sill + v.h;
       if (sill > .01){ caixa(p, q, y0, y0 + sill, 'é uma janela'); acabamento(p, q, y0, y0 + sill); }
       if (alt - topo > .01) caixa(p, q, y0 + topo, y0 + alt);
+      /* a estrutura: nas janelas de fora, grade ou veneziana; nas portas, o degrau, a verga e a luminária */
+      if (fora && v.tipo === 'janela' && v.l > .5){
+        const hy = y0 + sill, alto = topo - sill, tipo = Math.abs(Math.round((linha + v.c) * 7)) % 3;
+        if (tipo === 2){ for (const s of [-1, 1]){ const a = s < 0 ? p - .06 - v.l * .42 : q + .06, z_ = a + v.l * .42;
+            if (a > ponto + .02 || s > 0){ if (a >= o.a + .02 && z_ <= b - .02){ enfeite(a, z_, hy + .02, hy + alto - .02, '#5E442F', .034); for (let y = hy + .1; y < hy + alto - .08; y += .12) enfeite(a + .04, z_ - .04, y, y + .035, '#8A6136', .05); } } } }
+        else { const n = Math.max(2, Math.round(v.l / .22));
+          for (let i = 1; i < n; i++){ const a = p + v.l * i / n; enfeite(a - .012, a + .012, hy + .01, hy + alto - .01, '#3A3D45', .052); }
+          for (const y of tipo ? [hy + alto * .5] : [hy + .12, hy + alto - .14]) enfeite(p + .004, q - .004, y, y + .024, '#2B2D31', .06); }
+        enfeite(p - .1, q + .1, y0 + topo + .06, y0 + topo + .11, '#BDB6A2', .1);                                  /* a pingadeira */
+      }
+      if (fora && v.tipo === 'porta' && y0 < .05){
+        enfeite(p - .16, q + .16, y0, y0 + .05, '#8C887C', .36); enfeite(p - .08, q + .08, y0 + .05, y0 + .09, '#A29D90', .2);        /* o degrau em dois níveis */
+        enfeite(p - .2, q + .2, y0 + topo + .12, y0 + topo + .17, '#5E442F', .42);                                              /* o beiral da porta */
+        const luz_ = q + .14; if (luz_ + .1 < b){ enfeite(luz_, luz_ + .09, y0 + 1.82, y0 + 2.02, '#2B2D31', .05); enfeite(luz_ + .015, luz_ + .075, y0 + 1.85, y0 + 1.98, '#E8C14A', .07); }
+        const caixa_ = p - .42; if (caixa_ > o.a + .05){ enfeite(caixa_, caixa_ + .24, y0 + 1.15, y0 + 1.46, '#9AA0A8', .06); enfeite(caixa_ + .05, caixa_ + .19, y0 + 1.22, y0 + 1.38, '#26262A', .072); }   /* o quadro de luz */
+      }
       /* a moldura do vão */
       if (fora){ enfeite(p - .06, p, y0 + sill, y0 + topo + .06, '#E3DCC8', .03); enfeite(q, q + .06, y0 + sill, y0 + topo + .06, '#E3DCC8', .03); enfeite(p, q, y0 + topo, y0 + topo + .06, '#E3DCC8', .03); if (v.tipo === 'janela') enfeite(p - .06, q + .06, y0 + sill - .07, y0 + sill, '#E3DCC8', .075); }
       B.vaos.push({tipo:v.tipo, eixo, linha, c:v.c, l:v.l, sill, h:v.tipo === 'porta' ? 2.14 : v.h, y:y0, esp, nx:eixo === 'z' ? fora || -1 : 0, nz:eixo === 'x' ? fora || -1 : 0, externo:!!fora, inicio:v.inicio || null});
@@ -348,7 +372,7 @@ const Construcoes = (() => {
           if (!passagemLivre(B, s, y0, [...firmes, ...novas], [...alvos, ...novosAlvos])) continue;
           firmes.push(...novas); alvos.push(...novosAlvos);
           const b = (u0, u1, v0, v1, ya, yb, cor) => { const q = retDe(s, lado, u + u0, u + u1, v0, v1); bloco(B, q.x0, q.x1, y0 + ya, y0 + yb, q.z0, q.z1, cor, camada); };
-          m.desenhar(b, r);
+          { const q = retDe(s, lado, u, u + m.l, 0, m.p); pintarMovel(m, b, r, q.x0, y0, q.z0); }
           for (const [u0, u1, v0, v1, h] of m.firme || []){ const q = retDe(s, lado, u + u0, u + u1, v0, v1); firme(B, q.x0, q.x1, y0, y0 + h, q.z0, q.z1, 'é um móvel'); }
           const em = (du, dv) => PAREDES_DO_COMODO[lado](s, u + du, dv);
           if (m.usa){
@@ -375,13 +399,36 @@ const Construcoes = (() => {
     if (e.teto === 'laje'){
       bloco(B, -hw - .12, hw + .12, y, y + .14, -hd - .12, hd + .12, e.telha, 'teto');
       for (const [x0, x1, z0, z1] of [[-hw - .12, hw + .12, -hd - .12, -hd + .08], [-hw - .12, hw + .12, hd - .08, hd + .12], [-hw - .12, -hw + .08, -hd + .08, hd - .08], [hw - .08, hw + .12, -hd + .08, hd - .08]]) bloco(B, x0, x1, y + .14, y + .42, z0, z1, e.telha2, 'teto');
-      bloco(B, hw * .25, hw * .25 + .8, y + .14, y + .86, hd * .2, hd * .2 + .8, '#2F4E6E', 'teto');               /* a caixa d'água */
+      bloco(B, hw * .25, hw * .25 + .8, y + .26, y + .9, hd * .2, hd * .2 + .8, '#2F4E6E', 'teto');               /* a caixa d'água, sobre pés */
+      for (const [a, z] of [[0, 0], [.72, 0], [0, .72], [.72, .72]]) bloco(B, hw * .25 + a, hw * .25 + a + .08, y + .14, y + .26, hd * .2 + z, hd * .2 + z + .08, '#8C887C', 'teto');
+      bloco(B, hw * .25 - .04, hw * .25 + .84, y + .9, y + .96, hd * .2 - .04, hd * .2 + .84, '#26415C', 'teto'); bloco(B, hw * .25 + .3, hw * .25 + .5, y + .96, y + 1.01, hd * .2 + .3, hd * .2 + .5, '#1B2F44', 'teto');
+      for (const k_ of [.42, .66]) bloco(B, hw * .25 - .012, hw * .25 + .812, y + k_, y + k_ + .035, hd * .2 - .012, hd * .2 + .812, '#26415C', 'teto');
+      bloco(B, -hw * .6, -hw * .6 + .05, y + .14, y + 1.25, -hd * .5, -hd * .5 + .05, '#9AA0A8', 'teto'); for (const [alt, larg] of [[1.22, .34], [1.04, .26], [.88, .18]]) bloco(B, -hw * .6 - larg, -hw * .6 + .05 + larg, y + alt, y + alt + .025, -hd * .5 + .01, -hd * .5 + .04, '#9AA0A8', 'teto');
+      for (let x = -hw + .3; x < hw - .3; x += 1.3) bloco(B, x, x + .5, y + .14, y + .19, -hd + .2, -hd + .55, '#8C887C', 'teto');
     } else if (e.teto === 'duasAguas'){
       const aoLongoDeX = B.w >= B.d, meio = (aoLongoDeX ? hd : hw) + .3, n = 6;
       for (let i = 0; i < n; i++){
         const k = meio * (1 - i / n), ya = y + i * .2, cor = i % 2 ? e.telha2 : e.telha;
         if (aoLongoDeX) bloco(B, -hw - .18, hw + .18, ya, ya + .2, -k, k, cor, 'teto'); else bloco(B, -k, k, ya, ya + .2, -hd - .18, hd + .18, cor, 'teto');
+        /* as fileiras de telha: filetes na beirada de cada degrau */
+        const passo_ = .34, comp = aoLongoDeX ? hw + .18 : hd + .18;
+        for (let u = -comp + .06; u < comp - .1; u += passo_) for (const s of [-1, 1]){
+          const f0 = s * k, f1 = s * (k + .035), [m0, m1] = f0 < f1 ? [f0, f1] : [f1, f0];
+          if (aoLongoDeX) bloco(B, u, u + .16, ya + .06, ya + .185, m0, m1, i % 2 ? e.telha : e.telha2, 'teto'); else bloco(B, m0, m1, ya + .06, ya + .185, u, u + .16, i % 2 ? e.telha : e.telha2, 'teto');
+        }
       }
+      /* a tábua do beiral, a cumeeira, a calha e o cano que desce */
+      const topoY = y + n * .2, comp = aoLongoDeX ? hw : hd;
+      for (const s of [-1, 1]){
+        if (aoLongoDeX){ bloco(B, -hw - .2, hw + .2, y - .07, y - .002, ...[s * (meio - .06), s * (meio + .01)].sort((p, q) => p - q), '#5E442F', 'teto'); bloco(B, -hw - .2, hw + .2, y - .13, y - .072, ...[s * (meio - .01), s * (meio + .08)].sort((p, q) => p - q), '#6C7078', 'teto');
+          bloco(B, s * (hw + .14) - .03, s * (hw + .14) + .03, .05, y - .13, ...[s * (meio + .01), s * (meio + .07)].sort((p, q) => p - q), '#6C7078', 'teto'); }
+        else { bloco(B, ...[s * (meio - .06), s * (meio + .01)].sort((p, q) => p - q), y - .07, y - .002, -hd - .2, hd + .2, '#5E442F', 'teto'); bloco(B, ...[s * (meio - .01), s * (meio + .08)].sort((p, q) => p - q), y - .13, y - .072, -hd - .2, hd + .2, '#6C7078', 'teto'); }
+      }
+      if (aoLongoDeX) for (let u = -comp - .18; u < comp + .1; u += .3) bloco(B, u, u + .26, topoY, topoY + .07, -.09, .09, e.telha2, 'teto'); else for (let u = -comp - .18; u < comp + .1; u += .3) bloco(B, -.09, .09, topoY, topoY + .07, u, u + .26, e.telha2, 'teto');
+      /* a chaminé e a antena improvisada */
+      const cx_ = aoLongoDeX ? hw * .45 : 0, cz_ = aoLongoDeX ? 0 : hd * .45;
+      bloco(B, cx_ - .2, cx_ + .2, topoY - .35, topoY + .42, cz_ - .2, cz_ + .2, '#8E4A34', 'teto'); for (let k_ = 0; k_ < 4; k_++) bloco(B, cx_ - .21, cx_ + .21, topoY - .2 + k_ * .16, topoY - .185 + k_ * .16, cz_ - .21, cz_ + .21, '#C9BBA6', 'teto'); bloco(B, cx_ - .25, cx_ + .25, topoY + .42, topoY + .49, cz_ - .25, cz_ + .25, '#6C7078', 'teto');
+      bloco(B, -cx_ - .015, -cx_ + .015, topoY, topoY + .9, -cz_ - .015, -cz_ + .015, '#9AA0A8', 'teto'); for (const [alt, larg] of [[.88, .34], [.72, .26], [.58, .18]]) bloco(B, -cx_ - larg, -cx_ + larg, topoY + alt, topoY + alt + .02, -cz_ - .012, -cz_ + .012, '#9AA0A8', 'teto');
     } else {
       const n = Math.max(4, Math.round((B.d + .5) / .9)), fundo = (B.d + .5) / n;
       for (let i = 0; i < n; i++){
@@ -404,7 +451,7 @@ const Construcoes = (() => {
     const s = B.salas[0], b = (lado, u) => (u0, u1, v0, v1, ya, yb, cor) => { const q = retDe(s, lado, u + u0, u + u1, v0, v1); bloco(B, q.x0, q.x1, ya, yb, q.z0, q.z1, cor); };
     for (const lado of ['O', 'L']){
       const comp = s.z1 - s.z0, u = lado === 'O' ? .06 : comp - 2.01, m = MOVEIS.cama;
-      m.desenhar(b(lado, u), r); const q = retDe(s, lado, u, u + m.l, 0, m.p); firme(B, q.x0, q.x1, 0, .5, q.z0, q.z1, 'é uma cama');
+      const q = retDe(s, lado, u, u + m.l, 0, m.p); pintarMovel(m, b(lado, u), r, q.x0, 0, q.z0); firme(B, q.x0, q.x1, 0, .5, q.z0, q.z1, 'é uma cama');
       const em = (du, dv) => PAREDES_DO_COMODO[lado](s, u + du, dv), [x, z] = em(1.05, 1.32), [dx, dz] = em(1.83, .48), [px, pz] = em(.83, .48);
       B.pontos.push({tipo:'dormir', x, z, y:0, rumo:OLHAR[lado], sala:'dormitorio', deita:{x:dx, z:dz, y:.5, rumo:Math.atan2(dx - px, dz - pz)}});
     }
@@ -418,7 +465,7 @@ const Construcoes = (() => {
     for (const [x, f] of [[-hw + .05, -1], [hw - .05, 1]]) parede(B, {eixo:'z', linha:x, a:-hd + .1, b:hd - .1, y0:0, alt:2.3, esp:.1, fora:f, cor, estilo:est});
     bloco(B, -hw - .06, hw + .06, 2.3, 2.42, -hd - .06, hd + .06, '#E9E7DD', 'teto'); bloco(B, hw - .4, hw - .22, 2.42, 2.85, hd - .4, hd - .22, '#26262A', 'teto');
     const s = {tipo:'banheiro', x0:-hw + .1, x1:hw - .1, z0:-hd + .1, z1:hd - .1, andar:0}; B.salas.push(s);
-    MOVEIS.privada.desenhar((u0, u1, v0, v1, ya, yb, c) => { const q = retDe(s, 'N', .35 + u0, .35 + u1, v0, v1); bloco(B, q.x0, q.x1, ya, yb, q.z0, q.z1, c); }, r);
+    pintarMovel(MOVEIS.privada, (u0, u1, v0, v1, ya, yb, c) => { const q = retDe(s, 'N', .35 + u0, .35 + u1, v0, v1); bloco(B, q.x0, q.x1, ya, yb, q.z0, q.z1, c); }, r, s.x0, 0, s.z0);
     B.pontos.push({tipo:'privada', x:0, z:s.z1 - .5, y:0, rumo:Math.PI, sala:'banheiro', sentado:true, chega:{x:0, z:s.z0 + .45}});
   }
 
@@ -480,6 +527,7 @@ const Construcoes = (() => {
     B.semente = semente;
     if (D.especial === 'tenda'){ tenda(B, r); return B; }
     if (D.especial === 'banheiro'){ banheiroQuimico(B, r); return B; }
+    if (D.montar){ D.montar(B, r); return B; }                       /* as construções de cidade (cidade-predios.js) */
     const I = {x0:-W / 2 + T, x1:W / 2 - T, z0:-P / 2 + T, z1:P / 2 - T}, dois = B.andares === 2;
     /* a escada: encostada nos fundos, subindo da esquerda para a direita, 10 degraus */
     const E = dois ? {x0:I.x0, x1:I.x0 + 3.1, z0:I.z1 - 1.05, z1:I.z1} : null, fixos = E ? [E] : [];
@@ -559,5 +607,7 @@ const Construcoes = (() => {
   const NOME_DO_COMODO = {sala:'sala', salao:'salão', quarto:'quarto', quarto_chefe:'quarto do chefe', dormitorio:'dormitório', cozinha:'cozinha', refeitorio:'refeitório', banheiro:'banheiro', despensa:'despensa',
     deposito:'depósito', deposito_remedio:'remédios', enfermaria:'enfermaria', balcao:'balcão', arsenal:'arsenal', armeiro:'bancada do armeiro', oficina:'oficina', loja:'loja', guarda:'sala da guarda', mirante:'mirante'};
 
-  return {TIPOS, ESTILOS, COMODOS, NOME_DO_COMODO, ALT, PISO2, gerar, colocar};
+  /* as peças de montar, para os outros arquivos de construção */
+  const interno = {bloco, firme, parede, dividir, portasDeDentro, mobiliar, pintarMovel, MOBILIA, T, t};
+  return {TIPOS, ESTILOS, COMODOS, NOME_DO_COMODO, ALT, PISO2, MOVEIS, CENTRAIS, interno, gerar, colocar};
 })();

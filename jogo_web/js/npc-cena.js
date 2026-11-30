@@ -121,6 +121,40 @@ const NPCCena = (() => {
     return em(parado, o, 1);
   }
 
+  /* ---------------------------------------------------------------- com um corpo (corpos.js): fechar os olhos, arrastar, revistar, guardar */
+  function poseComCorpo(n, acao, tempo){
+    const t = n.acao?.t || 0, base = Animacao.parado('nenhum', {});
+    if (acao === 'arrastar_corpo'){
+      const R = n.acao.arrasta || {passos:0, pego:0}, a = Math.sin(R.passos * 5.4), ciclo = (tempo + n.semente) % 3.2, olha = ciclo > 2.1 ? Math.sin((ciclo - 2.1) / 1.1 * Math.PI) : 0;
+      return {rot:em(base, {torax:[.64 - Math.abs(a) * .05, a * .07 + olha * .5], cabeca:[-.4, olha * 1.1], braco_d:[-.95, 0, .12], antebraco_d:[-.22], braco_e:[-.95, 0, -.12], antebraco_e:[-.22],
+        coxa_d:[-.62 + a * .34, 0, -.12], canela_d:[.95 - a * .22], pe_d:[-.18], coxa_e:[-.62 - a * .34, 0, .12], canela_e:[.95 + a * .22], pe_e:[-.18]}, suave(R.pego || 0)), jeito:'andando', pressa:15, semArma:true};
+    }
+    /* ajoelhado num joelho só, que é o que encosta no chão */
+    const joelho = {coxa_d:[-1.5, 0, -.12], canela_d:[1.55], pe_d:[-.05], coxa_e:[-.2, 0, .14], canela_e:[1.78], pe_e:[.35]};
+    const desce = suave(Math.min(1, t / .55));
+    if (acao === 'fechar_olhos'){
+      /* a mão desce até o rosto dele, para um instante e volta; a cabeça fica baixa */
+      const mao = suave(preso((t - .35) / .5, 0, 1)) * (1 - suave(preso((t - 1.25) / .45, 0, 1)));
+      return {rot:em(base, {...joelho, torax:[.34 + mao * .42, -.1 * mao], cabeca:[.5 + mao * .08, Math.sin(t * 2.2) * .05], braco_d:[-.35 - mao * .78, 0, .06 + mao * .14], antebraco_d:[-.9 + mao * .62], mao_d:[mao * .25], braco_e:[-.42, 0, .16], antebraco_e:[-1.25]}, desce), jeito:'andando', pressa:8, apoio:'joelho', semArma:true};
+    }
+    if (acao === 'vasculhar'){
+      /* apalpa o peito, o cinto, o bolso e a mochila; no fim de cada um, puxa a mão de volta com o que achou */
+      const fase = Math.floor(t / 1.15) % 4, u = (t / 1.15) % 1, estica = u < .72 ? suave(Math.min(1, u / .28)) : 1 - suave((u - .72) / .28), apalpa = u > .25 && u < .72 ? Math.sin(t * 15) * .09 : 0;
+      const ALVOS = [{torax:.72, giro:-.14, ombro:-1.28, abre:.3, cotovelo:-.45}, {torax:.66, giro:.16, ombro:-1.05, abre:-.12, cotovelo:-.35}, {torax:.78, giro:.3, ombro:-.92, abre:-.36, cotovelo:-.2}, {torax:.84, giro:-.28, ombro:-1.42, abre:.14, cotovelo:-.3}];
+      const A = ALVOS[fase], esquerda = fase % 2 === 1;
+      const ativo = [A.ombro * estica - .35 * (1 - estica) + apalpa, 0, (esquerda ? -1 : 1) * A.abre * estica], dobra = [A.cotovelo * estica - 1.75 * (1 - estica) - apalpa];
+      const apoio = [-.72, 0, esquerda ? -.12 : .12], apoioDobra = [-.62];
+      return {rot:em(base, {...joelho, torax:[.34 + (A.torax - .34) * estica, A.giro * estica], cabeca:[.36 + estica * .14, A.giro * .9 * estica], braco_d:esquerda ? apoio : ativo, antebraco_d:esquerda ? apoioDobra : dobra, braco_e:esquerda ? ativo : apoio, antebraco_e:esquerda ? dobra : apoioDobra}, desce), jeito:'andando', pressa:13, apoio:'joelho', semArma:true};
+    }
+    if (acao === 'guardar'){
+      /* leva a mão às costas para guardar, olha em volta e vai levantando */
+      const sobe = suave(preso((t - 1.1) / .7, 0, 1)), poe = suave(Math.min(1, t / .4)) * (1 - sobe), olha = Math.sin(t * 3.2) * .65;
+      const de = em(base, {...joelho, torax:[.18, -.22 * poe], cabeca:[.06, olha], braco_d:[.28 * poe, 0, -.36 * poe], antebraco_d:[-1.55 * poe - .2], braco_e:[-.5, 0, .2], antebraco_e:[-.9]}, 1);
+      return {rot:Animacao.misturar(de, em(base, {torax:[.12], cabeca:[0, olha]}, 1), sobe), jeito:'andando', pressa:9, apoio:sobe < .5 ? 'joelho' : null, semArma:true};
+    }
+    return null;
+  }
+
   /* ---------------------------------------------------------------- a pose de cada um */
   function pose(n){
     const arma = n.arma, gesto = n.estado, t = n.tempo, tempo = S.tempo + n.semente * 9;
@@ -129,6 +163,8 @@ const NPCCena = (() => {
     let rot = mexe > .02 ? Animacao.misturar(parado, Animacao.passada(n.fase, corre, arma, mods), mexe) : {...parado}, jeito = 'andando', pressa = 14;
     const respira = Math.sin(tempo * 2.1);
     if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
+    /* cego pela granada, ou sendo finalizado (atordoamento.js) */
+    if ((gesto === 'cego' || gesto === 'execucao') && typeof Atordoamento === 'object' && Atordoamento){ const q = gesto === 'cego' ? Atordoamento.poseCego(n) : Atordoamento.poseDaVitima(n); if (q) return q; }
     /* folga, comemoração, luto, treino, formação: o gesto vem de faccoes-vida.js */
     /* na conversa (carisma.js) o corpo também mostra o humor: riso, raiva, dedo apontado */
     /* comendo, bebendo, se tratando ou armando (sobrevivencia.js) */
@@ -138,6 +174,8 @@ const NPCCena = (() => {
       if (g){ if (acao === 'comer') g.rot = em(g.rot, aBoca(S.tempo, 0), 1); return g; }
     }
     if (acao === 'beber') return {rot:em(rot, aBoca(S.tempo, 1), 1), jeito:'andando', pressa:9, semArma:true};
+    const doCorpo = acao && poseComCorpo(n, acao, tempo);
+    if (doCorpo) return doCorpo;
     if (acao === 'armar' || acao === 'curativo') return {rot:em(rot, acao === 'armar'
       ? {torax:[.62, 0], cabeca:[.1, Math.sin(tempo * .8) * .15], coxa_d:[-1.35, 0, -.1], canela_d:[1.95], coxa_e:[-.72, 0, .1], canela_e:[1.82], braco_d:[-1.1 + Math.sin(tempo * 6) * .18, 0, .1], antebraco_d:[-.5], braco_e:[-1.1 - Math.sin(tempo * 6) * .18, 0, -.1], antebraco_e:[-.5]}
       : {torax:[.18, -.15], cabeca:[.42, .25], braco_e:[-.55, 0, .2], antebraco_e:[-1.35], braco_d:[-.85, 0, .35], antebraco_d:[-1.5 - Math.sin(tempo * 6) * .25]}, 1), jeito:'andando', pressa:9, semArma:true};
@@ -333,7 +371,7 @@ const NPCCena = (() => {
         if (n.baque) socar(n, 1.4);
       }
       if (n.rag){
-        if (n.rag.presos){ Ragdoll.prender(n.rag, null); n.pegou = null; }
+        segurar(n);                                          /* quem arrasta (você ou um deles) segura pelos ombros; senão, solta */
         if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.2);
         atualizarSolto(n, dt);
       }
@@ -349,7 +387,7 @@ const NPCCena = (() => {
       return;
     }
     if (n.rag) comecarALevantar(n);
-    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) || p.semArma || n.estado === 'resgate' && n.resgate?.fase !== 'ir' || n.estado === 'folga' && n.acao && n.acao.tipo !== 'pedir' && !(n.acao.onde && !n.acao.chegou) || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
+    const p = pose(n), md = f.meuModelo(['ferido', 'operando', 'cego', 'execucao'].includes(n.estado) || p.semArma || n.estado === 'resgate' && n.resgate?.fase !== 'ir' || n.estado === 'folga' && n.acao && n.acao.tipo !== 'pedir' && !(n.acao.onde && !n.acao.chegou) || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
     const k = 1 - Math.exp(-p.pressa * dt);
     n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
     const g = Animacao.globais(tranco(n, n.rot, dt)), pes = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
@@ -414,7 +452,7 @@ const NPCCena = (() => {
     const w = {
       comCorpo:true,
       temBrasao:fac => typeof Eventos === 'object' && !!Eventos && Eventos.nivelDe(fac) >= 1,
-      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!m.fantasma && !(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
+      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, deitado:!!ctx.deitado, morto:m.jog.morto, ativo:!m.fantasma && !(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
       drone:() => typeof DroneFPV === 'object' && DroneFPV?.posicao?.() || null,
       zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
       armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => Armadilhas.familia(i.tipo) !== 'isca' && i.estado === 'pronta'),
@@ -873,5 +911,5 @@ const NPCCena = (() => {
   ControleDrone.carregar(f.api, 'modelos/controle-drone-fino.vox?v=2912v', .005).then(malha => { controleMalha = malha; }).catch(erro => console.error(erro));
   montarPainel(); requestAnimationFrame(laco);
   const responderBrasao = (n, qual, texto) => { NPCs.responderBrasao(S, n, qual, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}), texto); contar(); };
-  return {acertarZumbi, passaReto, responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
+  return {em, acertarZumbi, passaReto, responderBrasao, aparencia:n => donoComum(n).boneco, paraArmadilhas:() => gancho.paraArmadilhas(), estado:() => S, grupo, gancho, mundoDosNPCs, ateOnde, livre, atualizarPainel, ferramentas:() => f};
 })();

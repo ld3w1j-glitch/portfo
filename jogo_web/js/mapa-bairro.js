@@ -81,6 +81,20 @@ const MapaBairro = (() => {
       const cor = agua ? '#4E7C86' : hex(Mundo.corVoxel(Mundo.materialEm(wx, wz), wx, wz, 1));
       q.push({v:[[x, 0, z], [x + 1, 0, z], [x + 1, 0, z + 1], [x, 0, z + 1]], n:[0, 1, 0], cor});
     }
+    /* o que se vê além da beirada: o mesmo terreno, em quadrados maiores */
+    const ALEM = 45, p = 3, de = -lado - ALEM, ate = lado + ALEM;
+    for (let x = de; x < ate - .01; x += p) for (let z = de; z < ate - .01; z += p){
+      const x1 = Math.min(ate, x + p), z1 = Math.min(ate, z + p);
+      if (x >= -lado && x1 <= lado && z >= -lado && z1 <= lado) continue;
+      /* o pedaço que encosta no miolo é cortado na linha, para não haver dois chões no mesmo lugar */
+      const partes = [[x, x1, z, z1]], corta = (eixo, v) => { for (let i = partes.length - 1; i >= 0; i--){ const r = partes[i], a = eixo ? 2 : 0; if (v > r[a] + .01 && v < r[a + 1] - .01){ const um_ = r.slice(), dois = r.slice(); um_[a + 1] = v; dois[a] = v; partes.splice(i, 1, um_, dois); } } };
+      for (const v of [-lado, lado]){ corta(0, v); corta(1, v); }
+      for (const [ax, bx, az, bz] of partes){
+        if (ax >= -lado - .01 && bx <= lado + .01 && az >= -lado - .01 && bz <= lado + .01) continue;
+        const [wx, wz] = paraMundo((ax + bx) / 2, (az + bz) / 2), agua_ = agua((ax + bx) / 2, (az + bz) / 2);
+        q.push({v:[[ax, 0, az], [bx, 0, az], [bx, 0, bz], [ax, 0, bz]], n:[0, 1, 0], cor:agua_ ? '#4E7C86' : hex(Mundo.corVoxel(Mundo.materialEm(wx, wz), wx, wz, 3))});
+      }
+    }
   }
 
   /* pontos ao longo das ruas, já na cena: servem para o começo e para as patrulhas */
@@ -102,5 +116,7 @@ const MapaBairro = (() => {
     return DONOS[Math.min(5, Math.floor(a / (Math.PI * 2) * 6))];
   }
 
-  return {ativo:true, pedido, MEIO, origem, centro, giro:GIRO, objetos, pontosDeRua, caixasDe, chao, DONOS, NEUTRO, territorioEm};
+  const agua = (x, z) => { const [wx, wz] = paraMundo(x, z); return !!Mundo.m.agua[Math.max(0, Math.min(Mundo.C - 1, (wz + Mundo.MEIO) | 0)) * Mundo.C + Math.max(0, Math.min(Mundo.C - 1, (wx + Mundo.MEIO) | 0))]; };
+
+  return {ativo:true, pedido, MEIO, paraCena, paraMundo, agua, origem, centro, giro:GIRO, objetos, pontosDeRua, caixasDe, chao, DONOS, NEUTRO, territorioEm};
 })();

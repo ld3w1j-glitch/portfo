@@ -13,12 +13,53 @@ const Fisica = (() => {
     entulho:{massa:1.2, raio:.09, altura:.1,  atrito:7,   quique:.28, pula:.36},
   };
 
-  /* formas: [x, y da base, z, largura, altura, fundo, cor]. Sempre em blocos, nada redondo */
+  /* formas: [x, y da base, z, largura, altura, fundo, cor]. Sempre em blocos, nada redondo, em voxel fino */
+  const tom = (hex, k) => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
+  /* um disco de blocos: cinco fatias que não se sobrepõem */
+  const roda = (y, h, w, cor, fatias = [.56, .86, 1, .86, .56]) => fatias.map((k, i) => [0, y, -w / 2 + w / 5 * (i + .5), w * k, h, w / 5, cor]);
+  /* um miolo irregular: fatias com largura e lugar diferentes */
+  const gomo = (y, h, larg, fundo, cor, k) => [-1.5, -.5, .5, 1.5].map((i, n) => { const q = [.72, 1, .94, .66][(n + k) % 4], desvio = [.012, -.008, .004, -.014][(n * 3 + k) % 4]; return [desvio, y + (n % 2) * .004, i * fundo / 4, larg * (n === 0 || n === 3 ? q * .86 : q), h - (n === 0 || n === 3 ? .018 : 0), fundo / 4, tom(cor, 1 + desvio * 5)]; });
   const FORMAS = {
-    saco:cor => [[0, 0, 0, .34, .14, .30, cor], [0, .135, 0, .43, .165, .37, cor], [0, .295, 0, .365, .145, .325, cor], [0, .435, 0, .15, .1, .14, cor], [.04, .53, -.02, .055, .07, .055, '#C8B468']],
-    lata:cor => [[0, 0, 0, .41, .3, .41, cor], [0, .295, 0, .45, .3, .45, cor], [0, .59, 0, .5, .24, .5, cor], [0, .825, 0, .54, .075, .54, '#2F4A32'], [0, .895, 0, .22, .06, .22, '#6C8E6E']],
-    caixa:() => [[0, 0, 0, .46, .4, .42, '#9A7449'], [0, .399, 0, .12, .012, .422, '#C9B58C']],
-    entulho:(cor, s) => [[0, 0, 0, s * 1.2, s * .75, s, cor]],
+    saco:cor => {
+      const claro = parseInt(cor.slice(1, 3), 16) > 140, luz = tom(cor, claro ? 1.08 : 1.55), sombra = tom(cor, .68);
+      return [...gomo(0, .075, .34, .3, tom(cor, .86), 0), ...gomo(.075, .09, .44, .37, cor, 1), ...gomo(.165, .1, .46, .39, cor, 2), ...gomo(.265, .08, .4, .35, cor, 3), ...gomo(.345, .06, .31, .28, cor, 0), ...gomo(.405, .045, .21, .19, sombra, 1),
+        [0, .45, 0, .1, .045, .095, sombra], [0, .478, 0, .116, .022, .11, '#C8B468'], [-.035, .5, .01, .05, .055, .045, cor], [.045, .5, -.015, .06, .035, .04, luz], [.052, .535, -.02, .03, .03, .028, cor],
+        /* as pregas e o brilho do plástico */
+        [-.12, .09, .19, .022, .22, .012, sombra], [.04, .06, .198, .018, .17, .012, sombra], [.15, .13, .175, .02, .16, .014, sombra], [-.04, .22, .19, .075, .022, .012, luz], [.1, .3, .158, .05, .016, .012, luz], [-.2, .16, .06, .012, .11, .06, luz], [.205, .1, -.05, .012, .15, .022, sombra],
+        [.02, .08, -.197, .018, .24, .012, sombra], [-.13, .24, -.172, .07, .018, .012, luz]];
+    },
+    lata:cor => {
+      const escuro = tom(cor, .62), claro = tom(cor, 1.28), s = [...roda(0, .06, .42, escuro), ...roda(.06, .76, .455, cor)];
+      for (const y of [.19, .47, .73]) s.push(...roda(y, .032, .49, claro));
+      s.push(...roda(.82, .055, .535, escuro), ...roda(.875, .05, .5, tom(cor, .82)), ...roda(.925, .018, .36, cor),
+        [-.075, .943, 0, .028, .035, .05, '#9AA0A8'], [.075, .943, 0, .028, .035, .05, '#9AA0A8'], [0, .978, 0, .178, .022, .05, '#C4C9D0']);
+      /* as nervuras em pé, a plaquinha, a ferrugem e a sujeira */
+      for (const x of [-.12, .12]) s.push([x, .09, .232, .022, .68, .012, claro], [x, .09, -.232, .022, .68, .012, claro]);
+      for (const z of [-.1, .1]) s.push([.232, .09, z, .012, .68, .022, claro], [-.232, .09, z, .012, .68, .022, claro]);
+      s.push([0, .52, .236, .17, .13, .012, '#C9C6B8'], [0, .555, .244, .1, .022, .006, '#2A2B28'], [0, .595, .244, .12, .018, .006, '#2A2B28'],
+        [.06, .09, .237, .07, .06, .009, '#8A4A24'], [.09, .15, .2365, .03, .09, .008, '#9A5A2E'], [-.238, .06, .03, .009, .1, .09, '#8A4A24'], [-.05, .33, -.237, .06, .04, .009, '#6E3A1C'], [.237, .62, -.02, .009, .05, .07, '#8A4A24']);
+      for (const x of [-.17, .17]) s.push([x, 0, -.215, .06, .085, .055, '#1D1E21'], [x, .026, -.246, .022, .03, .008, '#6C7078']);
+      return s;
+    },
+    caixa:() => {
+      const papel = '#A07B4E', borda = '#7E5E38', claro = '#B58F60', fita = '#C9B58C';
+      const s = [[0, .004, 0, .45, .39, .41, papel], [0, 0, 0, .466, .028, .426, borda]];
+      for (const x of [-.222, .222]) for (const z of [-.202, .202]) s.push([x, .028, z, .022, .366, .022, borda]);
+      /* as abas de cima, uma mais levantada que a outra, e a fita que desce dos lados */
+      s.push([-.117, .394, 0, .222, .018, .412, claro], [.117, .394, 0, .222, .024, .412, tom(claro, .93)], [0, .394, 0, .012, .01, .41, borda],
+        [0, .419, 0, .11, .008, .424, fita], [0, .27, .213, .11, .15, .008, fita], [0, .27, -.213, .11, .15, .008, fita],
+        [.1, .13, .209, .13, .1, .008, '#E9E4D4'], [.1, .19, .215, .09, .014, .005, '#4C3626'], [.1, .16, .215, .07, .012, .005, '#4C3626'],
+        [-.13, .1, .209, .018, .1, .008, '#4C3626'], [-.13, .2, .2095, .05, .02, .008, '#4C3626'], [-.13, .22, .21, .026, .018, .008, '#4C3626'],
+        [-.05, .03, .208, .2, .05, .006, tom(papel, .84)], [.229, .06, .05, .007, .09, .17, tom(papel, .86)], [-.229, .2, -.06, .007, .12, .13, tom(papel, 1.1)], [.04, .31, -.209, .17, .006, .007, borda]);
+      return s;
+    },
+    entulho:(cor, s) => {
+      const tijolo = cor === '#A9533B', claro = tom(cor, 1.18), escuro = tom(cor, .72);
+      const q = [[0, 0, 0, s * 1.2, s * .42, s, escuro], [-s * .06, s * .42, s * .02, s * 1.04, s * .2, s * .9, cor], [-s * .2, s * .62, -s * .08, s * .55, s * .13, s * .56, claro],
+        [s * .27, s * .62, s * .17, s * .3, s * .09, s * .34, cor], [s * .7, 0, s * .22, s * .24, s * .2, s * .26, cor], [-s * .68, 0, -s * .3, s * .2, s * .15, s * .22, claro], [s * .3, 0, -s * .62, s * .16, s * .11, s * .18, escuro]];
+      if (tijolo) q.push([-s * .06, s * .6, s * .478, s * 1.05, s * .045, s * .02, '#C9BBA6'], [-s * .3, s * .43, s * .478, s * .05, s * .17, s * .021, '#C9BBA6']);
+      return q;
+    },
   };
   const CORES_SACO = ['#232421', '#2F4230', '#BDBAAC'], CORES_LIXO = ['#C9C6B8', '#5B7FA6', '#A9533B', '#2A2B28', '#B79F74'];
 

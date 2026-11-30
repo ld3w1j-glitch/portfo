@@ -35,7 +35,9 @@ const Guerra = (() => {
   const meu = dono => dono === 'eu' || !!dono && dono === comunidade();
 
   /* ---------------------------------------------------------------- os pontos: dois em cada fatia do bairro */
-  function livreEmVolta(x, z){ return [[0, 0], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].filter(([a, b]) => NPCCena.livre(x + a, z + b)).length >= 4 && NPCCena.livre(x, z); }
+  /* o acampamento cresce em volta do ponto (camas a 2,7 m): nada de casa nesse miolo */
+  const semCasaEmVolta = (x, z) => !Cena.casaEm?.(x, z) && [2.2, 3.8].every(r => [0, 1, 2, 3, 4, 5, 6, 7].every(k => !Cena.casaEm?.(x + Math.sin(k * .7854) * r, z + Math.cos(k * .7854) * r)));
+  function livreEmVolta(x, z){ return semCasaEmVolta(x, z) && [[0, 0], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].filter(([a, b]) => NPCCena.livre(x + a, z + b)).length >= 4 && NPCCena.livre(x, z); }
   const noForte = (x, z) => typeof FortesPlanta === 'object' && FortesPlanta.ativa && FortesPlanta.dentro(x, z, 5) || typeof TorretasPlanta === 'object' && TorretasPlanta.ativa && TorretasPlanta.dentro(x, z, 6);
   function montarZonas(){
     const zonas = [], saida = Cena.saida();

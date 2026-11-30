@@ -909,7 +909,20 @@ const Inventario = (() => {
   /* o botão "Dormir" do painel passa a ser este */
   $('dormir')?.addEventListener('click', e => { e.stopImmediatePropagation(); Arena.liberarJogo(); dormir(); $('dormir').blur(); }, true);
   $('invTeste')?.addEventListener('click', () => { $('invTeste').blur(); nec = {fome:22, sede:18, sono:20}; barras(); aviso('Fome, sede e sono baixos (teste)'); });
-  return {N, ITENS, gancho, abrir, dormir, guardar, receber, contar, gastar, remover, esforco, porQueNaoCabe, pode, pegar, tomar, vestir, tirar, largar, equiparArma, guardarDaMao, saqueDe, corpoPerto, responder, pesoTotal, limite,
+  /* a bagagem que viaja de uma quadra para outra (cidade-viagem.js): só dados */
+  const fotografar = () => JSON.parse(JSON.stringify({eq, ombros, naMao, nec, mal}));
+  function restaurar(foto){
+    if (!foto || typeof foto !== 'object') return false;
+    if (!original) original = f().api.boneco();
+    eq = foto.eq || {}; ombros = Array.isArray(foto.ombros) ? foto.ombros : [null, null]; naMao = foto.naMao || null;
+    Object.assign(nec, foto.nec || {}); mal = foto.mal || {grau:0, trata:null}; selecionado = null;
+    vestirVisual();
+    const lista = document.getElementById('arma');
+    if (lista && naMao?.arma && [...lista.options].some(o => o.value === naMao.arma)){ lista.value = naMao.arma; Estande.pecas(); Estande.montarArma(); }
+    desenhar();
+    return true;
+  }
+  return {fotografar, restaurar, N, ITENS, gancho, abrir, dormir, guardar, receber, contar, gastar, remover, esforco, porQueNaoCabe, pode, pegar, tomar, vestir, tirar, largar, equiparArma, guardarDaMao, saqueDe, corpoPerto, responder, pesoTotal, limite,
     adoecer, comecarTratamento, doente, tetoDaVida,
     temMochila:() => !!eq.mochila, itens:guardados, equipamento:() => eq, redesenhar:() => desenhar(),
     estado:() => ({itens:guardados(), eq, ombros, naMao, nec, mal, aberto, corpo, dormindo}), definir:v => Object.assign(nec, v)};

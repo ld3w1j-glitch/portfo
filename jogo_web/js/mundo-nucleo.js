@@ -315,6 +315,7 @@ const Mundo = (() => {
         total.rios++;
       }
     }
+    if (total.rios || total.lagos) alisarAgua();
     /* 2) ruas, das menores para as maiores, para a maior ficar por cima no cruzamento */
     const ruas = vias.filter(v => v.t.highway && LARGURAS[v.t.highway]).sort((a, b) => LARGURAS[a.t.highway] - LARGURAS[b.t.highway]);
     for (const v of ruas){
@@ -327,6 +328,52 @@ const Mundo = (() => {
     }
     encerrarTraco();
     return total;
+  }
+
+  /* o rio é cavado aos carimbos, cada um na altura do chão daquele ponto: sem isto a água fica cheia de degraus em
+     arco. Aqui o nível é nivelado com o dos vizinhos que também são água (fica uma descida suave) e o leito é
+     rebaixado onde passaria por cima da superfície */
+  /* feito numa grade grossa, de blocos de 8 m (assim quase não pesa na hora de abrir o mapa) */
+  function alisarAgua(bloco = 8, raio = 3, vezes = 2){
+    const G = Math.ceil(C / bloco), soma = new Float64Array(G * G), quantos = new Float64Array(G * G);
+    for (let j = 0, k = 0; j < C; j++){ const linha = ((j / bloco) | 0) * G; for (let i = 0; i < C; i++, k++){ const a = m.agua[k]; if (a){ const g = linha + ((i / bloco) | 0); soma[g] += a; quantos[g]++; } } }
+    let nivel = Float64Array.from(soma, (s, g) => quantos[g] ? s / quantos[g] : 0);
+    for (let v = 0; v < vezes; v++){
+      const novo_ = new Float64Array(G * G);
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++){
+        const g = j * G + i; if (!quantos[g]) continue;
+        let s = 0, q = 0;
+        for (let dj = Math.max(0, j - raio); dj <= Math.min(G - 1, j + raio); dj++) for (let di = Math.max(0, i - raio); di <= Math.min(G - 1, i + raio); di++){ const o = dj * G + di; if (quantos[o]){ s += nivel[o] * quantos[o]; q += quantos[o]; } }
+        novo_[g] = s / q;
+      }
+      nivel = novo_;
+    }
+    /* cada quadrado de água mistura os blocos vizinhos que têm água */
+    let x0 = C, x1 = -1, z0 = C, z1 = -1;
+    for (let j = 0, k = 0; j < C; j++) for (let i = 0; i < C; i++, k++){
+      if (!m.agua[k]) continue;
+      if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < z0) z0 = j; if (j > z1) z1 = j;
+      const fx = (i + .5) / bloco - .5, fz = (j + .5) / bloco - .5, gi = Math.floor(fx), gj = Math.floor(fz), u = fx - gi, w = fz - gj;
+      let s = 0, q = 0;
+      for (let b = 0; b < 4; b++){ const a_ = gi + (b & 1), c_ = gj + (b >> 1); if (a_ < 0 || c_ < 0 || a_ >= G || c_ >= G || !quantos[c_ * G + a_]) continue; const peso = (b & 1 ? u : 1 - u) * (b >> 1 ? w : 1 - w) + 1e-6; s += nivel[c_ * G + a_] * peso; q += peso; }
+      if (q) poeAgua(k, s / q);
+    }
+    if (x1 < 0) return;
+    /* o leito é rebaixado onde passaria por cima da superfície */
+    cadaPonto((x0 + x1) / 2 * CM - MEIO, (z0 + z1) / 2 * CM - MEIO, Math.hypot(x1 - x0, z1 - z0) * CM / 2 + 3, (k, px, pz) => { const a = m.agua[celula(px, pz)]; if (a && m.h[k] > a - .45) poeH(k, a - .45); });
+  }
+  /* o nível num canto: a média das águas em volta. Como os quadrados vizinhos usam o mesmo canto, não há degrau */
+  function nivelNoCanto(x, z, s, padrao){
+    let soma = 0, q = 0;
+    for (const dx of [-s / 2, s / 2]) for (const dz of [-s / 2, s / 2]){ const a = m.agua[celula(x + dx, z + dz)]; if (a){ soma += a; q++; } }
+    return q ? soma / q : padrao;
+  }
+  /* mais clara no raso, mais escura no fundo */
+  function corDaAgua(fundura){
+    const paradas = [[0, 116, 158, 140], [.35, 92, 144, 142], [1.0, 66, 120, 132], [2.2, 47, 98, 116], [4, 36, 80, 102]];
+    let i = 0; while (i < paradas.length - 2 && fundura > paradas[i + 1][0]) i++;
+    const a = paradas[i], b = paradas[i + 1], u = Math.max(0, Math.min(1, (fundura - a[0]) / (b[0] - a[0])));
+    return [1, 2, 3].map(c => Math.round(a[c] + (b[c] - a[c]) * u));
   }
 
   /* ---------------------------------------------------------- voxels de um pedaço do mundo */
@@ -373,14 +420,15 @@ const Mundo = (() => {
         if (j === n - 1) lado(x, z + s, x + s, z + s, b - saia, c2 - saia, b, c2, [0, 0, 1], cl);
       }
     }
-    /* água: superfície plana */
+    /* água: uma superfície contínua, com a cor conforme a profundidade */
     let aq = 0;
+    const aguaCor = [], leva = v => m.cfg.exagero === 1 ? v : m.referencia + (v - m.referencia) * m.cfg.exagero;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
       const x = x0 + i * s, z = z0 + j * s, nivel0 = m.agua[celula(x + s / 2, z + s / 2)]; if (!nivel0) continue;
-      const nivel = m.cfg.exagero === 1 ? nivel0 : m.referencia + (nivel0 - m.referencia) * m.cfg.exagero;
-      aguaPos.push(x, nivel, z, x, nivel, z + s, x + s, nivel, z + s, x + s, nivel, z); aguaIdx.push(aq, aq + 1, aq + 2, aq, aq + 2, aq + 3); aq += 4;
+      for (const [cx_, cz_] of [[x, z], [x, z + s], [x + s, z + s], [x + s, z]]){ const n_ = nivelNoCanto(cx_, cz_, s, nivel0), y_ = leva(n_); aguaPos.push(cx_, y_, cz_); aguaCor.push(...corDaAgua(y_ - altura(cx_, cz_))); }
+      aguaIdx.push(aq, aq + 1, aq + 2, aq, aq + 2, aq + 3); aq += 4;
     }
-    return {pos, nor, cor, idx, quads, aguaPos, aguaIdx};
+    return {pos, nor, cor, idx, quads, aguaPos, aguaCor, aguaIdx};
   }
 
   /* ---------------------------------------------------------- mira: onde um raio toca o terreno */

@@ -282,7 +282,7 @@ const Abrigo = (() => {
       return campos[k].dist;
     }
     /* a área que importa para ir de a até b: a de quem anda ou, se ele está fora e perto, a do destino */
-    const areaDe = (a, b) => grades.find(g => naArea(g, a)) || grades.find(g => naArea(g, b) && naArea(g, a, 14)) || null;
+    const areaDe = (a, b) => grades.find(g => naArea(g, a) && naArea(g, b)) || grades.find(g => naArea(g, a)) || grades.find(g => naArea(g, b) && naArea(g, a, 14)) || null;
     /* o próximo passo de um zumbi. null = caminho livre (o combate cuida dele como sempre) */
     function guiar(z, p, agora, qual){
       const g = areaDe(z, p); if (!g) return null;

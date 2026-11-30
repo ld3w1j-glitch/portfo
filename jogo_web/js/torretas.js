@@ -63,7 +63,15 @@ const Torretas = (() => {
         el('p', 'nota', 'Três jeitos de passar: desligar o painel (dentro, atrás dos sacos: vá abaixado), destruir o gerador (fora, nos fundos: chegue rente ao muro) ou o embaralhador (Y), que só engana as torretas da facção cujo chip você leva. Chips: com quem manda (em corpos).'));
     }
     caixa.append(botao('Abrir o laboratório de sistemas (recarrega)', () => { location.search = '?cena&mapa=laboratorio&modo=criativo'; }));
-    antes.before(caixa);
+    /* o quarteirão de cidade (cidade-mapa.js): abrir, e ir direto até cada construção */
+    caixa.append(el('span', 'rotulo', 'Cidade (teste)'));
+    if (typeof RUAS_CIDADE === 'object') caixa.append(botao('🗺 Mapa da região (bairro até o centro)', () => { if (typeof Viagem === 'object' && Viagem) Viagem.abrirMapa(); }));
+    if (typeof CidadeMapa === 'object' && CidadeMapa.ativo && !CidadeMapa.nomes.length) caixa.append(el('p', 'nota', 'Nesta quadra não há construção marcada. Use o mapa da região.'));
+    else if (typeof CidadeMapa === 'object' && CidadeMapa.ativo){
+      const onde = el('select'); onde.style.marginBottom = '6px'; onde.setAttribute('aria-label', 'Construção da cidade');
+      CidadeMapa.nomes.forEach((n, i) => { const o = el('option', '', n.nome); o.value = i; onde.append(o); });
+      caixa.append(onde, botao('Ir até a construção', () => { const n = CidadeMapa.nomes[Number(onde.value)]; Arena.liberarJogo(); Arena.irPara(n.x, n.z, n.rumo); }));
+    } else caixa.append(botao('Abrir o quarteirão de cidade (recarrega)', () => { location.search = '?cena&mapa=cidade&modo=criativo'; }));    antes.before(caixa);
   }
   if (!ativa){ painelDeTeste(); return null; }
 

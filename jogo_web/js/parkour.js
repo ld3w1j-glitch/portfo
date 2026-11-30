@@ -63,6 +63,18 @@ const Parkour = (() => {
   POSES.passa = {t:.78, c:-.55, pd:[-1.9, 1.9, .1], pe:[-.9, 2.25, .3], bd:[-.7, .3, .6], be:[-.7, .3, .6]};
   const P = (nome, mais) => corpo({...POSES[nome], ...mais});
 
+  /* DEITADO DE BRUÇOS: a inclinação do corpo é dada pela cena; aqui ficam os braços e as pernas.
+     Parado, apoia nos cotovelos de cabeça erguida; andando, rasteja alternando braço e joelho. mira = braços à frente */
+  function rastejando(fase, mexe, mira){
+    const a = Math.sin(fase * .75) * mexe, d = Math.max(0, a), e_ = Math.max(0, -a), base = Animacao.parado('nenhum', {});
+    const q = g => { const [x = 0, y = 0, z = 0] = g, eixo = (i, v) => { const r = [0, 0, 0, Math.cos(v / 2)]; r[i] = Math.sin(v / 2); return r; }, mul = (p, o) => [p[3]*o[0] + p[0]*o[3] + p[1]*o[2] - p[2]*o[1], p[3]*o[1] - p[0]*o[2] + p[1]*o[3] + p[2]*o[0], p[3]*o[2] + p[0]*o[1] - p[1]*o[0] + p[2]*o[3], p[3]*o[3] - p[0]*o[0] - p[1]*o[1] - p[2]*o[2]]; return mul(eixo(1, y), mul(eixo(0, x), eixo(2, z))); };
+    const parcial = mira
+      ? {torax:[-.2, a * .08], cabeca:[-1.12, 0], braco_d:[-2.72, 0, -.06], antebraco_d:[-.28], braco_e:[-2.62, 0, .3], antebraco_e:[-.5], coxa_d:[.04, 0, -.2 - e_ * .25], canela_d:[.18 + e_ * .5], coxa_e:[.04, 0, .22 + d * .25], canela_e:[.2 + d * .5], pe_d:[.9], pe_e:[.9]}
+      : {torax:[-.28 + Math.abs(a) * .05, a * .2], cabeca:[-1.08, -a * .15], braco_d:[-2.2 - d * .65, 0, -.42 + d * .2], antebraco_d:[-1.35 + d * .75], braco_e:[-2.2 - e_ * .65, 0, .42 - e_ * .2], antebraco_e:[-1.35 + e_ * .75],
+         coxa_d:[-.06 - e_ * .35, 0, -.14 - e_ * .6], canela_d:[.15 + e_ * 1.2], coxa_e:[-.06 - d * .35, 0, .14 + d * .6], canela_e:[.15 + d * 1.2], pe_d:[.9], pe_e:[.9]};
+    return {...base, ...Object.fromEntries(Object.entries(parcial).map(([n, g]) => [n, q(g)]))};
+  }
+
   /* agachado, parado ou andando (para passar por baixo das coisas) */
   function agachado(fase, mexe){
     const s = Math.sin(fase) * mexe, c = Math.cos(fase) * mexe;
@@ -219,6 +231,47 @@ const Parkour = (() => {
   function trocar(e, modo){ e.de = e.rot; e.trans = 0; e.modo = modo; }
   const anotar = (e, texto) => { if (e.evento[e.evento.length - 1] !== texto) e.evento.push(texto); };
 
+  /* ---------------------------------------------------------------- pendurado: virar a quina sem soltar */
+  function proximaBorda(caixas, a, sentido){
+    const eixo = a.o.nx ? 1 : 0, fim = sentido > 0 ? a.o.a1 : a.o.a0, topo = a.o.caixa.y1, aqui = {x:a.origem[0], z:a.origem[1]};
+    let melhor = null, nota = 1e9;
+    for (const c of caixas){
+      if (c.liso || c.agarra === false || Math.abs(c.y1 - topo) > .16 || aqui.x < c.x0 - 1.3 || aqui.x > c.x1 + 1.3 || aqui.z < c.z0 - 1.3 || aqui.z > c.z1 + 1.3) continue;
+      for (const [nx, nz, plano, a0, a1, fundo] of [[0, 1, c.z0, c.x0, c.x1, c.z1 - c.z0], [0, -1, c.z1, c.x0, c.x1, c.z1 - c.z0], [1, 0, c.x0, c.z0, c.z1, c.x1 - c.x0], [-1, 0, c.x1, c.z0, c.z1, c.x1 - c.x0]]){
+        const mesma = nx === a.o.nx && nz === a.o.nz;
+        if (c === a.o.caixa && mesma || a1 - a0 < .34) continue;
+        const o = {caixa:c, nx, nz, plano, a0, a1, fundo}, lado = noLugar(o, nx ? aqui.z : aqui.x), origem = nx ? [plano, lado] : [lado, plano];
+        const d = Math.hypot(origem[0] - aqui.x, origem[1] - aqui.z), adiante = (origem[eixo] - a.origem[eixo]) * sentido;
+        if (d > 1.15 || d < .02 || mesma && (adiante < .1 || Math.abs(plano - a.o.plano) > .14) || !mesma && (origem[eixo] - fim) * sentido < -.55 || !bordaLivre(caixas, o, lado, c.y1 - 1.85)) continue;
+        const v = d - (mesma ? .3 : 0);
+        if (v < nota){ nota = v; melhor = {o, origem, mesma}; }
+      }
+    }
+    return melhor;
+  }
+  function comecarVirada(a, prox, sentido){
+    const de = {origem:a.origem.slice(), fx:a.fx, fz:a.fz, rumo:a.rumo, T:a.T}, fx = prox.o.nx, fz = prox.o.nz;
+    const P = (origem, x, z) => ({x:origem[0] + x * PENDE.s, z:origem[1] + z * PENDE.s}), p0 = P(de.origem, de.fx, de.fz), p2 = P(prox.origem, fx, fz);
+    /* o ponto de fora da quina, para o corpo contornar em vez de atravessar */
+    let p1 = {x:(p0.x + p2.x) / 2, z:(p0.z + p2.z) / 2};
+    if (!prox.mesma){
+      if (de.fx && fz) p1 = {x:p0.x, z:p2.z};
+      else if (de.fz && fx) p1 = {x:p2.x, z:p0.z};
+      else { const fim = sentido > 0 ? a.o.a1 : a.o.a0, alem = fim + sentido * .3; p1 = a.o.nx ? {x:p1.x, z:alem} : {x:alem, z:p1.z}; }
+    }
+    a.virada = {t:0, dur:prox.mesma ? .32 : .72, de, para:{o:prox.o, origem:prox.origem, fx, fz, rumo:Math.atan2(fx, fz), T:prox.o.caixa.y1 - a.base}, p0, p1, p2};
+  }
+  const curvaDaVirada = V => { const k = suave(preso(V.t / V.dur, 0, 1)), j = 1 - k; return {x:j * j * V.p0.x + 2 * j * k * V.p1.x + k * k * V.p2.x, z:j * j * V.p0.z + 2 * j * k * V.p1.z + k * k * V.p2.z}; };
+  function passoDaVirada(e, a, dt){
+    const V = a.virada; V.t += dt;
+    const k = suave(preso(V.t / V.dur, 0, 1)), D = V.de, P = V.para;
+    a.origem = [D.origem[0] + (P.origem[0] - D.origem[0]) * k, D.origem[1] + (P.origem[1] - D.origem[1]) * k];
+    a.rumo = D.rumo + Math.atan2(Math.sin(P.rumo - D.rumo), Math.cos(P.rumo - D.rumo)) * k;
+    a.fx = Math.sin(a.rumo); a.fz = Math.cos(a.rumo); a.T = D.T + (P.T - D.T) * k;
+    e.passoMao = (e.passoMao || 0) + dt * 13; if (!e.lado) e.lado = .6;                  /* as mãos trocam de apoio durante a volta */
+    if (V.t >= V.dur){ a.o = P.o; a.origem = P.origem.slice(); a.fx = P.fx; a.fz = P.fz; a.rumo = P.rumo; a.T = P.T; a.virada = null; }
+  }
+
   function comecarAcao(e, tipo, o, chaoBase){
     const fx = o.nx, fz = o.nz, margem = .3;
     const ladoBruto = o.nx ? e.z : e.x, lado = o.a1 - o.a0 > margem * 2 ? preso(ladoBruto, o.a0 + margem, o.a1 - margem) : (o.a0 + o.a1) / 2;
@@ -354,7 +407,7 @@ const Parkour = (() => {
       else { e.aviso = r.texto; e.avisoAte = 2.5; anotar(e, corda ? 'corda não serve' : 'sem corda'); }
     }
     if (e.avisoAte > 0 && (e.avisoAte -= dt) <= 0) e.aviso = '';
-    if (e.modo !== 'chao') e.piso = null;
+    if (e.modo !== 'chao'){ e.piso = null; e.deita = 0; }
     if (e.modo === 'chao'){
       if (e.piso === undefined || e.piso === null || Math.abs(e.piso - e.y) > .65) e.piso = e.y;
       /* precisa se abaixar? olha em cima e um pouco à frente */
@@ -362,6 +415,10 @@ const Parkour = (() => {
       const teto = caixas.some(k => k.y0 - e.y > .85 && k.y0 - e.y < A.altura + .02 && [0, .35, .7].some(d => dentro(k, e.x + fx * d, e.z + fz * d, A.raio)));
       if (teto || c.agachar) anotar(e, teto ? 'abaixa' : 'agacha');
       e.agacha = puxa(e.agacha, teto || c.agachar ? 1 : 0, 11, dt);
+      /* deitado: não levanta onde o teto não deixa */
+      const rente = (e.deita || 0) > .5 && caixas.some(k => k.y0 - e.y > .3 && k.y0 - e.y < 1.15 && dentro(k, e.x, e.z, A.raio));
+      e.deita = puxa(e.deita || 0, c.deitar || rente ? 1 : 0, c.deitar || rente ? 5.5 : 4.2, dt);
+      if (e.deita < .002) e.deita = 0;
       e.atordoado = Math.max(0, e.atordoado - dt);
       /* em guarda (cena única) ele olha para onde mira e anda em qualquer direção; senão, o corpo vira para onde vai */
       let m;
@@ -372,11 +429,11 @@ const Parkour = (() => {
         const dir = e.guardaDir || [0, 0];
         m = {dx:dir[0] * e.loco.vel * dt, dz:dir[1] * e.loco.vel * dt, falta:0};
       } else m = Locomocao.avancar(e.loco, dt, c.quer, c.correndo && e.agacha < .3 && !(temSaude && Saude.quanto(e) > .15));
-      const teto_v = Math.min(e.agacha > .3 ? 1.15 : e.atordoado > 0 ? .5 : 99, temSaude ? Saude.limite(e) : 99, c.teto ?? 99);
+      const teto_v = Math.min(e.deita > .25 ? .55 : 99, e.agacha > .3 ? 1.15 : e.atordoado > 0 ? .5 : 99, temSaude ? Saude.limite(e) : 99, c.teto ?? 99);
       if (e.loco.vel > teto_v) e.loco.vel = Math.max(teto_v, e.loco.vel - A.gravidade * dt);
       const x0 = e.x, z0 = e.z, k = e.loco.vel > 0 ? Math.min(1, e.loco.vel * dt / (Math.hypot(m.dx, m.dz) || 1)) : 0;
       const partes = Math.max(1, Math.ceil(Math.hypot(m.dx, m.dz) / .08));
-      for (let i = 0; i < partes; i++){ e.x += m.dx * k / partes; e.z += m.dz * k / partes; empurrar(caixas, e, e.agacha > .75 ? A.alturaAgachado : A.altura); }
+      for (let i = 0; i < partes; i++){ e.x += m.dx * k / partes; e.z += m.dz * k / partes; empurrar(caixas, e, e.deita > .6 ? .55 : e.agacha > .75 ? A.alturaAgachado : A.altura); }
       const andou = Math.min(Math.hypot(e.x - x0, e.z - z0), e.loco.vel * dt);
       if (andou < e.loco.vel * dt * .35) e.loco.vel = Math.max(andou / dt, e.loco.vel - Locomocao.AJUSTES.freio * dt);
       const faseAntes = e.loco.fase;
@@ -461,19 +518,25 @@ const Parkour = (() => {
       /* anda de lado pela borda */
       const margem = .3;
       e.lado = puxa(e.lado, c.lado, 10, dt); if (Math.abs(e.lado) < .02) e.lado = 0;
-      if (e.lado){
+      if (a.virada) passoDaVirada(e, a, dt);
+      else if (e.lado){
         const i = a.o.nx ? 1 : 0, sentido = i ? a.fx : -a.fz;             /* + = direita de quem está pendurado */
         const novo = preso(a.origem[i] + sentido * e.lado * .55 * dt, a.o.a0 + margem, a.o.a1 - margem);
         if (bordaLivre(caixas, a.o, novo, a.o.caixa.y1 - 1.85)) a.origem[i] = novo;
+        /* na ponta, ainda empurrando para o mesmo lado: passa para a próxima borda sem soltar */
+        const rumoDoEixo = Math.sign(sentido * e.lado), presoNaPonta = Math.abs(c.lado) > .5 && (rumoDoEixo > 0 ? a.origem[i] >= a.o.a1 - margem - .02 : a.origem[i] <= a.o.a0 + margem + .02);
+        a.empurra = presoNaPonta ? (a.empurra || 0) + dt : 0;
+        if (a.empurra > .22){ const prox = proximaBorda(caixas, a, rumoDoEixo); if (prox) comecarVirada(a, prox, rumoDoEixo); a.empurra = prox ? 0 : -.7; }
         e.passoMao = (e.passoMao || 0) + dt * 9; anotar(e, 'de lado');
       }
       const onda = Math.sin(e.balanco * 4.2) * Math.exp(-e.balanco * 1.6), passinho = Math.sin(e.passoMao || 0) * Math.abs(e.lado);
       e.x = a.origem[0] + a.fx * (PENDE.s + onda * .03); e.z = a.origem[1] + a.fz * (PENDE.s + onda * .03); e.rumo = a.rumo;
+      if (a.virada){ const q = curvaDaVirada(a.virada); e.x = q.x; e.z = q.z; }
       yQuadril = a.base + a.T - .96 + Math.abs(passinho) * .025;
       rot = P('pendurado', {rola:e.lado * .07 + passinho * .04, pd:[-.34 + onda * .3 + passinho * .22, .55, .25], pe:[-.12 + onda * .24 - passinho * .22, .32, .3]});
       rot = prender(e, rot, yQuadril, 1, -2.55);
       if (e.balanco > .12){
-        if (c.cima || c.pular){
+        if ((c.cima || c.pular) && !a.virada){
           e.rot = rot; const o = a.o, base = a.base; e.loco.vel = 0; e.y = base;
           e.modo = 'chao'; e.altQuadril = yQuadril - base; comecarAcao(e, 'puxar', o, base); e.acao.parado = parado.livre;
         } else if (c.baixo){
@@ -499,5 +562,5 @@ const Parkour = (() => {
     return {rot, yQuadril};      /* yQuadril null = em pé no chão (quem desenha encosta o pé em e.y) */
   }
 
-  return {AJUSTES, criar, passo, olhar, classificar, chaoEm, corpo, POSES, agachado, comecarAcao, curva, pose:P, giroX:X};
+  return {AJUSTES, criar, passo, olhar, classificar, chaoEm, corpo, POSES, agachado, rastejando, comecarAcao, curva, pose:P, giroX:X};
 })();

@@ -940,7 +940,7 @@ const Estande = (() => {
   });
   addEventListener('pointerup', () => { arrasto = null; }); addEventListener('pointercancel', () => { mouseAtira = mouseMira = false; arrasto = null; });
   canvas.addEventListener('wheel', e => { e.preventDefault(); parar(); trocarArma(e.deltaY > 0 ? 1 : -1); }, {passive:false});
-  const USADAS = ['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'v', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ...(typeof Cena === 'object' && Cena.ativa ? ['c', 'g', 't', 'x', 'z'] : [])];
+  const USADAS = ['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'v', ' ', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ...(typeof Cena === 'object' && Cena.ativa ? ['c', 'g', 't', 'x', 'z', 'l'] : [])];
   addEventListener('keydown', e => {
     if (typeof DroneFPV === 'object' && DroneFPV?.ativo()) return;               /* pilotando o drone, o corpo não obedece ao teclado */
     const k = e.key.toLowerCase(); if (!USADAS.includes(k) || e.ctrlKey || e.metaKey || e.altKey) return;

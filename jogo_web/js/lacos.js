@@ -93,6 +93,7 @@ const Lacos = (() => {
   function despedir(o){
     const L = o.luto, x = L.x;
     if (!S().lista.includes(x) || dist(o, x) > N.alcance + 12 || S().tempo - L.desde > 240){ o.luto = null; return false; }
+    if (x.cuidador || x.puxado) return false;                                       /* alguém está mexendo no corpo: espera */
     const d = dist(o, x) || 1, onde = {x:x.x + (o.x - x.x) / d * .85, z:x.z + (o.z - x.z) / d * .85};
     if (!NPCCena.livre(onde.x, onde.z)){ o.luto = null; return false; }
     o.luto = null;

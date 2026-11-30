@@ -111,7 +111,7 @@ const NPCs = (() => {
     }
   }
 
-  const alturaDoAlvo = (a, padrao = 1.3) => a.drone ? a.y : (a.y || 0) + (a.agachado ? .95 : padrao);
+  const alturaDoAlvo = (a, padrao = 1.3) => a.drone ? a.y : (a.y || 0) + (a.deitado ? .32 : a.agachado ? .95 : padrao);
   const rel = (S, n) => {
     if (daSuaComunidade(S, n)) return 'amiga';
     /* a roupa da rival é provocação, a não ser que se tenha o brasão de quem está vendo */
@@ -121,13 +121,14 @@ const NPCs = (() => {
   /* com a roupa da facção dele (e ninguém tendo descoberto), ele não ataca de cara */
   const enganado = (S, n) => S.disfarce === n.fac && !S.disfarceQuebrado?.[n.fac] && !n.traidor && !n.briga && !daSuaComunidade(S, n);
   /* parados por causa de um evento: o ferido e quem está pedindo ajuda */
-  const parado = n => n.estado === 'ferido' || n.estado === 'cliente' || n.estado === 'caido';
+  const parado = n => n.estado === 'ferido' || n.estado === 'cliente' || n.estado === 'caido' || n.estado === 'cego' || n.estado === 'execucao';
   const fala = (S, n, texto, t = 2.2, meio = null) => { n.balao = {texto, t}; evento(S, 'fala', {n, texto, meio}); };
   /* o alerta: depois de desconfiar de algo, ele anda com cuidado e enxerga melhor por um tempo */
   /* 'folga' e 'manobra' vêm de faccoes-vida.js: na folga ele continua atento; na manobra cumpre a ordem ensaiada */
   const ALERTA = {curioso:18, investigando:30, estranhando:20, procurando:40, avancando:45, combate:45, susto:45, abrigado:45};
   const suspeitar = (n, t) => { n.suspeita = Math.max(n.suspeita || 0, t); };
-  function muda(n, estado, dura = 0){ if (n.estado === 'morto' || n.estado === 'caido') return;       /* quem caiu só sai pelo socorro (ou morre) */ n.estado = estado; n.tempo = 0; n.dura = dura; n.acertou = false; if (ALERTA[estado]) suspeitar(n, ALERTA[estado]); }
+  function muda(n, estado, dura = 0){ if (n.estado === 'execucao' || n.estado === 'cego' && estado !== 'caido') return;      /* cego ou sendo finalizado: quem manda é atordoamento.js */
+    if (n.estado === 'morto' || n.estado === 'caido') return;       /* quem caiu só sai pelo socorro (ou morre) */ n.estado = estado; n.tempo = 0; n.dura = dura; n.acertou = false; if (ALERTA[estado]) suspeitar(n, ALERTA[estado]); }
   /* está andando como quem desconfia? (a cena usa isto para trocar o jeito de andar) */
   const cauteloso = n => ['curioso', 'investigando', 'procurando'].includes(n.estado) || (n.suspeita || 0) > 0 && ['rotina', 'voltando', 'estranhando'].includes(n.estado);
 
@@ -157,7 +158,7 @@ const NPCs = (() => {
   /* chaves de alvo: 'eu' (o sobrevivente), 'n<id>' (outro NPC) */
   function ameacas(S, n, w){
     const lista = [];
-    if (!w.jogador.morto && w.jogador.ativo && !enganado(S, n) && rel(S, n) !== 'amiga') lista.push({chave:'eu', espiando:w.jogador.espiando, coberto:w.jogador.coberto, x:w.jogador.x, z:w.jogador.z, y:w.jogador.y, agachado:w.jogador.agachado, correndo:w.jogador.correndo, andando:w.jogador.andando});
+    if (!w.jogador.morto && w.jogador.ativo && !enganado(S, n) && rel(S, n) !== 'amiga') lista.push({chave:'eu', espiando:w.jogador.espiando, coberto:w.jogador.coberto, x:w.jogador.x, z:w.jogador.z, y:w.jogador.y, agachado:w.jogador.agachado, deitado:w.jogador.deitado, correndo:w.jogador.correndo, andando:w.jogador.andando});
     const drone = w.drone?.();
     if (drone?.ativo && !enganado(S, n) && rel(S, n) !== 'amiga') lista.push({chave:'drone', x:drone.x, z:drone.z, y:drone.y, drone:true, altura:drone.y, agachado:false, correndo:false, andando:true});
     for (const o of S.lista) if (o !== n && vivo(o) && !parado(o) && inimigos(S, n, o)) lista.push({chave:'n' + o.id, x:o.x, z:o.z, y:0, agachado:o.agachado, correndo:o.correndo, andando:o.andando, npc:o});
@@ -168,10 +169,16 @@ const NPCs = (() => {
   const alcanceDe = (n, noite) => (noite ? N.alcanceNoite : N.alcance) * (n.apurado ? N.apurado.alcance : 1);
   const aberturaDe = n => N.meiaAbertura * (n.apurado ? N.apurado.abertura : 1) * ((n.suspeita || 0) > 0 ? 1.12 : 1);
 
+  /* entre perceber e reagir passa um instante: calmo demora mais; já em alerta, quase nada (números provisórios) */
+  function atrasoDe(n, a, d){
+    if (['combate', 'avancando', 'procurando', 'mirando', 'preparando', 'atacando'].includes(n.estado)) return .18;
+    return (.6 + Math.random() * .45 + (a.deitado ? .7 : a.agachado ? .35 : 0) + (d > 14 ? .3 : 0) + (n.dormindo ? 1 : 0)) * (n.papel === 'chefe' || n.apurado ? .65 : 1);
+  }
   /* quanto ele enxerga daquele alvo neste instante: 0 = nada. Devolve o ritmo da barra (por segundo) */
   function ritmoDeVisao(S, n, a, w){
     if (n.dormindo) return 0;
-    const d = dist(n, a), alcance = alcanceDe(n, w.noite);
+    /* o quanto de você aparece muda até onde ele enxerga: em pé, o alcance todo; abaixado, a metade; deitado, só de bem perto */
+    const d = dist(n, a), todo = alcanceDe(n, w.noite), alcance = a.deitado ? Math.min(todo * .5, N.vistaDeitado ?? 4.2) : a.agachado ? todo * .5 : todo;
     if (d > alcance) return 0;
     const abre = Math.abs(angulo(rumoAte(n, a) - n.rumo)), colado = d < N.encostado && abre < 2.1;
     if (abre > aberturaDe(n) && !colado) return 0;
@@ -181,7 +188,7 @@ const NPCs = (() => {
     if (!p.livre) return 0;
     let r = d < 4 ? 3.2 : lerp(1.5, .2, preso((d - 4) / (alcance - 4), 0, 1));
     r *= a.correndo && a.andando ? 1.8 : a.andando ? 1 : .7;
-    if (a.agachado) r *= .5;
+    if (a.deitado) r *= .45; else if (a.agachado) r *= .75;
     if (a.espiando) r *= .45;                                                 /* só um pedaço à mostra */
     if (abre > .55 && !colado) r *= .55;                                      /* no canto do olho demora mais */
     if (w.noite) r *= .7;
@@ -891,6 +898,7 @@ const NPCs = (() => {
     n.suspeita = Math.max(0, (n.suspeita || 0) - dt);
     if (n.passe && S.tempo > n.passe){ n.passe = 0; if (n.relacao === 'amiga') n.relacao = null; }   /* o "pode passar" venceu */
     /* quem se rendeu (rendicao.js) não olha nem decide nada: só vai aonde mandam e olha para você */
+    if (n.estado === 'cego' || n.estado === 'execucao'){ n.querVel = 0; n.agachado = false; return; }       /* não vê nada (atordoamento.js) */
     if (n.estado === 'entregue'){
       n.querVel = 0; n.agachado = false;
       if (n.vai) andar(S, n, n.vai, n.vai.vel || N.andar, dt, w); else if (n.olha) girar(n, rumoAte(n, n.olha), 4, dt);
@@ -925,13 +933,15 @@ const NPCs = (() => {
       if (r > 0){
         if (p.v < N.calmo && p.inicio === null) p.inicio = S.tempo;
         p.v = Math.min(1, p.v + r * dt); p.visto = {x:a.x, z:a.z};
-        if (dist(n, a) < menor && p.v >= 1){ menor = dist(n, a); vendo = a; }
+        if (p.v >= 1 && a.chave === 'eu' && p.percebeu === undefined){ p.percebeu = S.tempo; p.atraso = atrasoDe(n, a, dist(n, a)); if (!p.sabe && !n.balao && p.atraso > .3) n.balao = {texto:'?', t:p.atraso}; }
+        const reagiu = a.chave !== 'eu' || p.sabe || p.percebeu !== undefined && S.tempo - p.percebeu >= p.atraso;
+        if (dist(n, a) < menor && p.v >= 1 && reagiu){ menor = dist(n, a); vendo = a; }
       } else {
         /* passos correndo são ouvidos mesmo de costas; andando em pé, só bem perto. Abaixado, não se ouve */
         if (a.correndo && a.andando && dist(n, a) < (n.dormindo ? 3.5 : N.ouveCorrida) && p.v < .6){ p.v = Math.min(.6, p.v + .55 * dt); p.visto = {x:a.x, z:a.z}; }
         else if (!n.dormindo && a.andando && !a.agachado && !a.drone && dist(n, a) < N.ouvePasso && p.v < .45){ p.v = Math.min(.45, p.v + .35 * dt); p.visto = {x:a.x, z:a.z}; }
         else p.v = Math.max(0, p.v - N.esquece * dt * (p.sabe ? .35 : 1));
-        if (p.v < N.calmo){ p.inicio = null; p.sabe = false; }
+        if (p.v < N.calmo){ p.inicio = null; p.sabe = false; p.percebeu = undefined; }
       }
       if (p.v > nivel){ nivel = p.v; doNivel = {a, p, vendoAgora:r > 0}; }
     }
@@ -1269,7 +1279,7 @@ const NPCs = (() => {
   }
 
   /* o que ele está fazendo, em palavras (para o letreiro de teste) */
-  const TEXTOS = {folga:'à vontade', manobra:'seguindo a ordem', rotina:'de ronda', curioso:'viu algo…', investigando:'foi conferir', voltando:'voltando ao posto', desconfiado:'desconfiado', susto:'SUSTO', fugindo:'fugindo para o abrigo', abrigado:'no abrigo, esperando reforço',
+  const TEXTOS = {cego:'CEGO pela granada', execucao:'sendo finalizado', folga:'à vontade', manobra:'seguindo a ordem', rotina:'de ronda', curioso:'viu algo…', investigando:'foi conferir', voltando:'voltando ao posto', desconfiado:'desconfiado', susto:'SUSTO', fugindo:'fugindo para o abrigo', abrigado:'no abrigo, esperando reforço',
     avisando:'avisando o grupo', avancando:'cercando o último lugar visto', procurando:'procurando', operando:'operando drone', combate:'em luta', preparando:'vai golpear', arremessando:'arremessando no drone', atacando:'golpeando', recuperando:'em luta', mirando:'MIRANDO', cambaleando:'cambaleou', pulando:'pulando', preso:'preso na armadilha', derrubado:'derrubado', levantando:'levantando', socorrendo:'indo soltar um companheiro', resgate:'socorrendo um ferido', caido:'caído, ferido', entregue:'rendido, pedindo ajuda', estranhando:'estranhando você', cobrando:'COBRANDO O BRASÃO', ferido:'ferido, pedindo ajuda', cliente:'pedindo ajuda', morto:'caído'};
   const emAlerta = n => !['folga', 'estranhando', 'cobrando', 'rotina', 'curioso', 'investigando', 'voltando', 'desconfiado', 'operando', 'ferido', 'cliente', 'caido', 'entregue', 'morto'].includes(n.estado);
 

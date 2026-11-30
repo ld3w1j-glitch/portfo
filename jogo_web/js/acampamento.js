@@ -121,7 +121,7 @@ const Acampamento = (() => {
       const q = lugarDoMuro(c, k);
       if (O.paredes().some(p => p.dono === 'campo:' + c.id && Math.hypot(p.x - q.x, p.z - q.z) < .5)) continue;
       /* só onde há espaço, e nunca em cima de alguém */
-      if (!NPCCena.livre(q.x, q.z) || dist(q, f().api.jog) < 1.6 || S().lista.some(n => NPCs.vivo(n) && dist(n, q) < 1.2)) continue;
+      if (!NPCCena.livre(q.x, q.z) || Cena.casaEm?.(q.x, q.z) || dist(q, f().api.jog) < 1.6 || S().lista.some(n => NPCs.vivo(n) && dist(n, q) < 1.2)) continue;
       O.porParede(q.x, q.z, q.deitada, 'campo:' + c.id);
     }
   }

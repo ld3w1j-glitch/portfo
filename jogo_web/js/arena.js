@@ -298,17 +298,25 @@ const Arena = (() => {
     /* conversando, o corpo segue a animação da conversa */
     const falando = npcs?.eventos?.poseDoJogador(junto ? junto.rot : q.rot, Math.min(dt, .1)) || (naCena ? npcs?.vida?.pose(junto ? junto.rot : q.rot) || npcs?.lenha?.pose(junto ? junto.rot : q.rot) : null);
     if (falando){ if (junto) junto.rot = falando; else q.rot = falando; }
+    /* arrastando um corpo (corpos.js): a pose e o lado para onde o corpo fica virado vêm de lá */
+    const finaliza = naCena && typeof Atordoamento === 'object' && Atordoamento ? Atordoamento.poseDoJogador() : null;
+    const arrasta = finaliza || (naCena && !falando && typeof Corpos === 'object' && Corpos ? Corpos.poseDoJogador() : null);
+    if (arrasta){
+      /* arrastando, as mãos vão vazias; na execução, a arma continua na mão */
+      const vazias = !finaliza;
+      q.corda = q.haste = q.recarga = null; if (junto){ junto.rot = arrasta.rot; junto.semArma = vazias; junto.tombo = 0; junto.rumo = arrasta.rumo; } else { q.rot = arrasta.rot; q.semArma = vazias; q.tombo = 0; }
+    }
     const poseDrone = typeof DroneFPV === 'object' && DroneFPV?.pose?.(junto ? junto.rot : q.rot);
     if (poseDrone){
       q.corda = q.haste = q.recarga = null;
       if (junto){ junto.rot = poseDrone.rot; junto.semArma = true; junto.tombo = 0; }
       else { q.rot = poseDrone.rot; q.semArma = true; q.tombo = 0; }
     }
-    if (naCena && npcs?.cobertura && !falando && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo))){
+    if (naCena && npcs?.cobertura && !falando && !arrasta && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo))){
       const r = npcs.cobertura.pose(junto ? junto.rot : q.rot, est, q.recarga?.peso || 0); if (junto) junto.rot = r; else q.rot = r;
     }
     /* na cobertura, ela diz para onde o corpo fica virado (na parede alta, de costas para a parede) */
-    const naCobertura = naCena && npcs?.cobertura && !falando && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo)) ? npcs.cobertura : null;
+    const naCobertura = naCena && npcs?.cobertura && !falando && !arrasta && !j_inteiro() && (!junto || ['chao', 'ar'].includes(Cena.estado().modo)) ? npcs.cobertura : null;
     const rumoDeBase = junto ? junto.rumo : jog.rumo, rumo = naCobertura ? naCobertura.rumoDoCorpo(rumoDeBase) : rumoDeBase;
     const encostado = naCobertura ? naCobertura.ajusteDoCorpo() : {x:0, z:0};
     const maosCheias = naCena && !!(npcs?.vida?.animando() || npcs?.lenha?.carregando());
@@ -445,7 +453,7 @@ const Arena = (() => {
     tratarEventos(m.eventos);
     multi?.mundo?.quadro(dt);
     npcs?.cobertura?.passo(dt);
-    npcs?.passo(dt, {p, correndo:!!(c.correr && c.andando), andando:c.andando > 0, agachado:naCena && (Cena.estado()?.agacha || 0) > .5});
+    npcs?.passo(dt, {p, correndo:!!(c.correr && c.andando), andando:c.andando > 0, agachado:naCena && ((Cena.estado()?.agacha || 0) > .5 || (Cena.estado()?.deita || 0) > .5), deitado:naCena && (Cena.estado()?.deita || 0) > .6});
     npcs?.posar(dt);
     efeitosDosCorpos();
     moverCamera(dt);

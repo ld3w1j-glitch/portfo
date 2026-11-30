@@ -32,11 +32,8 @@ const Cobertura = (() => {
     const j = eu(), chao = Cena.estado()?.y || 0; if (chao > .3 || NPCCena.gancho.lenha?.carregando()) return null;
     let melhor = null, nota = 9;
     for (const k of Cena.CAIXAS){
-      if (k.invisivel || k.y0 > .35 || k.y1 < N.alturaMinima) continue;
-      const faces = [
-        {nx:1, nz:0, plano:k.x0, eixo:'z', de:k.z0, ate:k.z1}, {nx:-1, nz:0, plano:k.x1, eixo:'z', de:k.z0, ate:k.z1},
-        {nx:0, nz:1, plano:k.z0, eixo:'x', de:k.x0, ate:k.x1}, {nx:0, nz:-1, plano:k.z1, eixo:'x', de:k.x0, ate:k.x1}];
-      for (const c of faces){
+      if (!serveDeCobertura(k)) continue;
+      for (const c of facesDe(k)){
         if (c.ate - c.de < .45) continue;
         const frente = c.nx ? (c.plano - j.x) * c.nx : (c.plano - j.z) * c.nz;      /* quanto falta até a face, do lado de fora */
         const ao = c.eixo === 'x' ? j.x : j.z;
@@ -50,14 +47,58 @@ const Cobertura = (() => {
     }
     return melhor;
   }
+  /* peças à mostra e também as paredes das casas e prédios (que a cena desenha à parte) */
+  const serveDeCobertura = k => !(k.y0 > .35 || k.y1 < N.alturaMinima) && (!k.invisivel || /parede|muro|torre|capela|balcão|carro|barricada|pilha/.test(k.motivo || ''));
+  const facesDe = k => [
+    {nx:1, nz:0, plano:k.x0, eixo:'z', de:k.z0, ate:k.z1}, {nx:-1, nz:0, plano:k.x1, eixo:'z', de:k.z0, ate:k.z1},
+    {nx:0, nz:1, plano:k.z0, eixo:'x', de:k.x0, ate:k.x1}, {nx:0, nz:-1, plano:k.z1, eixo:'x', de:k.x0, ate:k.x1}];
+
+  /* ---------------------------------------------------------------- virar a quina sem desgrudar
+     chegando na ponta e continuando a empurrar para o mesmo lado: a parede segue em outra peça, a quina vira (para
+     fora ou para dentro), ou se contorna a ponta de um muro fino */
+  let empurrando = 0;
+  function proximaFace(sentido){
+    const aqui = posicao(atual, atual.ao), fim = sentido > 0 ? atual.ate : atual.de;
+    let melhor = null, nota = 1e9;
+    for (const k of Cena.CAIXAS){
+      if (!serveDeCobertura(k) || Math.abs((k.x0 + k.x1) / 2 - aqui.x) > (k.x1 - k.x0) / 2 + 1.6 || Math.abs((k.z0 + k.z1) / 2 - aqui.z) > (k.z1 - k.z0) / 2 + 1.6) continue;
+      for (const c of facesDe(k)){
+        if (k === atual.caixa && c.nx === atual.nx && c.nz === atual.nz || c.ate - c.de < .4) continue;
+        const margem = Math.min(.18, (c.ate - c.de) / 2 - .02), ao = preso(c.eixo === 'x' ? aqui.x : aqui.z, c.de + margem, c.ate - margem), p = posicao(c, ao);
+        const d = Math.hypot(p.x - aqui.x, p.z - aqui.z), paraAFrente = ((atual.eixo === 'x' ? p.x : p.z) - atual.ao) * sentido, mesma = c.nx === atual.nx && c.nz === atual.nz;
+        if (d > 1.2 || d < .02 || mesma && paraAFrente < .08 || !mesma && ((atual.eixo === 'x' ? p.x : p.z) - fim) * sentido < -.5 || ocupado(p.x, p.z)) continue;
+        const v = d - (mesma ? .3 : 0);
+        if (v < nota){ nota = v; melhor = {...c, caixa:k, alta:k.y1 >= N.alta, topo:k.y1, rumo:Math.atan2(c.nx, c.nz), ao, p, fim, sentido}; }
+      }
+    }
+    return melhor;
+  }
+  function virar(novo){
+    const de = posicao(atual, atual.ao), para = novo.p, mesma = novo.nx === atual.nx && novo.nz === atual.nz;
+    /* o caminho passa por fora da quina, para o corpo não cortar a parede */
+    let meio = null;
+    if (!mesma){
+      if (novo.nx !== 0 && atual.nz !== 0) meio = {x:para.x, z:de.z};
+      else if (novo.nz !== 0 && atual.nx !== 0) meio = {x:de.x, z:para.z};
+      else { const alem = novo.fim + novo.sentido * N.folga; meio = atual.eixo === 'x' ? {x:alem, z:(de.z + para.z) / 2} : {x:(de.x + para.x) / 2, z:alem}; }
+    }
+    const j = eu();
+    atual = {...novo};
+    encosta = {de, meio, rumoDe:j.rumo, t:0, dura:mesma ? .22 : .55};
+    face = {nx:novo.nx, nz:novo.nz}; velDesl = 0; empurrando = 0;
+    /* o ombro continua indo para o mesmo lado em que ele andava */
+    const l = esquerda(atual.rumo), ladoNovo = Math.sign(atual.eixo === 'x' ? l.x : l.z) || 1;
+    ladoCorpo = ladoNovo * (novo.teclaLado || 1);
+  }
   function posicao(c, ao){ return c.nx ? {x:c.plano - c.nx * N.folga, z:ao} : {x:ao, z:c.plano - c.nz * N.folga}; }
   function colocar(){
     const p = posicao(atual, atual.ao), j = eu(), e = Cena.estado();
     let x = p.x, z = p.z;
     /* ao encostar, ele vai da posição em que estava até a parede e gira para ela, em poucos décimos de segundo */
     if (encosta){
-      const k = suave(encosta.t / encosta.dura);
-      x = lerp(encosta.de.x, p.x, k); z = lerp(encosta.de.z, p.z, k);
+      const k = suave(encosta.t / encosta.dura), M = encosta.meio;
+      x = M ? lerp(lerp(encosta.de.x, M.x, k), lerp(M.x, p.x, k), k) : lerp(encosta.de.x, p.x, k); z = M ? lerp(lerp(encosta.de.z, M.z, k), lerp(M.z, p.z, k), k) : lerp(encosta.de.z, p.z, k);
+      if (M) fase += .11;                                            /* os passos acompanham a volta */
       j.rumo = angulo(encosta.rumoDe + angulo(atual.rumo - encosta.rumoDe) * k);
       if (e) e.rumo = e.loco.rumo = j.rumo;
     }
@@ -105,6 +146,13 @@ const Cobertura = (() => {
     if (!atual){ giroCorpo = puxa(giroCorpo, 0, 8, dt); return false; }
     /* olhando para os lados à vontade, mas o corpo fica voltado para a cobertura quando não mira */
     const lado = (t.has('a') ? 1 : 0) - (t.has('d') ? 1 : 0);
+    /* na ponta, continuando a empurrar para o mesmo lado, ele passa para a próxima parede */
+    if (lado && !encosta && !mirando){
+      const l_ = esquerda(atual.rumo), sentido = lado * (Math.sign(atual.eixo === 'x' ? l_.x : l_.z) || 1), margem_ = Math.min(.18, (atual.ate - atual.de) / 2 - .02);
+      const naPonta = sentido > 0 ? atual.ao >= atual.ate - margem_ - .03 : atual.ao <= atual.de + margem_ + .03;
+      empurrando = naPonta ? empurrando + dt : 0;
+      if (empurrando > .2){ const prox = proximaFace(sentido); if (prox){ prox.teclaLado = lado; virar(prox); } else empurrando = -.6; }
+    } else if (!lado) empurrando = 0;
     mexendo = puxa(mexendo, lado ? 1 : 0, 10, dt);
     /* o deslizar ganha velocidade e perde velocidade aos poucos, e os passos acompanham a velocidade */
     const alvoVel = lado ? (() => { const l = esquerda(atual.rumo), s = Math.sign(atual.eixo === 'x' ? l.x : l.z) || 1; return lado * s * N.desliza; })() : 0;
