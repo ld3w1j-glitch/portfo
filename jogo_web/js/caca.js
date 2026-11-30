@@ -47,6 +47,7 @@ const Caca = (() => {
     b.vel = 0; b.rumo += 2.5; return false;
   }
   function passo(dt, ctx){
+    if (Cena.nomeDoMapa === 'laboratorio') return;                       /* no laboratório só entra o que o menu põe */
     if (!semeado){ semeado = true; const n = N.quantos[Cena.nomeDoMapa] || N.quantos.teste; for (let k = 0; k < n; k++) nascer(9); }
     if ((falta -= dt) <= 0){ falta = N.reposicao; if (vivos().length < (N.quantos[Cena.nomeDoMapa] || N.quantos.teste)) nascer(22); }
     const j = eu(), agachado = (Cena.estado()?.agacha || 0) > .5, correndo = !!ctx?.correndo, m = f().mundo();

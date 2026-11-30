@@ -60,6 +60,39 @@ const ComidaVoxel = (() => {
           return Math.abs(d) <= larg * Math.sin(Math.PI * Math.min(1, s * .88 + .06)) ? (Math.abs(d) < S * .55 || fra(s * 4 - Math.abs(d) / larg) < .14 ? c2 : c1) : undefined;
         });
       },
+      /* uma caixa girada no chão: fn(u, w, x, y, z), com u ao longo do giro e w atravessado */
+      girada(cx, cy, giro, mu, mw, z0, z1, fn){
+        const co = Math.cos(giro), se = Math.sin(giro), ax = Math.abs(co) * mu + Math.abs(se) * mw, ay = Math.abs(se) * mu + Math.abs(co) * mw;
+        G.forma(cx - ax, cx + ax, cy - ay, cy + ay, z0, z1, (x, y, z) => { const u = (x - cx) * co + (y - cy) * se, w = -(x - cx) * se + (y - cy) * co; return Math.abs(u) <= mu && Math.abs(w) <= mw ? (typeof fn === 'function' ? fn(u, w, x, y, z) : fn) : undefined; });
+      },
+      /* um cilindro de pontas retas de a até b. r = número ou fn(s); fn(s de 0 a 1, distância do eixo, volta em torno dele, x, y, z) */
+      tubo(a, b, r, fn){
+        const D = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...D) || 1, n = D.map(v => v / L), apoio = Math.abs(n[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
+        const cruza = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+        let e1 = cruza(n, apoio); const m1 = Math.hypot(...e1); e1 = e1.map(v => v / m1); const e2 = cruza(n, e1);
+        const R = typeof r === 'function' ? r : () => r, M = typeof r === 'function' ? Math.max(...[0, .25, .5, .75, 1].map(r)) : r;
+        G.forma(Math.min(a[0], b[0]) - M, Math.max(a[0], b[0]) + M, Math.min(a[1], b[1]) - M, Math.max(a[1], b[1]) + M, Math.min(a[2], b[2]) - M, Math.max(a[2], b[2]) + M, (x, y, z) => {
+          const p = [x - a[0], y - a[1], z - a[2]], t = (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / L;
+          if (t < 0 || t > 1) return undefined;
+          const q = p.map((v, i) => v - n[i] * t * L), d = Math.hypot(...q);
+          if (d > R(t)) return undefined;
+          return typeof fn === 'function' ? fn(t, d, Math.atan2(q[0] * e2[0] + q[1] * e2[1] + q[2] * e2[2], q[0] * e1[0] + q[1] * e1[1] + q[2] * e1[2]), x, y, z) : fn;
+        });
+      },
+      /* uma pedra: uma bola achatada com várias lascas retas tiradas */
+      pedra(cx, cy, cz, rx, ry, rz, c, semente = 1){
+        const cortes = Array.from({length:11}, (_, i) => { const h = 1 - 2 * (i + .5) / 11, a = i * 2.399 + semente, q = Math.sqrt(1 - h * h); return [Math.cos(a) * q, Math.sin(a) * q, h, .76 + acaso(i, semente) * .22]; });
+        G.forma(cx - rx, cx + rx, cy - ry, cy + ry, cz - rz, cz + rz, (x, y, z) => { const u = (x - cx) / rx, v = (y - cy) / ry, w = (z - cz) / rz; return u * u + v * v + w * w <= 1.1 && cortes.every(k => u * k[0] + v * k[1] + w * k[2] <= k[3]) ? cor(c, x, y, z) : undefined; });
+      },
+      /* um desenho deitado por cima do que já existe: um pontinho por cubinho; a primeira linha fica atrás */
+      emCima(desenho, mapa, cx, cy){
+        const i0 = Math.round(cx / S - desenho[0].length / 2), j0 = Math.round(cy / S - desenho.length / 2);
+        desenho.forEach((linha, l) => [...linha].forEach((ch, col) => {
+          if (!mapa[ch]) return;
+          const i = i0 + col, j = j0 + l;
+          for (let k = 220; k >= 0; k--) if (v.has(chave(i, j, k))){ v.set(chave(i, j, k), [i, j, k, mapa[ch]]); break; }
+        }));
+      },
       /* desenho de letrinhas (linhas de texto) pintado na face da frente: cada letra do desenho é uma cor do mapa */
       naFrente(desenho, mapa, cx, zTopo, P = S){
         const larg = desenho[0].length;
@@ -551,5 +584,6 @@ const ComidaVoxel = (() => {
     return quads;
   }
   const quads = nome => prontos.get(nome) || prontos.set(nome, montarModelo(nome)).get(nome);
-  return {MODELOS, tem:nome => !!MODELOS[nome] && typeof ControleDrone === 'object', quads};
+  /* a oficina serve a quem acrescenta modelos de outra categoria (remedios-voxel.js) */
+  return {MODELOS, tem:nome => !!MODELOS[nome] && typeof ControleDrone === 'object', quads, oficina:{modelo, tons, mancha, acaso, fra, interp, palavra, metal}};
 })();

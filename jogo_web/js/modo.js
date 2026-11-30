@@ -12,7 +12,9 @@ const Modo = (() => {
   const criativo = atual === 'criativo', sobrevivencia = !criativo;
   const NOME = {sobrevivencia:'Sobrevivência', criativo:'Criativo'};
   /* o nome com que cada modo guarda o que é seu: a sobrevivência continua com os nomes de antes */
-  const chave = nome => criativo ? nome + '-criativo' : nome;
+  /* o laboratório de sistemas guarda tudo numa gaveta só dele: o que se faz lá não mexe na sua partida */
+  const noLaboratorio = /[?&]mapa=laboratorio\b/.test(procura);
+  const chave = nome => (criativo ? nome + '-criativo' : nome) + (noLaboratorio ? '-laboratorio' : '');
 
   /* trocar de modo recarrega a página, para a partida começar certa */
   function trocar(para){

@@ -72,6 +72,7 @@ const Cachorros = (() => {
   }
   const soltarVira = (q, raca = um(['caramelo', 'caramelo', 'pretinho', 'mancha'])) => novo('vira', raca, q.x, q.z, {casa:{x:q.x, z:q.z}});
   function semear(){
+    if (Cena.nomeDoMapa === 'laboratorio'){ semeado = true; return; }       /* no laboratório os cachorros vêm pelo menu */
     semeado = true; const j = eu(), bairro = Cena.nomeDoMapa === 'bairro', quantos = N.viraLatas[bairro ? 'bairro' : 'teste'];
     const salvo = guardado();
     if (salvo){

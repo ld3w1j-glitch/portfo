@@ -437,7 +437,7 @@ const Eventos = (() => {
     }
     if (!ev){
       /* o tempo programado: conta enquanto se explora */
-      if (CFG.auto && !m.jog.morto && (relogio -= dt) <= 0){
+      if (CFG.auto && Cena.nomeDoMapa !== 'laboratorio' && !m.jog.morto && (relogio -= dt) <= 0){
         if (S().lista.some(NPCs.emAlerta)) relogio = 5;                      /* no meio de uma briga, espera */
         else if (!criarEvento()) relogio = 8;
       }

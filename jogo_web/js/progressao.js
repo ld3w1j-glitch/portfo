@@ -87,6 +87,7 @@ const Progressao = (() => {
     droneGrande:{nome:'Drone FPV com controle', pede:'drones2', custo:{eletronico:6, pilha:3, plastico:4, sucata:5, borracha:2, corda:1}, desc:'O grande: o mais resistente.', faz:dar('drone')},
     kit:{nome:'Kit de socorro', pede:'medicina', custo:{bandagem:3, remedio:1, pano:2}, faz:dar('kit')},
     radio:{nome:'Rádio de mão', pede:'eletronica', custo:{eletronico:3, pilha:1, plastico:2}, faz:dar('radio')},
+    embaralhador:{nome:'Embaralhador de sinal', pede:'eletronica', custo:{radio:1, eletronico:4, pilha:2, plastico:2, fita:1}, desc:'Engana só as torretas da facção cujo chip você leva (tecla Y). Sem o chip, elas percebem e atiram.', faz:dar('embaralhador')},
     isca:{nome:'Isca de barulho (celular velho)', pede:'eletronica', custo:{radio:1, pilha:1, fita:1}, faz:armadilha('isca')},
   };
   const NOME_DO_CUSTO = t => t === 'tabua' ? 'tábua' : (Itens.CAT[t]?.nome || t).toLowerCase();

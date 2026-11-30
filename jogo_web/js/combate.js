@@ -452,10 +452,12 @@ const Combate = (() => {
     j.folego = Math.min(j.folego, j.folegoMax * (j.doenca >= 2 ? .72 : j.doenca === 1 ? .88 : 1) * (j.teto ?? 1));      /* com sono, não volta tudo */
     j.levantando = Math.max(0, j.levantando - dt);
     if (j.agarrado) disputar(m, p, dt, acaso);
-    const eu = {id:m.eu ?? 0, p, jog:j}, todos = m.remotos ? [eu, ...m.remotos] : [eu];
+    /* m.fantasma (laboratório): o sobrevivente só observa; os zumbis escolhem entre os outros, ou ficam vagando */
+    const eu = {id:m.eu ?? 0, p, jog:j}, todos = m.fantasma ? m.remotos || [] : m.remotos ? [eu, ...m.remotos] : [eu];
     for (const z of m.zumbis){
       if (m.espelho){ espelhar(m, z, p, dt); continue; }
       if (z.estado === 'morto'){ z.tempo += dt; continue; }
+      if (m.fantasma && !todos.some(a => !a.jog.morto)){ comSobrevivente(m, {...j, morto:true, agarrado:null}, () => pensar(m, z, {x:z.x + Math.sin(z.rumo) * 400, z:z.z + Math.cos(z.rumo) * 400, rumo:z.rumo}, dt, acaso)); continue; }
       if (!m.remotos){ pensar(m, z, p, dt, acaso); continue; }
       const a = escolherAlvo(m, z, todos); z.alvo = a.id;
       comSobrevivente(m, a.jog, () => pensar(m, z, a.p, dt, acaso));

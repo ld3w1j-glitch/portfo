@@ -30,6 +30,7 @@ const Celular = (() => {
     B('corda',     'Corda',         'Lançar a corda ou fazer rapel (aparece perto da beirada)', 'G', 46, [.61, .655], [.14, .70], {so:'cena'}),
     B('tratar',    'Tratar',        'Tratar o ferimento (aparece quando se machuca)', 'T', 46, [.275, .60], [.35, .70], {so:'cena'}),
     B('camera',    'Câmera',        'Trocar a câmera', 'V', 38, [.635, .345], [.10, .575]),
+    B('drone',     'Drone',         'Lançar o drone (aparece quando há um na mochila)', 'O', 52, [.08, .40], [.13, .45], {so:'cena'}),
   ].filter(b => !b.so || b.so === 'cena' && naCena || b.so === 'luta' && typeof Arena === 'object' && Arena.ativa);
 
   /* os desenhos dos botões, em traço, numa grade de 24 */
@@ -38,6 +39,7 @@ const Celular = (() => {
     usar:'M8 13V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2.500 7-6 7s-4.500-2-6-4.500L4 13.500c1-1.300 2.500-.800 4 1', esquiva:'M5 6l6 6-6 6M13 6l6 6-6 6', abaixar:'M12 4v12M6.500 10.500 12 16l5.500-5.500M5 21h14',
     empurrar:'M3 12h11M10 7l5 5-5 5M19 4v16', armadilha:'M12 4 21 20H3zM12 10v5M12 17.500v.500', trocaArm:'M5 10a7 7 0 0 1 13-2M18 3v5h-5M19 14a7 7 0 0 1-13 2M6 21v-5h5',
     recarregar:'M6 8l2.500-4L11 8v12H6zM14 12l2-3 2 3v8h-4zM6 16h5', arma:'M3 8h15l3 2v3h-8l-2 6H7l2-6H3z', corda:'M10 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM13 14l5 7M10 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    drone:'M6 3.500a2.500 2.500 0 1 0 .1 0M18 3.500a2.500 2.500 0 1 0 .1 0M6 15.500a2.500 2.500 0 1 0 .1 0M18 15.500a2.500 2.500 0 1 0 .1 0M8 8l8 8M16 8l-8 8M10 10h4v4h-4z',
     tratar:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z', camera:'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z', punho:'M7 11V8a1.500 1.500 0 0 1 3 0V7a1.500 1.500 0 0 1 3 0v1a1.500 1.500 0 0 1 3 0v1a1.500 1.500 0 0 1 3 0v5c0 4-2.500 7-6.500 7S5 18 5 15v-3a1.500 1.500 0 0 1 2-1zM10 8v4M13 8v4M16 9v3',
     puxar:'M6 3c7 3 7 15 0 18M6 3v18M4 12h16M16 8l4 4-4 4', atirar:'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 2v5M12 17v5M2 12h5M17 12h5', pisar:'M7 3h6v10l5 3v4H7zM4 22h16',
   };
@@ -61,6 +63,7 @@ const Celular = (() => {
     pular:() => toca(' '), usar:() => toca('e'), esquiva:() => toca(naCena ? 'q' : ' '), empurrar:() => toca('f'),
     armadilha:() => toca('x'), trocaArm:() => toca('z'), recarregar:() => toca('r'), corda:() => toca('g'), tratar:() => toca('t'), camera:() => toca('v'),
     arma:() => Estande.trocarArma(1),
+    drone:() => toca('o'),
     abaixar:() => { abaixado = !abaixado; abaixado ? segura('c') : solta('c'); },
   };
   const AO_SOLTAR = {
@@ -238,6 +241,7 @@ const Celular = (() => {
       const arm = Cena.armadilhas(); if (arm){ texto('armadilha', Armadilhas.TIPOS[arm.tipo].curto.replace('armadilha de ', '').replace(' de pregos', '').replace(' com latas', ''), '×' + arm.estoque[arm.tipo]); marca('armadilha', 'apagado', !arm.estoque[arm.tipo]); }
       ver('corda', !!e && (!!e.comCorda || e.modo === 'corda'));
       ver('tratar', !!e && !!e.ferimento && !e.ferimento.tratado);
+      ver('drone', typeof DroneFPV === 'object' && !!DroneFPV?.disponivel());
     }
   }
 
@@ -246,6 +250,8 @@ const Celular = (() => {
     ['sala', 'Multiplayer', ['#blocoSala']],
     ['jogo', 'Jogo', ['#demo', 'label[for=camera]', '#camera', '#blocoCamera', 'label[for=cenario]', '#cenario', 'label[for=estadoJogador]', '#estadoJogador', '#dormir', '#invRitmo', 'label[for=invRitmo]', '#invTeste', '#recomecar', '#outraCena', '#arrumarObjetos', '#avisoVisual^']],
     ['arma', 'Arma', ['label[for=arma]', '#arma', 'label[for=peca_mira]', '#peca_mira', 'label[for=peca_ponta]', '#peca_ponta', 'label[for=peca_baixo]', '#peca_baixo', 'label[for=peca_carregador]', '#peca_carregador', '#todas^']],
+    ['drone', 'Drone', ['#droneFpv', 'label[for=escolhaDrone]', '#escolhaDrone', '#fichaDrone', '#voarDrone']],
+    ['torretas', 'Torretas', ['#testeDasTorres']],
     ['zumbis', 'Zumbis', ['#soltarUm<']],
     ['npcs', 'NPCs', ['#blocoNpcs']],
     ['abrigo', 'Abrigo', ['#irAbrigo<', '#irAbrigo<+']],
@@ -283,7 +289,7 @@ const Celular = (() => {
     $('sairNoTopo').hidden = typeof Partida !== 'object' && typeof Arena !== 'object';
     $('sairNoTopo').addEventListener('click', () => { if (typeof Partida === 'object') Partida.sairDaPartida(); });
     /* ações de teste fecham o menu, para voltar ao jogo; escolhas e ajustes deixam aberto */
-    gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(soltar|tirar|evtAgora|npcSoltar|npcRivais|npcTirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
+    gaveta.addEventListener('click', ev => { const b = ev.target.closest('button'); if (b && /^(droneFpv|voarDrone|soltar|tirar|evtAgora|npcSoltar|npcRivais|npcTirar|irAbrigo|cercarCasa|grandaoNaCasa|recomecar|arm[A-Z]|interagirTela|usarArmadilhaTela|demo)/.test(b.id)) setTimeout(() => menu(false), 60); });
     abrirAba(aba);
   }
   function desmontarMenu(){

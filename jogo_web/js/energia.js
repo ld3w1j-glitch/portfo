@@ -140,12 +140,32 @@ const Energia = (() => {
     }
     return (malhas[tipo] = api.malha(q));
   }
+  /* de perto vale o voxel fino (montados-voxel.js), com o fogo, a fumaça e as luzes em cubinhos por cima */
+  const PERTO = Cena.nomeDoMapa === 'laboratorio' ? 70 : 25, finas = {};
+  let porMontar = 1;
+  function desenharFino(p, t){
+    if (typeof Montados !== 'object' || !Montados?.tem(p.tipo)) return false;
+    const api = f().api;
+    /* montar um modelo leva alguns décimos de segundo: um por quadro; enquanto isso vale o simples */
+    if (!finas[p.tipo] && porMontar > 0){ porMontar--; finas[p.tipo] = api.malha(Montados.quads(p.tipo)); }
+    if (!finas[p.tipo]) return false;
+    const ligado = aceso(p), giro = api.qy(p.rot), c = Math.cos(p.rot), s = Math.sin(p.rot);
+    /* o gerador treme enquanto funciona */
+    const treme = p.tipo === 'gerador' && ligado ? Math.sin(t * 7) * .0022 : 0;
+    api.desenha(finas[p.tipo], api.matriz([p.x, Math.abs(treme), p.z], giro));
+    for (const [x, y, z, w, h, d, cor, brilha] of Montados.vivos(p.tipo, {ligado, forte:Math.min(1, .45 + p.tanque / 200), alerta:p.pisca > 0}, t))
+      api.cubo([p.x + x * c + z * s, y + h / 2, p.z - x * s + z * c], giro, [w, h, d], cor, brilha);
+    return true;
+  }
   function desenhar(){
     const api = f().api, j = eu();
+    porMontar = 1;
     for (const p of postos){
-      if (Math.hypot(p.x - j.x, p.z - j.z) > 60) continue;
-      api.desenha(malhaDe(p.tipo), api.matriz([p.x, 0, p.z], api.qy(p.rot)));
+      const longe = Math.hypot(p.x - j.x, p.z - j.z);
+      if (longe > 60) continue;
       const t = relogio * 9 + p.x;
+      if (longe < PERTO && desenharFino(p, t)) continue;
+      api.desenha(malhaDe(p.tipo), api.matriz([p.x, 0, p.z], api.qy(p.rot)));
       if (p.tipo === 'fogueira' && aceso(p)){
         const forte = Math.min(1, .45 + p.tanque / 200);
         for (const [x, z, h, cor, fase] of [[0, 0, .34, '#E8741E', 0], [.08, .05, .22, '#F5C518', 2], [-.07, -.04, .26, '#E0453A', 4], [.01, .07, .16, '#F5C518', 1]]){

@@ -297,6 +297,8 @@ const Inventario = (() => {
     const s = [];
     if (n.arma && n.arma !== 'nenhum') s.push({tipo:'arma', arma:n.arma, n:1, ...(n.arma === 'pistola' ? {balas:Math.max(0, n.municao)} : {})});
     if (n.arma === 'pistola' && sorte(.55)) s.push({tipo:'municao', n:1 + Math.floor(Math.random() * 3)});
+    /* o chip das torretas: quem manda sempre leva; um soldado, de vez em quando */
+    if (!n.civil && Itens.CAT['chip_' + n.fac] && (n.papel === 'chefe' || n.elite || n.chefao || sorte(.12))) s.push({tipo:'chip_' + n.fac, n:1});
     if (sorte(.4)) s.push(achado(um(['agua', 'refri', 'suco'])));
     if (sorte(.5)) s.push(achado(um(['lata', 'sardinha', 'pao', 'fruta', 'biscoito', 'carne', 'rapadura', 'chocolate'])));
     if (sorte(.22)) s.push({tipo:'bandagem', n:1});
@@ -643,6 +645,7 @@ const Inventario = (() => {
       if (d.usa || d.tratamento) a.push([d.tratamento ? 'Tomar' : d.comida ? 'Comer ou beber' : 'Usar', () => tomar(i)]);
       if (i.tipo === 'livro') a.push(['Ler', () => ler(i)]);
       if (d.monta) a.push(['Montar aqui', () => montarNoChao(i)]);
+      if (d.embaralha && typeof Torretas === 'object' && Torretas) a.push(['Ligar ou desligar', () => { abrir(false); Torretas.alternar(); }]);
       if (d.drone && typeof DroneFPV === 'object' && DroneFPV) a.push(['Usar o drone', () => { abrir(false); DroneFPV.ligar(i.tipo); }]);
       if (d.acessorio) a.push(['Instalar na arma da mão', () => instalar(i)]);
     }

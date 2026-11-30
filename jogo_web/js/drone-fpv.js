@@ -130,11 +130,12 @@ const DroneFPV = (() => {
   const batendo = (x, y, z) => { const m = M(); return (Cena.CAIXAS || []).some(k => y + m.meia > k.y0 && y - m.meia < k.y1 && x > k.x0 - m.raio && x < k.x1 + m.raio && z > k.z0 - m.raio && z < k.z1 + m.raio); };
 
   function mover(dt){
-    const frente = (teclas.has('w') ? 1 : 0) - (teclas.has('s') ? 1 : 0);
-    const lado = (teclas.has('d') ? 1 : 0) - (teclas.has('a') ? 1 : 0);
-    const altura = (teclas.has('arrowup') ? 1 : 0) - (teclas.has('arrowdown') ? 1 : 0);
-    const virar = (teclas.has('arrowright') || teclas.has('e') ? 1 : 0) - (teclas.has('arrowleft') || teclas.has('q') ? 1 : 0);
-    const n = Math.hypot(frente, lado) || 1, turbo = teclas.has('shift') ? 1 : 0, aceleracao = M().acel[turbo];
+    /* o teclado vale 1; os analógicos de toque somam, e podem ir devagar */
+    const frente = clamp((teclas.has('w') ? 1 : 0) - (teclas.has('s') ? 1 : 0) + analogo.frente, -1, 1);
+    const lado = clamp((teclas.has('d') ? 1 : 0) - (teclas.has('a') ? 1 : 0) + analogo.lado, -1, 1);
+    const altura = clamp((teclas.has('arrowup') ? 1 : 0) - (teclas.has('arrowdown') ? 1 : 0) + analogo.sobe, -1, 1);
+    const virar = clamp((teclas.has('arrowright') || teclas.has('e') ? 1 : 0) - (teclas.has('arrowleft') || teclas.has('q') ? 1 : 0) + analogo.vira, -1, 1);
+    const n = Math.max(1, Math.hypot(frente, lado)), turbo = teclas.has('shift') || analogo.turbo ? 1 : 0, aceleracao = M().acel[turbo];
     const s = Math.sin(drone.rumo), c = Math.cos(drone.rumo);
     if (frente || lado){ drone.vx += (s * frente + c * lado) / n * aceleracao * dt; drone.vz += (c * frente - s * lado) / n * aceleracao * dt; }
     const arrasto = Math.exp(-(frente || lado ? 1.8 : 4.4) * dt);
@@ -155,6 +156,58 @@ const DroneFPV = (() => {
     drone.flightPitch = clamp(-frenteVel * .045 - frente * .13, -.45, .45); drone.roll = clamp(ladoVel * .05 - lado * .2, -.5, .5);
     drone.tremor = Math.max(0, drone.tremor - dt * 1.6);
   }
+
+  /* ---------------------------------------------------------------- controles de toque (celular).
+     Durante o voo os botões do jogo somem e a camada de arrastar fica por cima: sem estes, no celular só dava para olhar.
+     Esquerda: mover. Direita: subir, descer e girar. Arrastar no resto da tela continua virando a câmera */
+  const analogo = {frente:0, lado:0, sobe:0, vira:0, turbo:false};
+  const deToque = () => document.body.classList.contains('celular') || !!window.matchMedia?.('(pointer: coarse)').matches;
+  let controles = null;
+  const soltarToque = () => { Object.assign(analogo, {frente:0, lado:0, sobe:0, vira:0, turbo:false}); controles?.querySelectorAll('.dstick i').forEach(p => p.style.transform = ''); controles?.querySelector('#dTurbo')?.classList.remove('ligado'); };
+  function manche(el, mexer){
+    const pino = el.querySelector('i'); let dedo = null;
+    const mover = e => {
+      if (e.pointerId !== dedo) return;
+      const r = el.getBoundingClientRect(), raio = r.width * .38;
+      let x = (e.clientX - r.left - r.width / 2) / raio, y = (e.clientY - r.top - r.height / 2) / raio; const f = Math.hypot(x, y); if (f > 1){ x /= f; y /= f; }
+      pino.style.transform = 'translate(' + x * raio + 'px,' + y * raio + 'px)';
+      /* um miolo morto, para o dedo parado não fazer o drone andar sozinho */
+      const morto = v => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84;
+      mexer(morto(x), morto(y));
+    };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (dedo !== null) return; dedo = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch (x){} mover(e); });
+    el.addEventListener('pointermove', mover);
+    const fim = e => { if (e.pointerId !== dedo) return; dedo = null; pino.style.transform = ''; mexer(0, 0); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, fim);
+  }
+  function montarToque(){
+    if (controles) return;
+    const estilo = document.createElement('style');
+    estilo.textContent = `#droneToque{position:absolute;inset:0;z-index:7;pointer-events:none;display:none;font:800 12px Inter,system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+      body.drone-fpv.drone-toque #droneToque{display:block}
+      #droneToque .dstick{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));width:clamp(112px,32vmin,160px);aspect-ratio:1;border-radius:50%;background:rgba(5,15,22,.42);border:2px solid rgba(166,235,255,.75);pointer-events:auto;touch-action:none}
+      #droneToque .dstick i{position:absolute;left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:rgba(166,235,255,.85);pointer-events:none}
+      #droneToque .dstick span{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;background:rgba(5,15,22,.75);padding:2px 7px;margin-bottom:5px;font-size:11px;pointer-events:none}
+      #droneToque #dMover{left:16px}#droneToque #dAlt{right:16px}
+      #droneToque button{position:absolute;pointer-events:auto;touch-action:manipulation;min-height:44px;padding:8px 14px;background:rgba(5,15,22,.82);color:#fff;border:2px solid rgba(166,235,255,.75);font:800 13px Inter,system-ui,sans-serif}
+      #droneToque #dSair{left:12px;top:54px;border-color:#ffb020}#droneToque #dTurbo{right:12px;top:54px}#droneToque #dTurbo.ligado{background:#36b9ff;color:#06121a}
+      body.drone-toque.drone-fpv #droneHud .drone-top{right:66px;font-size:10.5px}
+      body.drone-toque.drone-fpv #droneHud .drone-bottom{bottom:auto;top:106px;max-width:88%;width:max-content;font-size:11px}
+      body.drone-fpv #toque,body.drone-fpv #botoesCobertura,body.drone-fpv #dicaCobertura{display:none!important}
+      /* pousado, o aviso sobe: embaixo ficam os botões do celular */
+      body.celular:not(.drone-fpv) #droneHud .drone-top{bottom:auto;top:132px;font-size:10px}body.celular:not(.drone-fpv) #droneHud .drone-bottom{bottom:auto;top:166px;font-size:10.5px;max-width:80%;width:max-content}`;
+    document.head.append(estilo);
+    controles = document.createElement('div'); controles.id = 'droneToque';
+    controles.innerHTML = '<button type="button" id="dSair">✕ Pousar</button><button type="button" id="dTurbo">⚡ Turbo</button><div class="dstick" id="dMover"><i></i><span>mover</span></div><div class="dstick" id="dAlt"><i></i><span>↕ subir · ↔ girar</span></div>';
+    document.querySelector('.tela').append(controles);
+    manche(controles.querySelector('#dMover'), (x, y) => { analogo.lado = x; analogo.frente = -y; });
+    manche(controles.querySelector('#dAlt'), (x, y) => { analogo.vira = x; analogo.sobe = -y; });
+    for (const t of ['pointerdown', 'mousedown', 'click', 'contextmenu']) controles.addEventListener(t, e => e.stopPropagation());
+    controles.querySelector('#dSair').addEventListener('click', e => { e.currentTarget.blur(); ligar(); });
+    controles.querySelector('#dTurbo').addEventListener('click', e => { e.currentTarget.blur(); analogo.turbo = !analogo.turbo; e.currentTarget.classList.toggle('ligado', analogo.turbo); });
+  }
+  /* o botão "Drone" do celular aparece quando há um para lançar */
+  const disponivel = () => fase === 'inativo' && !drone.noChao && !!escolher();
 
   function criarMarcador(item){
     const el = document.createElement('div'); el.className = 'drone-marker ' + item.tipo;
@@ -177,7 +230,7 @@ const DroneFPV = (() => {
     $('droneStatus').textContent = status;
     $('droneStatus').classList.toggle('alert', ligado && (restante <= 10 || !!sinal));
     const hint = $('droneHint');
-    if (hint) hint.textContent = fase === 'colocando' ? 'WASHINGTON // colocando o drone no chao' : fase === 'pegando' ? 'WASHINGTON // recolhendo o drone' : fase === 'decolando' ? 'DECOLAGEM AUTOMATICA // mantenha o controle' : fase === 'aterrissando' ? 'POUSO AUTOMATICO // jogador protegido' : drone.noChao ? (pertoDoDrone(1.45) ? 'E // pegar drone FPV' : 'Aproxime-se do drone para pega-lo') : 'WASD acelerar | SHIFT turbo | SETAS subir/descer/girar | Q/E yaw | arraste olhar | O sair';
+    if (hint) hint.textContent = fase === 'colocando' ? 'WASHINGTON // colocando o drone no chao' : fase === 'pegando' ? 'WASHINGTON // recolhendo o drone' : fase === 'decolando' ? 'DECOLAGEM AUTOMATICA // mantenha o controle' : fase === 'aterrissando' ? 'POUSO AUTOMATICO // jogador protegido' : drone.noChao ? (pertoDoDrone(1.45) ? (deToque() ? 'toque em USAR para pegar o drone' : 'E // pegar drone FPV') : 'Aproxime-se do drone para pega-lo') : deToque() ? 'Esquerda: mover · Direita: subir e girar · arraste a tela para olhar' : 'WASD acelerar | SHIFT turbo | SETAS subir/descer/girar | Q/E yaw | arraste olhar | O sair';
     for (const item of marcados.values()){
       if (!item.el) criarMarcador(item);
       const p = Estande.naTelaDoMundo([item.x, 1.35, item.z]);
@@ -193,21 +246,22 @@ const DroneFPV = (() => {
 
   function iniciarPouso(mensagem){
     if (fase === 'aterrissando' || fase === 'inativo' || fase === 'pegando') return;
-    ligado = false; fase = 'aterrissando'; tempoFase = 0; teclas.clear(); antesMouse = null;
+    ligado = false; fase = 'aterrissando'; tempoFase = 0; teclas.clear(); antesMouse = null; soltarToque();
     drone.groundX = drone.x; drone.groundZ = drone.z; drone.groundY = M().chao; drone.vx *= .2; drone.vz *= .2; drone.vy = 0; drone.mensagemPouso = mensagem;
   }
 
   function finalizarPouso(){
     fase = 'inativo'; drone.noChao = true; drone.x = drone.groundX; drone.y = drone.groundY; drone.z = drone.groundZ; drone.flightPitch = 0; drone.roll = 0;
-    Estande.cameraOverride(null); document.body.classList.remove('drone-fpv'); botao?.classList.remove('ativo'); mapaResta = N.mapa;
+    Estande.cameraOverride(null); document.body.classList.remove('drone-fpv', 'drone-toque'); soltarToque(); botao?.classList.remove('ativo'); mapaResta = N.mapa;
     if (botao) botao.textContent = '\uD83D\uDE81 Drone no chao (E para pegar)';
-    if (drone.mensagemPouso) Arena.avisoNaTela?.(drone.mensagemPouso + ' - aproxime-se e pressione E para recolher', 3.2);
+    if (drone.mensagemPouso) Arena.avisoNaTela?.(drone.mensagemPouso + (deToque() ? ' - chegue perto e toque em Usar para recolher' : ' - aproxime-se e pressione E para recolher'), 3.2);
     drone.mensagemPouso = '';
   }
 
   function iniciarDecolagem(){
     ligado = true; fase = 'decolando'; tempoFase = 0; bateria = M().bateria; mapaResta = N.mapa; drone.y = drone.groundY;
     Estande.cameraOverride(camera); document.body.classList.add('drone-fpv');
+    if (deToque()){ montarToque(); soltarToque(); document.body.classList.add('drone-toque'); }
     if (botao) botao.textContent = '\u2716 Sair do drone FPV (O)';
     Arena.avisoNaTela?.(M().nome + ' lancado: decolagem automatica, bateria para ' + M().bateria + ' segundos', 2.8);
   }
@@ -343,7 +397,7 @@ const DroneFPV = (() => {
   function botaoPronto(){ botao?.classList.remove('ativo'); if (botao) botao.textContent = '\uD83D\uDE81 Operar drone FPV (O)'; }
   function zerar(){
     ligado = false; fase = 'inativo'; drone.noChao = false; tipoAtual = 'drone'; bateria = mapaResta = 0; teclas.clear(); antesMouse = null; arremessos.length = 0; soltarPose();
-    Estande.cameraOverride(null); document.body.classList.remove('drone-fpv'); botaoPronto(); limparMarcadores(); if (hud) hud.hidden = true;
+    Estande.cameraOverride(null); document.body.classList.remove('drone-fpv', 'drone-toque'); soltarToque(); botaoPronto(); limparMarcadores(); if (hud) hud.hidden = true;
   }
 
   function quadro(dt){
@@ -437,5 +491,5 @@ const DroneFPV = (() => {
     });
   }
   NPCCena?.gancho.extras.push({zerar});
-  return {MODELOS, ficha, farol, tipo:() => tipoAtual, ativo, quadro, camera, ligar, recolher, pose, posicao, arremessar, receberTiro, receberImpacto, desenhar, desenharOperador};
+  return {MODELOS, disponivel, ficha, farol, tipo:() => tipoAtual, ativo, quadro, camera, ligar, recolher, pose, posicao, arremessar, receberTiro, receberImpacto, desenhar, desenharOperador};
 })();

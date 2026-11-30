@@ -68,7 +68,7 @@
 
   /* ================================================================ o catálogo */
   const CATEGORIAS = [['corpo', 'Corpo a corpo'], ['distancia', 'Arco, besta e estilingue'], ['fogo', 'Armas de fogo'], ['gambiarra', 'Gambiarras'], ['acessorio', 'Acessórios de arma'],
-    ['armadilha', 'Armadilhas'], ['drone', 'Drones'], ['comida', 'Comida e bebida'], ['remedio', 'Remédios'], ['material', 'Materiais'], ['outros', 'Montáveis e outros'],
+    ['armadilha', 'Armadilhas'], ['torreta', 'Torretas'], ['drone', 'Drones'], ['comida', 'Comida e bebida'], ['remedio', 'Remédios'], ['material', 'Materiais'], ['outros', 'Montáveis e outros'],
     ['roupa', 'Roupas'], ['equipamento', 'Mochilas e equipamentos'], ['armadura', 'Armaduras das facções'], ['missao', 'Itens de missão']];
   const itens = [];
   const por = e => itens.push(e);
@@ -154,13 +154,40 @@
     const usa = Object.entries(I.usa || {}).map(([k, v]) => (EFEITOS[k] || k) + ' ' + (v > 0 ? '+' : '') + v).join(' · ');
     por({id:'item-' + id, cat, nome:I.nome, sub:{comida:'Comida e bebida', remedio:'Remédio', material:'Material', missao:'Missão', outros:I.monta ? 'Monta-se no chão' : 'Item'}[cat], icone:I.icone,
       faces:() => typeof ComidaVoxel === 'object' && ComidaVoxel.tem(id) ? ComidaVoxel.quads(id) : facesDeCaixas(Itens.FORMAS[id] || Itens.FORMAS.caixa), vista:{elev:.5},
-      outra:I.comida && typeof ComidaVoxel === 'object' && ComidaVoxel.tem(id) ? {rotulo:'Ver de longe', faces:() => facesDeCaixas(Itens.FORMAS[id])} : undefined,
+      outra:typeof ComidaVoxel === 'object' && ComidaVoxel.tem(id) ? {rotulo:'Ver de longe', faces:() => facesDeCaixas(Itens.FORMAS[id])} : undefined,
       dados:linhas([id !== 'montao' && ['Peso', kg(I.peso)], id !== 'montao' && ['Espaço guardado', grade(I.t)], I.junta > 1 && ['Junta no mesmo quadrado', I.junta], usa && ['Ao usar', usa],
         I.comida && ['Estraga', I.estraga >= .7 ? 'depressa (comida fresca)' : I.estraga >= .1 ? 'devagar' : I.estraga > 0 ? 'quase nunca' : 'não estraga'],
         I.comida && ['Estragada, o risco de adoecer é', I.risco >= 1.5 ? 'alto' : I.risco >= .8 ? 'médio' : 'baixo'],
         I.tratamento && ['Trata a doença em', 'cerca de ' + Math.ceil(I.tratamento / 60) + ' min'], I.valor && ['Valor numa troca', I.valor], I.onde && ['Onde se acha', I.onde]]),
       nota:id === 'montao' ? 'Pego do chão, vira 3 tábuas para tapar portas e janelas.' : I.missao ? 'Não é de uso comum: faz parte de pedidos e missões.' : ''});
   });
+
+  /* ---- os montáveis depois de montados: a peça e, por cima, o que acende (um instante parado da animação) */
+  for (const [id, nome, liga, desliga, nota] of [
+    ['fogueira', 'Fogueira montada', {ligado:true, forte:1}, 'Ver apagada', 'No jogo o fogo se mexe e diminui quando a lenha está acabando.'],
+    ['gerador', 'Gerador montado', {ligado:true}, 'Ver desligado', 'No jogo, ligado, ele treme e solta fumaça.'],
+    ['lampada', 'Lâmpada montada', {ligado:true}, 'Ver sem energia', 'Acende com um gerador ligado por perto.'],
+    ['alarme', 'Alarme montado', {ligado:true}, 'Ver sem energia', 'No jogo a luz fica verde com energia e pisca em vermelho quando dispara.']]){
+    tentar('montado ' + id, () => {
+      if (typeof Montados !== 'object' || !Montados?.tem(id)) return;
+      const pecas = est => [...Montados.quads(id), ...facesDeCaixas(Montados.vivos(id, est, 3))];
+      por({id:'posto-' + id, cat:'outros', nome, sub:'Depois de montado no chão', icone:Itens.CAT[id]?.icone, faces:() => pecas(liga), vista:{elev:.35},
+        outra:{rotulo:desliga, faces:() => pecas({ligado:false})}, dados:[['Como se monta', 'usando o item no inventário']], nota});
+    });
+  }
+
+  /* ---- as torretas das facções (base e cabeça juntas) e os painéis */
+  if (typeof TorretasVoxel === 'object' && TorretasVoxel) for (const fac of TorretasVoxel.IDS){
+    const nomeDaFac = TorretasVoxel.FAC[fac].nome;
+    for (const tipo of ['sucata', 'fab']) tentar('torreta ' + fac + ' ' + tipo, () => {
+      const chave = fac + '_' + tipo, D = TorretasVoxel.TORRETAS[chave];
+      por({id:'torreta-' + fac + '-' + tipo, cat:'torreta', nome:D.nome, sub:(tipo === 'fab' ? 'Fabricada' : 'De sucata') + ' · ' + nomeDaFac, vista:{elev:.25, giro:.55},
+        faces:() => { const T = TorretasVoxel.inteira(chave); return [...T.base, ...T.cabeca, ...facesDeCaixas([T.luz])]; },
+        outra:{rotulo:'Só a cabeça', faces:() => ComidaVoxel.quads('torre_cab_' + chave)},
+        dados:[['Como é', tipo === 'fab' ? 'enxerga mais longe, repara mais depressa e atira em rajadas maiores' : 'mais curta e lenta, e às vezes engasga'], ['Como passar', 'painel da área, gerador, ou embaralhador com o chip desta facção']]});
+    });
+    tentar('painel das torretas ' + fac, () => por({id:'painel-torre-' + fac, cat:'torreta', nome:'Painel das torretas', sub:nomeDaFac, vista:{elev:.2, giro:.45}, faces:() => ComidaVoxel.quads('painel_torre_' + fac), dados:[['Para que serve', 'desliga as torretas da área (4 s parado)']]}));
+  }
 
   /* ---- roupas */
   const pecaDe = p => ({nome:Pecas.nome(p), dados:linhas([['Parte do corpo', Pecas.NOME_DO_SLOT[p.slot]], ['Peso', kg(Pecas.peso(p))], ['Espaço guardada', grade(Pecas.TAMANHO[p.slot] || [2, 2])], ['Bolsos', Pecas.grade(p) ? grade(Pecas.grade(p)) : 'não tem']])});

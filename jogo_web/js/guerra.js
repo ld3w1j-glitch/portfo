@@ -36,7 +36,7 @@ const Guerra = (() => {
 
   /* ---------------------------------------------------------------- os pontos: dois em cada fatia do bairro */
   function livreEmVolta(x, z){ return [[0, 0], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]].filter(([a, b]) => NPCCena.livre(x + a, z + b)).length >= 4 && NPCCena.livre(x, z); }
-  const noForte = (x, z) => typeof FortesPlanta === 'object' && FortesPlanta.ativa && FortesPlanta.dentro(x, z, 5);
+  const noForte = (x, z) => typeof FortesPlanta === 'object' && FortesPlanta.ativa && FortesPlanta.dentro(x, z, 5) || typeof TorretasPlanta === 'object' && TorretasPlanta.ativa && TorretasPlanta.dentro(x, z, 6);
   function montarZonas(){
     const zonas = [], saida = Cena.saida();
     MapaBairro.DONOS.forEach((fac, k) => {

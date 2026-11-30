@@ -129,6 +129,11 @@ const NPCCena = (() => {
     let rot = mexe > .02 ? Animacao.misturar(parado, Animacao.passada(n.fase, corre, arma, mods), mexe) : {...parado}, jeito = 'andando', pressa = 14;
     const respira = Math.sin(tempo * 2.1);
     if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
+    /* folga, comemoração, luto, treino, formação: o gesto vem de faccoes-vida.js */
+    if (n.gesto && (gesto === 'folga' || gesto === 'manobra') && typeof FaccoesPoses === 'object'){
+      const g = FaccoesPoses.pose(n, {rot, parado, mexe, tempo:S.tempo, em, suave, arma, mods});
+      if (g) return g;
+    }
     const cuidado = NPCs.cauteloso(n) && !n.reacaoE && !['operando'].includes(gesto);
     if (cuidado && mexe > .02) rot = Animacao.misturar(rot, passoCauteloso(n, parado, tempo, arma, mods), preso(mexe * 1.8, 0, 1));
     if (cuidado && n.escutando && mexe < .5){ return {rot:escutando(Animacao.misturar(rot, parado, .5), tempo), jeito:'andando', pressa:9}; }
@@ -232,18 +237,20 @@ const NPCCena = (() => {
       if (n.vestia && n.pecasDoCorpo) vestirCorpo(n);
       return;
     }
-    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
+    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) || p.semArma || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
     const k = 1 - Math.exp(-p.pressa * dt);
     n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
-    const g = Animacao.globais(n.rot), chao = n.estado === 'ferido' ? g.quadril.pos[1] - .17 : Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
+    const g = Animacao.globais(n.rot), pes = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
+    /* no chão: sentado apoia o quadril, ajoelhado apoia o joelho */
+    const chao = n.estado === 'ferido' || p.apoio === 'quadril' ? g.quadril.pos[1] - .17 : p.apoio === 'joelho' ? g.canela_e.pos[1] - .09 : pes;
     /* tropeçou: o corpo inteiro cai de bruços e depois volta a ficar de pé */
-    const deita = n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : 0;
+    const deita = n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : p.deita || 0;
     const naCama = n.estado === 'rotina' && n.fazendo?.deitado ? n.fazendo.deita : null;
     const q0 = naCama ? f.api.qm(f.api.qy(n.rumo), f.api.qx(-1.53)) : deita ? f.api.qm(f.api.qy(n.rumo), f.api.qx(deita)) : f.api.qy(n.rumo);
     const leva = v => f.api.girar(q0, [v[0], v[1] - chao, v[2]]);
     let sobe = 0;
-    if (deita > .05){ let baixo = 9; for (const nome of ['quadril', 'torax', 'cabeca', 'mao_d', 'mao_e', 'pe_d', 'pe_e', 'canela_d', 'canela_e']) baixo = Math.min(baixo, leva(g[nome].pos)[1]); sobe = Math.max(0, .12 - baixo) * preso(deita / 1.35, 0, 1); }
-    const base = [n.x, naCama ? naCama.y + .1 : sobe + (n.alto || 0), n.z];
+    if (Math.abs(deita) > .05){ let baixo = 9; for (const nome of ['quadril', 'torax', 'cabeca', 'mao_d', 'mao_e', 'pe_d', 'pe_e', 'canela_d', 'canela_e']) baixo = Math.min(baixo, leva(g[nome].pos)[1]); sobe = Math.max(0, .12 - baixo) * preso(Math.abs(deita) / 1.35, 0, 1); }
+    const base = [n.x, naCama ? naCama.y + .1 : sobe + (n.alto || 0) + (p.pulo || 0), n.z];
     n.partes = md.pecas.map(x => ({peca:x, t:mais(base, leva(g[x.nome].pos)), q:f.api.qm(q0, g[x.nome].q)}));
     n.centro = mais(base, leva(g.torax.pos)); n.cabeca = mais(base, leva(g.cabeca.pos));
     n.mao = mais(base, leva(g.mao_d.pos));
@@ -288,7 +295,7 @@ const NPCCena = (() => {
     const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
     const w = {
       temBrasao:fac => typeof Eventos === 'object' && !!Eventos && Eventos.nivelDe(fac) >= 1,
-      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
+      jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!m.fantasma && !(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
       drone:() => typeof DroneFPV === 'object' && DroneFPV?.posicao?.() || null,
       zumbis:m.zumbis, noite:$('noite').checked, zumbiVivo:Combate.vivo,
       armadilhas:() => (Cena.armadilhas()?.itens || []).filter(i => Armadilhas.familia(i.tipo) !== 'isca' && i.estado === 'pronta'),

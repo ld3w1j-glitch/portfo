@@ -12,6 +12,8 @@ const Cena = (() => {
   const angulo = a => Math.atan2(Math.sin(a), Math.cos(a));
   const BAIRRO = ativa && typeof MapaBairro === 'object' && MapaBairro.ativo ? MapaBairro : null;
   const MEIO = BAIRRO ? BAIRRO.MEIO : 22;
+  /* o laboratório de sistemas (laboratorio-mapa.js): o mesmo tamanho da área de teste, com outro miolo */
+  const LAB = ativa && !BAIRRO && typeof LabMapa === 'object' && LabMapa.ativo;
   const SEMENTE = ativa ? (Number((location.search.match(/semente=(\d+)/) || [])[1]) || 7) : 7;
   const sorte = (n => () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296)(SEMENTE);
 
@@ -20,7 +22,7 @@ const Cena = (() => {
   const CAIXAS = [], zonas = [];
   const caixa = (x0, x1, y1, z0, z1, material = 'concreto', mais = {}) => { const k = {x0, x1, y0:0, y1, z0, z1, material, ...mais}; CAIXAS.push(k); return k; };
   /* pista de obstáculos, a leste (à esquerda de quem olha para o norte), indo para o norte */
-  if (!BAIRRO){
+  if (!BAIRRO && !LAB){
   caixa(7.8, 10.2, .25, -3, -1.8);                                      /* degrau */
   caixa(7.8, 10.2, .8, 1, 1.25, 'tijolo');                              /* mureta fina */
   caixa(7.8, 10.2, .75, 4, 5.5, 'madeira');                             /* caixa funda */
@@ -43,7 +45,7 @@ const Cena = (() => {
   for (const [a, b, c, d] of [[-MEIO - .4, -MEIO, -MEIO, MEIO], [MEIO, MEIO + .4, -MEIO, MEIO], [-MEIO, MEIO, MEIO, MEIO + .4], [-MEIO, MEIO, -MEIO - .4, -MEIO]])
     caixa(a, b, 1.7, c, d, 'muro', {agarra:false, motivo:'é o limite da área de teste'});
   /* alvos do estande (de frente para o sul) */
-  const PLACAS = BAIRRO ? [{x:0, z:0, r:.01, y:-40}] : [{x:-3.4, z:10.5, r:.46}, {x:-5.8, z:16, r:.5}, {x:-2.6, z:20.5, r:.62}].map(p => ({...p, y:1.42}));
+  const PLACAS = BAIRRO || LAB ? [{x:0, z:0, r:.01, y:-40}] : [{x:-3.4, z:10.5, r:.46}, {x:-5.8, z:16, r:.5}, {x:-2.6, z:20.5, r:.62}].map(p => ({...p, y:1.42}));
 
   /* ---- casas e vegetação vêm do gerador de mundo; nas casas dá para entrar (só de um andar nesta cena) */
   const decorado = [], casas = [];
@@ -116,10 +118,12 @@ const Cena = (() => {
     const parede = {agarra:false, motivo:'é parede de casa', semCorda:'é parte de uma casa: não dá para usar a corda'};
     const enfeite = o => { const chave = Math.floor(o.x / 24) + ',' + Math.floor(o.z / 24) + (o.id === 'capim' || o.id === 'flores' ? ',miudo' : ''); if (!blocosDeEnfeite.has(chave)) blocosDeEnfeite.set(chave, {x:(Math.floor(o.x / 24) + .5) * 24, z:(Math.floor(o.z / 24) + .5) * 24, miudo:chave.endsWith('miudo'), coisas:[], malha:null}); blocosDeEnfeite.get(chave).coisas.push(o); };
     const planta = typeof FortesPlanta === 'object' ? FortesPlanta : null;      /* onde há forte não há casa, lixo nem árvore */
+    const torres = typeof TorretasPlanta === 'object' ? TorretasPlanta : null;   /* nem onde há uma área de torretas */
     let k = 0;
     for (const o of BAIRRO.objetos){
       k++;
-      if (planta?.dentro(o.x, o.z, o.cat === 'casa' ? Math.hypot(Casas.PLANTAS[o.planta]?.w || 6, Casas.PLANTAS[o.planta]?.d || 6) / 2 : o.id === 'carro' || o.id === 'muro' || o.id === 'garagem' ? Math.hypot(o.w || 2, o.d || 2) / 2 : .6)) continue;
+      const meiaDele = o.cat === 'casa' ? Math.hypot(Casas.PLANTAS[o.planta]?.w || 6, Casas.PLANTAS[o.planta]?.d || 6) / 2 : o.id === 'carro' || o.id === 'muro' || o.id === 'garagem' ? Math.hypot(o.w || 2, o.d || 2) / 2 : .6;
+      if (planta?.dentro(o.x, o.z, meiaDele) || torres?.dentro(o.x, o.z, meiaDele)) continue;
       if (o.cat === 'casa'){
         const P_ = Casas.PLANTAS[o.planta]; if (!P_) continue;
         casas.push({tipo:o.id, planta:o.planta, x:o.x, z:o.z, rot:o.rot, w:P_.w, d:P_.d, cor:o.cor, velha:o.velha});
@@ -149,6 +153,8 @@ const Cena = (() => {
       if (abrigo) for (const b of f.edificios || []) for (const v of b.vaos) abrigo.vao({...v, casa:b}, caixa, {invisivel:true, liso:true, agarra:false, semCorda:'não dá para usar a corda no forte'});
       if (f.portao){ const g = f.portao.caixa; f.portao.solido = caixa(g.x0, g.x1, g.y1, g.z0, g.z1, 'predio', {invisivel:true, liso:true, agarra:false, derrubavel:true, motivo:g.motivo, semCorda:'não dá para usar a corda no portão'}); }
     }
+    /* os muros e as peças das áreas de torretas (o desenho é feito em torretas.js) */
+    for (const a of torres?.areas || []) for (const m of a.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda aqui'});
     /* onde começa: o ponto de rua livre mais perto do meio */
     const livre_ = p => !CAIXAS.some(q => q.y1 > .3 && p.x > q.x0 - .6 && p.x < q.x1 + .6 && p.z > q.z0 - .6 && p.z < q.z1 + .6);
     saidaDoBairro = BAIRRO.pontosDeRua.filter(livre_).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0] || {x:0, z:0, rumo:0};
@@ -156,11 +162,17 @@ const Cena = (() => {
     let postas = 0;
     for (let t = 0; t < 120 && postas < 3; t++){
       const a = t * 2.4, d = 6 + (t % 7), p = {x:saidaDoBairro.x + Math.sin(a) * d, z:saidaDoBairro.z + Math.cos(a) * d};
-      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || planta?.dentro(p.x, p.z, 2) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
+      if (Math.abs(p.x) > MEIO - 2 || Math.abs(p.z) > MEIO - 2 || !livre_(p) || planta?.dentro(p.x, p.z, 2) || torres?.dentro(p.x, p.z, 2) || arvores.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 4)) continue;
       plantarArvore(['arvore@0', 'ipe_amarelo@1', 'mangueira@2'][postas], p.x, p.z, a, postas === 1 ? .6 : 1); postas++;
     }
   }
-  if (ativa) BAIRRO ? povoarBairro() : povoar();
+  function povoarLab(){
+    if (typeof Povoar !== 'object') return;
+    if (abrigo) Casas.opcoes.semFolhas = true;
+    LabMapa.montar({caixa, erguerCasa, plantarArvore, decorado, abrigo});
+    for (const a of typeof TorretasPlanta === 'object' ? TorretasPlanta.areas : []) for (const m of a.caixas) caixa(m.x0, m.x1, m.y1, m.z0, m.z1, 'predio', {invisivel:true, liso:true, agarra:false, motivo:m.motivo, semCorda:'não dá para usar a corda aqui'});
+  }
+  if (ativa) BAIRRO ? povoarBairro() : LAB ? povoarLab() : povoar();
   if (BAIRRO && abrigo) abrigo.zerar();
   /* os enfeites do bairro, em blocos de 24 m: só se desenha o que está por perto */
   function desenharBairro(){
@@ -187,10 +199,11 @@ const Cena = (() => {
     const q = [];
     if (BAIRRO) BAIRRO.chao(q);
     else for (let x = -MEIO; x < MEIO; x += 2) for (let z = -MEIO; z < MEIO; z += 2){
-      const rua = z >= -12 && z < -10 || z >= -14 && z < -12;
+      const rua = !LAB && (z >= -12 && z < -10 || z >= -14 && z < -12);
       q.push({v:[[x,0,z],[x+2,0,z],[x+2,0,z+2],[x,0,z+2]], n:[0,1,0], cor:rua ? ((x + z) / 2) & 1 ? '#55575c' : '#5a5c61' : ((x + z) / 2) & 1 ? '#8C8F82' : '#95988A'});
     }
-    if (!BAIRRO) for (let x = -MEIO + 1; x < MEIO - 1; x += 3) bloco(q, x, x + 1.4, .001, .012, -12.06, -11.94, '#C9A23A');
+    if (!BAIRRO && !LAB) for (let x = -MEIO + 1; x < MEIO - 1; x += 3) bloco(q, x, x + 1.4, .001, .012, -12.06, -11.94, '#C9A23A');
+    if (LAB) LabMapa.chao(q, bloco);
     for (const k of CAIXAS){
       if (k.invisivel) continue;
       const [cor, topo] = CORES[k.material];
@@ -228,6 +241,7 @@ const Cena = (() => {
     quintal.objetos = []; quintal.meio = MEIO;
     quintal.paredes = CAIXAS.filter(k => k.porta || !k.folha && k.y0 < .2 && k.y1 > .2).map(k => { const p = {x0:k.x0, x1:k.x1, z0:k.z0, z1:k.z1, h:k.y1}; if (k.porta) k.noQuintal = p; return p; });
     const poe = (t, x, z) => quintal.objetos.push(Fisica.objeto(t, x, z, quintal.sorteio));
+    if (LAB) return;                                                    /* o laboratório fica sem objetos soltos: atrapalham a vista */
     if (BAIRRO){ for (const o of [...lixoDoBairro].sort((a, b) => Math.hypot(a.x - saidaDoBairro.x, a.z - saidaDoBairro.z) - Math.hypot(b.x - saidaDoBairro.x, b.z - saidaDoBairro.z)).slice(0, 28)) poe(o.tipo, o.x, o.z); return; }
     for (const [x, z] of [[-1.2, -5.5], [-.75, -5.2], [-1.0, -4.9], [3.8, -7.2], [4.2, -7.0], [-5.6, -8.6], [5.6, 3]]) poe('saco', x, z);
     for (const [x, z] of [[1.4, -5.2], [2.5, -6.4], [-3.2, -7.4], [-4.6, -3.4], [5.4, -4.4], [4.6, 10.8]]) poe('lata', x, z);
@@ -331,6 +345,7 @@ const Cena = (() => {
   function reiniciar(jog, soEu = false){
     if (!jog) return;
     if (BAIRRO) Object.assign(jog, {x:saidaDoBairro.x, z:saidaDoBairro.z, rumo:saidaDoBairro.rumo});
+    if (LAB) Object.assign(jog, LabMapa.PONTOS.inicio);
     e = null; saida = null; apertou.clear(); folga = 0; ultimoY = null; rotVista = null; altQuadril = null; rumoVisto = jog.rumo; yVisto = 0; anterior = null; quedaDosOlhos = 0; jog.y = 0;
     pregando = null; salto = null; pondo = null; jogando = 0; jogo = jog; if (!soEu){ if (abrigo) abrigo.zerar(); if (arm) Armadilhas.zerar(arm); }
     const nada = typeof Modo === 'object' && Modo.sobrevivencia;
@@ -678,6 +693,6 @@ const Cena = (() => {
   function ligar(a){ api = a; }
   const corte = y => api?.corte(y);
 
-  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
+  return {corte, colhiveis, nomeDoMapa:BAIRRO ? 'bairro' : LAB ? 'laboratorio' : 'teste', saida:() => saidaDoBairro, pontoDoComeco, territorioEm:BAIRRO ? (x, z) => BAIRRO.territorioEm(x, z, saidaDoBairro) : null, arvores:() => arvores, cortarTronco, restaurarArvores, ofertasExtras, limitar, limiteDoPasso, carregar, carga:() => carga, estouroDeFora, efeitosDeArmadilha, armadilhas:() => arm, usarArmadilha, escolherArmadilha, reporArmadilhas, abrigo:() => abrigo, abrigoDoCombate, interagir, desenharVidros, madeira:n => { if (mochila) mochila.madeira += n; return mochila?.madeira; }, ativa, MEIO, SEMENTE, CAIXAS, PLACAS, casas:() => casas, casaEm, solidos, terreno, ligar, desenhar, arrumarObjetos, reiniciar, mover, depois, compor, assentar, tecla, pedir, maosOcupadas, ocupado, leitura,
           estado:() => e, quintal:() => quintal, mochila:() => mochila, emGuarda:() => guarda};
 })();

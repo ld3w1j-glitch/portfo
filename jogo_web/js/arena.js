@@ -896,6 +896,7 @@ const Arena = (() => {
       const mapa = $('mapaCena');
       if (mapa){
         const noBairro = Cena.nomeDoMapa === 'bairro';
+        if (Cena.nomeDoMapa === 'laboratorio') mapa.value = 'laboratorio';
         if (noBairro){
           mapa.value = String(Math.round(Cena.MEIO * 2)); if (!mapa.value) mapa.value = '130';
           $('rotuloPatrulhas').hidden = false;
@@ -905,7 +906,8 @@ const Arena = (() => {
         mapa.addEventListener('change', () => {
           const p = new URLSearchParams(location.search); p.delete('mapa'); p.delete('tamanho');
           let texto = '?cena' + [...p].filter(([k]) => k !== 'cena').map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('');
-          if (mapa.value !== 'teste') texto += '&mapa=bairro&tamanho=' + mapa.value;
+          if (mapa.value === 'laboratorio') texto += '&mapa=laboratorio';
+          else if (mapa.value !== 'teste') texto += '&mapa=bairro&tamanho=' + mapa.value;
           location.search = texto;
         });
       }

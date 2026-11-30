@@ -75,6 +75,10 @@ const Itens = (() => {
     gerador:{nome:'Gerador improvisado', icone:'🔧', peso:12, t:[5, 4], junta:1, valor:80, monta:'gerador'},
     lampada:{nome:'Lâmpada com poste', icone:'💡', peso:1.5, t:[2, 3], junta:1, valor:14, monta:'lampada'},
     alarme:{nome:'Alarme com sensor', icone:'🚨', peso:1.2, t:[2, 2], junta:1, valor:30, monta:'alarme'},
+    /* ---- as torretas: o embaralhador de sinal e o chip de cada facção (o que cada um faz está em torretas.js) */
+    embaralhador:{nome:'Embaralhador de sinal', icone:'📡', peso:.6, t:[2, 2], junta:1, valor:45, embaralha:true, onde:'fabricado, com a habilidade de eletrônica'},
+    ...Object.fromEntries(Object.entries({mandu:['da Guarda do Mandu', '#D8C79A'], tropeiros:['dos Tropeiros', '#E0A84B'], asfalto:['dos Donos do Asfalto', '#F2C230'], serra:['da Irmandade da Serra', '#E9EDE4'], safra:['da Safra Negra', '#B5652D'], viralatas:['dos Vira-Latas', '#F16A32'], mantiqueira:['da Força Mantiqueira', '#D9C27A']})
+      .map(([fac, [de, cor]]) => ['chip_' + fac, {nome:'Chip ' + de, icone:'💾', peso:.02, t:[1, 1], junta:1, valor:25, chip:fac, cor, onde:'no corpo de quem manda nessa facção; às vezes no de um soldado'}])),
     /* ---- outros */
     radio:{nome:'Rádio de mão', icone:'📻', peso:.8, t:[1, 3], junta:1, valor:20},
     /* qual é vem no próprio item: {slot, mod}, as peças de armas-mods.js */
@@ -229,13 +233,15 @@ const Itens = (() => {
     drone_brinquedo:droneNoChao('#E8628E', '#9ADB3C', 1, aros(1, '#4FB0F0')), drone_vassoura:droneNoChao('#A9784A', '#8A5E37', 1.5), drone_cano:droneNoChao('#E4E2D8', '#353D46', 1.6),
     drone_asa:droneNoChao('#E6EAEE', '#F16A32', 1.2, [[0, .03, -.005, .42, .012, .05, '#D8DDE2'], [-.2, .03, -.005, .04, .016, .05, '#F16A32'], [.2, .03, -.005, .04, .016, .05, '#F16A32']]),
   });
+  FORMAS.embaralhador = [[0, 0, 0, .12, .074, .07, '#3E4A2E'], [-.042, .074, -.018, .008, .09, .008, '#17171A'], [-.017, .074, -.018, .008, .12, .008, '#17171A'], [.008, .074, -.018, .008, .066, .008, '#17171A'], [-.018, .028, .037, .055, .032, .004, '#6AE89A']];
+  for (const [id, I] of Object.entries(CAT)) if (I.chip) FORMAS[id] = [[0, 0, 0, .06, .012, .045, '#17462A'], [0, .012, 0, .03, .008, .026, I.cor], [0, 0, -.029, .05, .008, .01, '#D9B24A']];
   const formaDe = i => i.tipo === 'peca' ? Pecas.forma(i) : FORMAS[i.tipo] || FORMAS.caixa;
 
   /* ---------------------------------------------------------------- objetos no chão */
   const f = () => NPCCena.ferramentas();
   let chao = [], proximo = 1, semeado = false, apodrece = 0;
   const malhas = new Map();
-  /* perto = vale o desenho em voxel fino, para quem tem (comida e bebida, em comida-voxel.js) */
+  /* perto = vale o desenho em voxel fino, para quem tem (comida-voxel.js, remedios-, materiais- e objetos-voxel.js) */
   function malhaDe(i, perto){
     const api = f().api;
     if (perto && typeof ComidaVoxel === 'object' && ComidaVoxel.tem(i.tipo)){
@@ -332,6 +338,7 @@ const Itens = (() => {
     Pecas.nova('cabeca', {dados:{estilo:'gorro', cor:'#5F6B45', camo:false}}), Pecas.nova('cabeca', {dados:{estilo:'obra', cor:'#E8B81E', camo:false}}),
   ];
   function semear(){
+    if (Cena.nomeDoMapa === 'laboratorio') return;                       /* o laboratório começa limpo */
     const j = f().api.jog;
     const junto = (item, dx, dz) => { const s = Math.sin(j.rumo), c = Math.cos(j.rumo), x = j.x + s * dz - c * dx, z = j.z + c * dz + s * dx; largar(item, ...(NPCCena.livre(x, z) ? [x, z] : livrePerto(j.x, j.z, 2.5)), {rot:.6}); };
     if (modo() === 'criativo'){
@@ -353,12 +360,16 @@ const Itens = (() => {
 
   let porMontar = 1;
   const PERTO = 7;                          /* até quantos metros aparece o desenho detalhado: de longe ele não faria diferença e pesaria */
+  const MAXIMO_FINOS = 40;                  /* e no máximo quantos de uma vez */
   function desenhar(){
     const api = f().api, j = api.jog;
     porMontar = 1;
+    const longe = o => Math.hypot(o.x - j.x, o.z - j.z);
+    /* num amontoado, só os mais próximos usam o detalhado */
+    const finos = new Set(chao.map(o => [longe(o), o]).filter(p => p[0] < PERTO).sort((a, b) => a[0] - b[0]).slice(0, MAXIMO_FINOS).map(p => p[1]));
     for (const o of chao){
-      const d = Math.hypot(o.x - j.x, o.z - j.z); if (d > 34) continue;
-      api.desenha(malhaDe(o, d < PERTO), api.matriz([o.x, o.y + .002, o.z], api.qy(o.rot)));
+      if (longe(o) > 34) continue;
+      api.desenha(malhaDe(o, finos.has(o)), api.matriz([o.x, o.y + .002, o.z], api.qy(o.rot)));
       if (o.destaque){ const sobe = .55 + Math.sin(performance.now() / 260) * .07; api.cubo([o.x, o.y + sobe, o.z], null, [.07, .12, .07], '#F5C518', 1); }
     }
   }
