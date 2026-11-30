@@ -258,5 +258,7 @@ const Lenha = (() => {
   NPCCena.gancho.extras.push({passo, desenhar, zerar(){ if (levando){ levando = null; Estande.esconderArma(false); } toras = []; fecharEscolha(); aplicar(); Cena.restaurarArvores(); }});
   Cena.ofertasExtras.push(oferta);
 
-  return {N, golpe, golpesDe, perto, consumir, soltar, erguer, carregando:() => !!levando, estado:() => ({toras, levando})};
+  /* uma tora de volta ao chão (parede desmontada) */
+  const largarTora = (x, z) => novaTora(x, z, Math.random() * 3.14, 1.6);
+  return {N, golpe, golpesDe, largarTora, perto, consumir, soltar, erguer, carregando:() => !!levando, estado:() => ({toras, levando})};
 })();

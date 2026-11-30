@@ -1,0 +1,46 @@
+/* AS FALAS DE QUEM SE RENDE E PEDE AJUDA. É só aqui que se mexe para trocar um texto.
+   Seguem o jeito e o lema de cada facção (eventos-falas.js), sem fato novo de história. RASCUNHO, para você ajustar.
+   Problemas: ferimento, fome, sede, sono. Carregado antes de rendicao.js. */
+const RENDICAO_FALAS = {
+  chegando:{ferimento:['Não atira! Eu me rendo! Tô sangrando!', 'Tô sem arma! Por favor… tô ferido!'],
+    fome:['Não atira! Eu me rendo! Faz dias que não como!', 'Calma… tô desarmado. Tô morrendo de fome.'],
+    sede:['Não atira! Me rendo! Água… por favor!', 'Tô com as mãos pro alto! Só preciso de água!'],
+    sono:['Não atira… eu me rendo. Não aguento mais ficar de pé.', 'Chega… tô entregue. Não durmo faz dias.']},
+  abertura:{ferimento:'Olha minhas mãos. Não tem nada nelas. Levei a pior, perdi os meus de vista e não tô conseguindo estancar. Se me deixar aqui, eu não chego na noite.',
+    fome:'Olha minhas mãos. Não tem nada nelas. Perdi os meus de vista e a comida acabou faz tempo. Minha perna treme só de ficar em pé.',
+    sede:'Olha minhas mãos. Não tem nada nelas. Tô sem água faz tempo. A boca tá colando e a vista tá escurecendo.',
+    sono:'Olha minhas mãos. Não tem nada nelas. Tô fugindo faz dias sem fechar o olho. Se eu apagar aqui no meio, os infectados me acham.'},
+  oqueHouve:{ferimento:['Foi no meio de uma confusão. Quando percebi, tava sozinho e furado.', 'Me acertaram e o pessoal teve que recuar. Ninguém voltou.'],
+    fome:['A gente se espalhou. O que eu tinha de comida ficou na mochila de outro.', 'Troquei minha última lata por um dia de descanso. Não valeu.'],
+    sede:['A água acabou e o lugar onde eu enchia o cantil tá cheio de infectado.', 'Deixei meu cantil pra trás na correria.'],
+    sono:['Cada vez que eu deitava, aparecia alguma coisa. Perdi a conta das noites.', 'Fiquei de vigia pelos outros. Ninguém veio me render.']},
+  /* por que você ajudaria alguém da facção dele */
+  porque:{mandu:'Porque hoje sou eu, amanhã pode ser você sem água. A Guarda cuida de quem cuidou dos nossos.',
+    tropeiros:'Porque isso é o melhor negócio da sua semana. Tropeiro anota dívida, e dívida de vida paga com juros.',
+    asfalto:'Porque eu conheço a estrada. Quem me ajuda passa sem pagar. Palavra que no Asfalto vale.',
+    serra:'Porque eu não ia pedir se tivesse outro jeito. Na Serra a gente não esquece quem não deixou um dos nossos pra morrer.',
+    safra:'Porque eu planto. Um dia a sua fome vai bater, e eu vou lembrar de quem me deu de comer.',
+    viralatas:'Porque na rua a gente não larga ninguém no chão. Você me ajuda, a quadra inteira fica sabendo.',
+    mantiqueira:'Porque a minha ordem era proteger civis. Agora sou eu que preciso. Fica registrado.'},
+  /* perguntado se é armadilha */
+  juro:['Se fosse armadilha, eu ia estar de mãos vazias na sua frente? Olha pra mim.', 'Não tem ninguém esperando. Juro pelo que sobrou da minha gente.', 'Pode revistar. Não tem nada. Não tenho nem força pra mentir.'],
+  /* quando é isca: a mentira sai um pouco torta */
+  mentira:['N-não tem ninguém, não. Tô sozinho. Sozinho mesmo. Pode vir.', 'Armadilha? Que isso… os outros já foram embora faz tempo. Eu acho.'],
+  confessa:'…Tá. Tem dois dos meus escondidos esperando você baixar a guarda. Mas o meu problema é de verdade. Me ajuda e eu mando eles ficarem quietos.',
+  percebe:'(Enquanto responde, os olhos dele fogem para o mesmo lado, mais de uma vez.)',
+  ganho:'Não tenho muito. Mas isto aqui é seu se me ajudar: ',
+  contaDica:' E ainda te conto uma coisa sobre o que tem por aqui.',
+  insiste:['Espera! Não vira as costas. Eu tinha guardado isto para a pior hora, e é agora: ', 'Pensa mais um pouco… eu não tenho mais ninguém. Leva também isto: '],
+  adeus:['…Tudo bem. Não te culpo. Vai.', 'Entendi. Se eu não aparecer mais, você sabe por quê.'],
+  espera:{ferimento:'Eu fico aqui. Só não demora… tá escorrendo.', fome:'Vou ficar quietinho aqui. Qualquer coisa de comer serve.', sede:'Eu espero. Qualquer coisa que se beba…', sono:'Vou tentar não apagar.'},
+  trouxe:'Trouxe? Me diz que trouxe.',
+  segue:'Vou com você. Só não anda muito rápido.',
+  longe:'Ei! Não me deixa aqui!',
+  chegou:'Aqui dá pra encostar. Fica de olho um pouco… só um pouco.',
+  perigo:'Aqui não dá pra deitar com isso rondando.',
+  obrigado:{mandu:'A Guarda não esquece quem carregou o balde junto. Obrigado.', tropeiros:'Dívida anotada, e das grandes. Obrigado, de verdade.', asfalto:'Tá pago… quer dizer, eu que fiquei devendo. Valeu.',
+    serra:'A serra lembra quem não deixou um dos dela no chão.', safra:'Você me deu de volta o ano que vem. Obrigado.', viralatas:'Valeu mesmo. No bairro, isso conta muito.', mantiqueira:'Apoio recebido e registrado. Obrigado, civil.'},
+  naoDeu:'Não dá mais pra esperar…',
+  atacado:'Eu tava desarmado!',
+  isca:'Desculpa… eles me obrigaram a escolher um lado.',
+};

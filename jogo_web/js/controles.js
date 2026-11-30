@@ -44,7 +44,7 @@ const Controles = (() => {
   /* há uma conversa, uma escolha ou uma tela aberta? */
   function emTela(){
     if (document.body.classList.contains('conversando') || document.body.classList.contains('mochilaAberta') || document.body.classList.contains('progressoAberto')) return true;
-    return ['escolhaTora', 'cobrancaBrasao', 'menuDoPosto'].some(id => { const x = document.getElementById(id); return x && !x.hidden; });
+    return ['escolhaTora', 'cobrancaBrasao', 'menuDoPosto', 'menuDaOficina'].some(id => { const x = document.getElementById(id); return x && !x.hidden; });
   }
   let escutando = null;
   const soltar = new Map();                         /* tecla apertada -> interna que foi mandada, para soltar a mesma */

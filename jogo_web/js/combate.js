@@ -54,7 +54,7 @@ const Combate = (() => {
     taco_pregos:A('contundente', 34, 40), taco_arame:A('contundente', 34, 36), cano:A('contundente', 32, 80), pe_de_cabra:A('contundente', 34, 95), chave_roda:A('contundente', 33, 85),
     marreta:A('contundente', 70, 70, {pesada:true}), frigideira:A('contundente', 40, 75), pa:A('contundente', 52, 45, {pesada:true}), remo:A('contundente', 48, 24, {pesada:true}),
     violao:A('contundente', 44, 10, {pesada:true}), corrente:A('contundente', 38, 90, {pesada:true}), maca_engrenagem:A('contundente', 62, 45, {pesada:true}),
-    facao:A('corte', 20, 55), machadinha:A('corte', 24, 40), machado_placa:A('corte', 40, 30, {pesada:true}), machado_bombeiro:A('corte', 52, 85, {pesada:true}),
+    picareta:A('pancada', 30, 60, {pesada:true}), facao:A('corte', 20, 55), machadinha:A('corte', 24, 40), machado_placa:A('corte', 40, 30, {pesada:true}), machado_bombeiro:A('corte', 52, 85, {pesada:true}),
     foice:A('corte', 22, 45, {pesada:true}), enxada:A('corte', 42, 45, {pesada:true}), serrote:A('corte', 12, 25), machadinha_tatica:A('corte', 26, 75),
     faca_combate:A('ponta', 10, 70), lanca:A('ponta', 36, 28), forcado:A('ponta', 44, 45),
   };

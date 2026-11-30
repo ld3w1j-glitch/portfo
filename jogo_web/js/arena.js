@@ -481,6 +481,9 @@ const Arena = (() => {
     camera.tremor = Math.max(camera.tremor, forte ? 1 : .45);
     if (res.matou){ const deTiro = deArmaDeFogo && !golpe; z.impulso = {dir:[dir[0], Math.max(.12, dir[1] + .1), dir[2]], forca:deTiro ? 3.4 : forte ? 4.8 : 3.1}; }
     if (res.matou) api.aviso(res.zona === 'cabeca' ? 'Na cabeça! Caiu de vez' : 'Caiu de vez', 1.1);
+    else if (res.caiu) api.aviso({perna:'Na perna: caiu e não levanta', tronco:'Caiu ferido: está sangrando', braco:'Caiu ferido', cabeca:'O capacete segurou: caiu desacordado'}[res.caiu], 1.8);
+    else if (res.tombo) api.aviso('O impacto derrubou, mas ele vai levantar', 1.4);
+    else if (z.npc && deArmaDeFogo && !golpe && res.zona === 'braco' && !res.noChao) api.aviso('No braço: vai errar mais os tiros', 1.4);
     else if (res.derrubou) api.aviso('Derrubado: aperte E para pisar', 1.6);
     else if (res.membro === 'perna') api.aviso('Perna quebrada: ele vai rastejar', 1.6);
     else if (res.membro === 'braco') api.aviso('Braço inutilizado: não consegue mais agarrar', 1.6);
@@ -492,6 +495,7 @@ const Arena = (() => {
   /* golpe, tiro ou flecha num vidro: quebra, e o barulho do vidro chama quem está perto */
   function pancadaNoVidro(p){
     /* machadinha no tronco derruba a árvore */
+    if (naCena && npcs?.minas?.golpe(p)) return;                       /* a picareta na pedra (oficina.js) */
     if (naCena && npcs?.lenha?.golpe(p)) return;
     const abrigo = Cena.abrigo(); if (!abrigo) return;
     const o = abrigo.acertarVidro(p);

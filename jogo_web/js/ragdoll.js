@@ -115,8 +115,22 @@ const Ragdoll = (() => {
         for (let i = 0; i < 3; i++){ a.p[i] += d[i] * k; b.p[i] -= d[i] * k; }
       }
       if (volta % 2 === 0 || volta === A.voltas - 1) for (const q of pontos) colidir(r, q);
+      /* pontos segurados (quem arrasta pelos ombros): o resto do corpo vai atrás */
+      if (r.presos) for (const nome in r.presos){ const q = r.P[nome], alvo = r.presos[nome]; if (q){ q.p[0] = alvo[0]; q.p[1] = alvo[1]; q.p[2] = alvo[2]; } }
     }
   }
+  /* o corpo já parado volta a ser calculado */
+  function acordar(r){ r.parado = false; r.quieto = 0; r.tempo = Math.min(r.tempo, .3); }
+  /* um impacto num corpo solto: só os pontos atingidos ganham velocidade, o resto é puxado pelos ossos */
+  function empurrar(r, nomes, dir, forca){
+    const d = unit(dir);
+    for (const nome of nomes){ const q = r.P[nome]; if (q) q.a = menos(q.a, vez(d, forca * AJUSTES.passo)); }
+    acordar(r);
+  }
+  /* {nome do ponto:[x, y, z]} segura; null solta */
+  function prender(r, presos){ if (presos || r.presos) acordar(r); r.presos = presos || null; }
+  /* quem é arrastado para longe precisa conhecer as paredes de lá */
+  function paredes(r, caixas){ r.caixas = caixas.filter(k => k[3] > .12); }
 
   function passo(r, dt){
     if (r.parado) return false;
@@ -126,7 +140,7 @@ const Ragdoll = (() => {
       let mexe = 0; for (const q of Object.values(r.P)) mexe = Math.max(mexe, tam(menos(q.p, q.a)));
       r.quieto = mexe < AJUSTES.dorme ? r.quieto + 1 : 0;
       /* quando sossega, para de calcular */
-      if (r.tempo > .9 && r.quieto > 30 || r.tempo > 5){ r.parado = true; break; }
+      if (!r.presos && (r.tempo > .9 && r.quieto > 30 || r.tempo > 5)){ r.parado = true; break; }
     }
     return true;
   }
@@ -140,5 +154,5 @@ const Ragdoll = (() => {
   }
   const onde = (r, nome) => r.P[nome].p;
 
-  return {AJUSTES, criar, passo, pecas, onde};
+  return {AJUSTES, criar, passo, pecas, onde, acordar, empurrar, prender, paredes};
 })();

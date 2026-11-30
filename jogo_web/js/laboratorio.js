@@ -19,13 +19,40 @@ const Laboratorio = (() => {
 
   /* ---------------------------------------------------------------- os ajustes */
   const cfg = {fantasma:true, camera:'cima', velocidade:1, guerra:true, noite:false, facA:'asfalto', qtdA:3, facB:'viralatas', qtdB:3, zumbi:'comum', qtdZumbi:5,
-    facTorres:'serra', mistura:'mista', armadilha:'urso', facConversa:'asfalto', cena:null, bando:'viralatas', atividade:'bola', taticaA:'', taticaB:''};
+    facTorres:'serra', mistura:'mista', armadilha:'urso', facConversa:'asfalto', problema:'ferimento', isca:'nao', cena:null, bando:'viralatas', atividade:'bola', taticaA:'', taticaB:''};
   const vida = () => typeof FaccoesVida === 'object' && FaccoesVida ? FaccoesVida : null;
   const MISTURAS = {mista:{nome:'1 fabricada e 2 de sucata', tipos:['fab', 'sucata', 'sucata']}, fab:{nome:'As 3 fabricadas', tipos:['fab', 'fab', 'fab']}, sucata:{nome:'As 3 de sucata', tipos:['sucata', 'sucata', 'sucata']}};
   const NOME_ZUMBI = () => Object.fromEntries(Object.entries(Combate.TIPOS).map(([k, t]) => [k, t.nome]));
 
   /* ---------------------------------------------------------------- os sistemas e como cada um funciona */
   const SISTEMAS = {
+    base:{nome:'Base, acampamento e laços', cor:'#b58a55', como:() => {
+      if (typeof Acampamento !== 'object' || !Acampamento || typeof Oficina !== 'object' || !Oficina) return ['Não carregou.'];
+      const C = Acampamento.N.custo, custo = c => Object.entries(c).map(([r, q]) => q + ' ' + r).join(', '), O = Oficina.N;
+      return ['Você: ' + O.parede.toras + ' toras no chão viram uma parede (K); ' + O.bancada.toras + ' viram a bancada. Na bancada: picareta e cavalete de serra. No cavalete: tora vira tábuas e tábua vira ' + O.serra.graveto + ' gravetos. Fornalha: ' + O.fornalha.pedras + ' pedras; funde minério com graveto ou carvão.',
+        'Pedras e veios (ferro, cobre, carvão) brotam do chão e só saem com a picareta.',
+        'Acampamento de facção, no lugar da bandeira: 1 fogueira (' + custo(C.fogueira) + '), 2 camas (cada um a sua: ' + custo(C.cama) + '), 3 depósito e bancada (' + custo(C.deposito) + '), 4 paredes (' + Acampamento.N.muros + ' de ' + custo(C.muro) + '). Buscam o material, um fica de vigia, e sem gente por perto ele anda devagar.',
+        'Quem recebe comida, água ou remédio fica devendo e devolve quando tiver de sobra (ou vai buscar). Quem é socorrido deve a vida.',
+        'Morte: o grito na hora; depois os mais próximos vão ao corpo, se despedem, guardam as coisas e deixam uma marca. Muito próximo, e foi gente: vai atrás.'];
+    }, ajuste:'custos, níveis, o que cada um faz, o peso das dívidas e do luto, usos da tábua e das barras'},
+    vivos:{nome:'Vida dos NPCs e rendição', cor:'#e8c14a', como:() => {
+      if (typeof Sobrevivencia !== 'object' || !Sobrevivencia) return ['Não carregou.'];
+      const N = Sobrevivencia.N, min = s => Math.round(s / 60), R = typeof Rendicao === 'object' && Rendicao ? Rendicao.N : null;
+      return ['No jogo normal, de cheio a vazio: fome ' + min(N.dura.fome) + ' min, sede ' + min(N.dura.sede) + ' min, sono ' + min(N.dura.sono) + ' min. Cada um carrega um pouco de comida, água e remédio; quem não tem pede a um companheiro a até ' + N.pede + ' m.',
+        'Muito fraco, anda mais devagar e erra mais. Sem comida ou água, perde vida aos poucos, até um mínimo de ' + N.vidaMinima + '.',
+        'Armadilhas: alguns carregam; armam de ' + N.armadilha.longe[0] + ' a ' + N.armadilha.longe[1] + ' m para fora do grupo (até ' + N.armadilha.porGrupo + ' por grupo). Os dele desviam. Você cai nelas se não estiver abaixado, a não ser que eles confiem em você.',
+        ...(R ? ['Rendição: muito mal (vida ' + R.muitoMal.vida + ', sede ou fome ' + R.muitoMal.sede + ', sono ' + R.muitoMal.sono + '), sem ter como resolver, sem os dele a ' + R.sozinho + ' m, e te vendo a até ' + R.ve + ' m. Na primeira recusa ele insiste e oferece mais.',
+          'Ajuda: ferimento pede remédio, bandagem ou kit; fome, comida; sede, bebida. Cansaço: ele te segue até uma fogueira acesa, a sua comunidade, um abrigo ou um canto sossegado, e dorme ' + R.descanso + ' s com você de olho.',
+          'Às vezes é isca (a chance de traição da facção vezes ' + String(R.isca).replace('.', ',') + '). Perguntando sobre armadilha, o carisma pode arrancar a verdade.'] : [])];
+    }, ajuste:'tempos, o que cada facção arma, quando alguém se rende, o que oferece, onde descansa'},
+    resgate:{nome:'Tiro, ferido e resgate', cor:'#ff5a4e', como:() => {
+      const F = NPCs.N.ferida, R = NPCs.N.resgate;
+      return ['Perna: cai e não levanta. Tronco: o primeiro tiro derruba e ele se levanta; com ' + F.grave + ' de vida ou menos, ou com tiro forte (' + F.forte + ' de dano), fica caído. Braço: cambaleia e passa a errar mais; com pouca vida, cai. Cabeça: morre; se o capacete segurar, cai desacordado.',
+        'Caído, ele sangra: perna ' + F.sangra.perna + ' s, tronco ' + F.sangra.tronco + ' s, braço ' + F.sangra.braco + ' s, desacordado ' + F.sangra.cabeca + ' s (varia um pouco). Atirar em quem está no chão pode matar.',
+        'Depois de ' + R.espera + ' s, o aliado mais perto que puder (até ' + R.alcance + ' m, com ' + R.vidaMinima + ' de vida ou mais) vai buscar. Com inimigo a menos de ' + String(R.perigo).replace('.', ',') + ' m, ele larga tudo e se defende.',
+        'Arrasta de costas, pelos ombros, até um ponto em linha livre, longe de quem atirou e de preferência fora da vista. Lá ajoelha e faz o curativo (de ' + F.trata.perna + ' a ' + F.trata.tronco + ' s), que segura o sangramento.',
+        'Levanta ainda machucado: perna ' + F.volta.perna + ' de vida e manca por ' + F.manco + ' s; tronco ' + F.volta.tronco + '.'];
+    }, ajuste:'o que cada parte do corpo faz, tempos, quem socorre, para onde arrasta, o peso do impacto'},
     conversa:{nome:'Conversa e carisma', cor:'#7fd69b', como:() => {
       if (typeof Carisma !== 'object' || !Carisma) return ['Não carregou.'];
       const K = Carisma, melhor = (j, sinal) => Object.entries(j.gosto).sort((a, b) => (b[1] - a[1]) * sinal)[0][0];
@@ -103,9 +130,15 @@ const Laboratorio = (() => {
       if (!a){ memNPC.set(n, {estado:n.estado, balao:n.balao}); continue; }
       /* a conversa de enfeite fica só no balão; o registro guarda o que explica o que está acontecendo */
       if (n.balao && n.balao !== a.balao && n.balao.texto && !n.balao.conversa && n.balao.texto !== '!!') anotar(nomeCurto(n.fac) + ': “' + n.balao.texto + '”', 'npcs');
+      if (n.resgate?.fase && n.resgate.fase !== a.fase && n.resgate.fase !== 'ir') anotar(nomeCurto(n.fac) + (n.resgate.fase === 'arrastar' ? ': agarrou o ferido e está arrastando' : ': começou o curativo'), 'resgate');
+      a.fase = n.resgate?.fase;
       if (n.estado !== a.estado){
         const nome = nomeCurto(n.fac);
-        if (n.estado === 'combate' && !['preparando', 'atacando', 'recuperando', 'mirando', 'cambaleando'].includes(a.estado)){
+        if (n.estado === 'caido') anotar(nome + ' caiu ferido (' + ({perna:'perna', tronco:'tronco', braco:'braço', cabeca:'desacordado'})[n.ferimento] + ')', 'resgate');
+        else if (n.estado === 'resgate') anotar(nome + ': um aliado foi buscar o ferido', 'resgate');
+        else if (a.estado === 'caido') anotar(nome + (n.estado !== 'morto' ? ' foi tratado e está se levantando' : n.sangrou ? ': o ferido não resistiu sem socorro' : ': o ferido foi morto no chão'), 'resgate');
+        else if (n.estado === 'derrubado' && n.queda) anotar(nome + ' foi derrubado pelo impacto do tiro', 'resgate');
+        else if (n.estado === 'combate' && !['preparando', 'atacando', 'recuperando', 'mirando', 'cambaleando'].includes(a.estado)){
           const contra = n.contraZumbi ? 'um zumbi' : quemE(n.alvo);
           if (contra) anotar(nome + ' entrou em luta contra ' + contra, 'npcs');
         } else if (n.estado === 'fugindo') anotar(nome + ' correu para um abrigo', 'npcs');
@@ -161,6 +194,9 @@ const Laboratorio = (() => {
     const zs = m.zumbis.filter(Combate.vivo), ns = S().lista.filter(NPCs.vivo), A = posto();
     const porFac = [...new Set(ns.map(n => n.fac))].map(fac => nomeCurto(fac) + ' ' + conta(ns, n => n.fac === fac));
     const linha = {
+      base:(() => { const cs = typeof Acampamento === 'object' && Acampamento ? Acampamento.campos() : [], dv = S().lista.filter(n => NPCs.vivo(n) && n.dividas?.length).length, o = typeof Oficina === 'object' && Oficina ? Oficina : null; return [cs.map(Acampamento.resumo).join(' | ') || 'sem acampamento', dv ? dv + ' devendo' : null, o ? o.paredes().length + ' paredes · ' + o.rochas().length + ' pedras no chão' : null].filter(Boolean).join(' · '); })(),
+      vivos:(() => { if (typeof Sobrevivencia !== 'object' || !Sobrevivencia) return '—'; const r = typeof Rendicao === 'object' && Rendicao?.estado(); const fazendo = S().lista.filter(n => NPCs.vivo(n) && n.acao).map(n => nomeCurto(n.fac) + ' ' + Sobrevivencia.texto(n)); const armas = (Cena.armadilhas()?.itens || []).filter(i => i.dono && i.estado !== 'gasta').length; return [r ? 'rendido: ' + r.problema + ' (' + r.fase + (r.isca ? ', é isca' : '') + ') · ' + Sobrevivencia.resumoDe(r.n) : null, fazendo.length ? fazendo.join(', ') : 'ninguém cuidando de si', armas + ' armadilhas deles armadas'].filter(Boolean).join(' · '); })(),
+      resgate:(() => { const l = S().lista, c = l.filter(n => n.estado === 'caido'); return c.length ? c.length + ' no chão · ' + c.filter(n => n.puxado).length + ' sendo arrastado · ' + c.filter(n => n.tratando).length + ' recebendo curativo · ' + l.filter(n => n.estado === 'resgate').length + ' socorrendo' : 'ninguém caído'; })(),
       conversa:(() => { if (typeof Carisma !== 'object' || !Carisma) return '—'; const u = Carisma.ultima(); return 'carisma ' + Carisma.nivel(null) + ' de 10' + (u ? ' · última resposta: ' + (u.tom ? Carisma.TONS[u.tom].toLowerCase() : u.assunto) + ', ' + u.chance + '%, ' + (u.ok ? 'deu certo' : 'deu errado') : ' · ninguém conversou ainda'); })(),
       zumbis:zs.length ? zs.length + ' de pé · ' + conta(zs, z => ['perseguindo', 'preparando', 'atacando', 'agarrando', 'recuperando'].includes(z.estado)) + ' atacando ou perseguindo · ' + conta(zs, z => z.estado === 'atraido') + ' na isca' : 'nenhum em campo',
       npcs:ns.length ? porFac.join(' · ') + ' · em luta: ' + conta(ns, n => ['combate', 'preparando', 'atacando', 'recuperando', 'mirando'].includes(n.estado)) + ' · fugindo ou escondidos: ' + conta(ns, n => ['susto', 'fugindo', 'abrigado'].includes(n.estado)) : 'nenhum em campo',
@@ -249,12 +285,16 @@ const Laboratorio = (() => {
     const A = posto(); if (A){ Torretas.porGerador(A, true); Torretas.ligarPainel(A, true); }
     S().reforcos.length = 0; S().drones.length = 0;
     vida()?.zerar();
+    if (typeof Acampamento === 'object' && Acampamento) for (const c of Acampamento.campos()) Acampamento.desfazer(c);
+    if (typeof Oficina === 'object' && Oficina) Oficina.zerar();
+    if (typeof Lacos === 'object' && Lacos) Lacos.limpar();
     for (const id of Object.keys(S().relacao)) S().relacao[id] = 'hostil';
     Efeitos.limpar?.();
     rotina = null; proximaVaga = 0; memNPC = new WeakMap(); memZ = new WeakMap(); memCao = new WeakMap(); memPosto = new WeakMap();
     registro.length = 0; for (const k of Object.keys(contagem)){ contagem[k] = 0; delete ultimaVez[k]; } mudouRegistro = true;
   }
   function padroes(){
+    if (typeof Sobrevivencia === 'object' && Sobrevivencia) Object.assign(Sobrevivencia.LAB, {necessidades:false, armadilhas:false, rendicao:false, pressa:1});
     Object.assign(cfg, {guerra:true, facTorres:'serra', mistura:'mista', fantasma:true});
     aplicarTorres(); miras(true, true, true); noite(false); velocidade(1); if (vida()) vida().N.ativo = true;
     if ($('npcArmas')) $('npcArmas').value = 'padrao';
@@ -345,11 +385,135 @@ const Laboratorio = (() => {
       montar(){ naConversa(); const eu_ = {x:0, z:-6}; euEm(eu_, P.meio); S().relacao[cfg.facConversa] = 'desconfiada'; if (typeof Eventos === 'object') setTimeout(() => { if (cfg.cena === 'pedido' && !Eventos.criarEvento('entrega', cfg.facConversa)) f().api.aviso('Não achei lugar para o pedido: toque no botão da cena de novo', 2.4); }, 400); }},
   });
 
+  /* ---- tiro, ferido e resgate */
+  /* acerta o NPC de pé mais perto do que você está olhando, como um tiro vindo do sul */
+  function ferirUm(zona, dano){
+    const centro = observando() ? orbita : f().api.jog;
+    const dePe = S().lista.filter(n => NPCs.vivo(n) && !['caido', 'resgate', 'derrubado', 'levantando'].includes(n.estado));
+    const n = dePe.sort((a, b) => Math.hypot(a.x - centro.x, a.z - centro.z) - Math.hypot(b.x - centro.x, b.z - centro.z))[0];
+    if (!n){ f().api.aviso('Não há ninguém de pé: monte uma cena', 1.8); return null; }
+    const de = {x:n.x + 1.5, z:Math.max(-18, n.z - 11)};
+    f().api.traco([de.x, 1.4, de.z], [n.x, zona === 'perna' ? .45 : zona === 'cabeca' ? 1.6 : 1.1, n.z]); f().api.tocar('tiro', 'pistola', Primeira.ficha('pistola'));
+    NPCs.ferir(S(), n, dano || (zona === 'cabeca' ? 40 : 34), zona, de, null, true);
+    return n;
+  }
+  function pegarPistola(){
+    if (typeof Inventario !== 'object' || !Inventario) return;
+    if (Inventario.estado().naMao?.arma !== 'pistola'){
+      const achar = () => Inventario.itens().find(i => i.tipo === 'arma' && i.arma === 'pistola');
+      if (!achar()) Inventario.receber({tipo:'arma', arma:'pistola', balas:10});
+      const p = achar(); if (p) Inventario.equiparArma(p);
+    }
+    if (Inventario.contar('municao') < 40) Inventario.receber({tipo:'municao', n:60});
+  }
+  Object.assign(CENAS, {
+    queda:{grupo:'tiro', nome:'Atire neles: a queda muda com a parte do corpo', sistemas:['resgate', 'npcs'],
+      conta:'Três pessoas da facção escolhida (em Ajustes) estão à sua frente e você já está com a pistola. Eles não veem nem atacam você (“só observar” ligado), mas se ajudam entre si.',
+      observe:['o tranco do corpo na direção do tiro', 'perna: cai e fica; tronco: cai e levanta na primeira vez', 'atirar em quem já está no chão', 'o aliado correndo, arrastando e fazendo o curativo'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); cfg.camera = 'jogador'; S().guerra = false; const eu_ = {x:0, z:-12.5}; euEm(eu_, {x:0, z:-6.5}); for (const x of [-2.4, 0, 2.4]) porNaFrente(cfg.facConversa, {x, z:-6.5}, eu_); pegarPistola(); }},
+    resgate:{grupo:'tiro', nome:'Resgate: um leva tiro e o aliado arrasta e trata', sistemas:['resgate', 'npcs'],
+      conta:'Quatro pessoas em paz. Em 2 segundos, uma leva um tiro na perna; mais tarde, outra leva um tiro forte no peito. Os tiros vêm do sul, e o socorro leva o ferido para longe dali.',
+      observe:['quem decide ir buscar', 'o arrasto: de costas, com as pernas do ferido no chão', 'para onde ele leva', 'o tempo do curativo e como o ferido levanta'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; porNPCs(cfg.facConversa, 4, P.meio, P.zumbis);
+        let t = 0, feitos = 0; rotina = dt => { t += dt; if (!feitos && t > 2){ ferirUm('perna'); feitos = 1; } else if (feitos === 1 && t > 22){ ferirUm('tronco', 62); feitos = 2; } };
+        Object.assign(orbita, {x:0, z:1.5, alto:.86, longe:19}); }},
+    tiroteio:{grupo:'tiro', nome:'Tiroteio: duas facções de pistola', sistemas:['resgate', 'npcs'],
+      conta:'Cinco de cada lado, todos armados com pistola e pouca munição (facções em Ajustes, “Grupo azul” e “laranja”). Quem cai pode ser arrastado pelos seus.',
+      observe:['quedas diferentes conforme o tiro', 'o socorro no meio do combate e o “eu te cubro”', 'quem socorre largando o ferido quando o inimigo chega', 'quem sangra sem ninguém conseguir chegar'],
+      montar(){ painelDoPosto(false); if (vida()) vida().N.ativo = false; if ($('npcArmas')) $('npcArmas').value = 'fogo'; const a = cfg.facA, b = cfg.facB === a ? (a === 'serra' ? 'asfalto' : 'serra') : cfg.facB; porNPCs(a, 5, {x:8.8, z:1.5}, {x:-8.8, z:1.5}); porNPCs(b, 5, {x:-8.8, z:1.5}, {x:8.8, z:1.5}); }},
+  });
+
+  /* ---- luz: a fogueira e os aparelhos acesos */
+  const postoEm = (tipo, x, z) => { if (typeof Energia === 'object' && Energia) Energia.postos().push({tipo, x, z, rot:Math.PI, tanque:tipo === 'fogueira' ? 900 : tipo === 'gerador' ? 1200 : 0, ligado:true, barulho:0, aviso:0, pisca:0}); };
+  Object.assign(CENAS, {
+    luzes:{grupo:'tiro', nome:'Noite: fogueira, lâmpada e visão noturna', sistemas:['energia'],
+      conta:'É noite. Na frente há uma fogueira; ao lado, gerador, lâmpada e alarme. Três da Força Mantiqueira usam visão noturna e dois Vira-Latas não usam nada que acenda. Ande até eles (a câmera é a sua).',
+      observe:['o clarão da fogueira no chão e nas pessoas, tremendo', 'a luzinha verde bem fraca em quem usa visão noturna', 'a diferença para quem não usa', 'a luz verde do gerador e do alarme, e a branca da lâmpada'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); cfg.camera = 'jogador'; S().guerra = false; noite(true); if (vida()) vida().N.ativo = false;
+        const eu_ = {x:0, z:-4.5}; euEm(eu_, {x:0, z:3});
+        postoEm('fogueira', -1.9, -.4); postoEm('gerador', 7.4, 3.2); postoEm('lampada', 6.2, .6); postoEm('alarme', 4.2, -1.4);
+        porNaFrente('viralatas', {x:-3.3, z:.3}, eu_); porNaFrente('viralatas', {x:-1.2, z:1.2}, eu_);
+        for (const [x, z] of [[.9, .2], [2.2, 1.4], [.4, 2.9]]){ const [n] = porNPCs('mantiqueira', 1, {x, z}, eu_); if (!n) continue; const rumo = Math.atan2(eu_.x - x, eu_.z - z); Object.assign(n, {x, z, rumo, posto:{x, z, rumo}, quer:{x, z}, espera:600, kit:'fm_noturno'}); } }},
+  });
+
+  /* ---- a vida dos NPCs e a rendição */
+  const ligarVida = o => { if (typeof Sobrevivencia === 'object' && Sobrevivencia) Object.assign(Sobrevivencia.LAB, o); };
+  /* as necessidades e a bolsa de um, do jeito que a cena precisa */
+  const deJeito = (n, nec, bolsa, minas = 0) => { if (!n) return; n.nec = {fome:90, sede:90, sono:90, ...nec}; n.bolsa = {comida:0, agua:0, remedio:0, ...bolsa}; n.minas = minas; };
+  function pegarAjuda(){
+    if (typeof Inventario !== 'object' || !Inventario) return;
+    for (const [tipo, n] of [['bandagem', 3], ['remedio', 1], ['agua', 3], ['lata', 2], ['pao', 2]]) Inventario.receber({tipo, n, ...(tipo === 'agua' ? {pct:100} : {})});
+    f().api.aviso('Você pegou bandagens, remédio, água e comida (só para testar)', 2.4);
+  }
+  const PROBLEMAS = {ferimento:'Ferimento', fome:'Fome', sede:'Sede', sono:'Cansaço'};
+  Object.assign(CENAS, {
+    sobrevive:{grupo:'vivos', nome:'Sobrevivência: comer, beber, tratar, dormir e dividir', sistemas:['vivos', 'npcs'],
+      conta:'Quatro pessoas em paz, cada uma precisando de uma coisa. Uma delas não tem água e vai pedir a quem tem.',
+      observe:['quem bebe, come, faz curativo ou cochila', 'o pedido a um companheiro e a divisão', 'o gesto de cada coisa'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; ligarVida({necessidades:true});
+        const l = [{x:-3, z:1}, {x:-1, z:2.6}, {x:1.4, z:2.4}, {x:3.2, z:.8}].map(q => porNaFrente(cfg.facConversa, q, {x:0, z:-3}));
+        deJeito(l[0], {sede:20}, {agua:3}); deJeito(l[1], {fome:18}, {comida:2}); deJeito(l[2], {sono:12}, {}); deJeito(l[3], {sede:14}, {}); if (l[1]){ l[1].vida = 45; l[1].bolsa.remedio = 1; }
+        Object.assign(orbita, {x:0, z:1.4, alto:.7, longe:13}); }},
+    minas:{grupo:'vivos', nome:'Eles armam armadilhas', sistemas:['vivos', 'armadilhas'],
+      conta:'Quatro pessoas guardando um ponto. Elas vão armar armadilhas em volta, cada facção as suas (troque a facção em Ajustes). Depois, ande até lá: em pé você cai; abaixado, passa.',
+      observe:['quem se ajoelha para armar', 'onde eles põem', 'se desviam das próprias', 'andar por cima em pé e abaixado'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; ligarVida({armadilhas:true});
+        for (const q of [{x:-2, z:2}, {x:2, z:2.2}, {x:-.8, z:4}, {x:1.2, z:4.2}]) deJeito(porNaFrente(cfg.facConversa, q, {x:0, z:-6}), {}, {}, 2);
+        for (const n of S().lista) n.espera = 3; Object.assign(orbita, {x:0, z:2, alto:1, longe:18}); }},
+    rendido:{grupo:'vivos', nome:'Rendição: alguém muito mal pede a sua ajuda', sistemas:['vivos', 'conversa'],
+      conta:'Uma pessoa sozinha, muito mal (escolha o problema em Ajustes), vê você, se rende e vem pedir ajuda. Há uma fogueira acesa ao lado para o caso de cansaço. O botão “Pegar remédio, comida e água” está em Ajustes.',
+      observe:['ele vindo de mãos para o alto', 'as perguntas antes de decidir e a insistência quando você nega', '“vou arrumar e volto” com a mochila vazia', 'no cansaço: ele te seguindo até o descanso e dormindo'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; ligarVida({necessidades:true, rendicao:true, pressa:.2});
+        cfg.fantasma = false; cfg.camera = 'jogador'; const eu_ = {x:0, z:-13}, ele = {x:0, z:-3}; euEm(eu_, ele);       /* um corredor sem cobertura no meio */
+        const n = porNaFrente(cfg.facConversa, ele, eu_), p = cfg.problema; deJeito(n, p === 'ferimento' ? {} : {[p]:5}, {}); if (n && p === 'ferimento'){ n.vida = 24; n.sombra.vida = 24; }
+        postoEm('fogueira', 8, -9);
+        let feito = false; rotina = () => { const r = typeof Rendicao === 'object' && Rendicao?.estado(); if (!feito && r){ feito = true; r.isca = cfg.isca === 'sim'; if (cfg.isca === 'chance') r.isca = Math.random() < Rendicao.chanceDeIsca(r.n.fac); } }; }},
+  });
+
+  /* ---- base, acampamento e laços */
+  function darMaterialAoCampo(){ const c = typeof Acampamento === 'object' && Acampamento?.campos()[0]; if (!c){ f().api.aviso('Monte a cena do acampamento primeiro', 1.8); return; } c.pilha.madeira += 12; c.pilha.pedra += 8; c.pilha.pano += 8; }
+  function matarUm(){
+    const l = S().lista.filter(n => NPCs.vivo(n)); if (!l.length){ f().api.aviso('Não há ninguém: monte uma cena', 1.6); return; }
+    const alvo = l.find(n => n.marcadoParaCair) || l.sort((a, b) => Object.values(b.lacos || {}).reduce((s, v) => s + v, 0) - Object.values(a.lacos || {}).reduce((s, v) => s + v, 0))[0];
+    NPCs.ferir(S(), alvo, 999, 'cabeca', {x:alvo.x + 2, z:alvo.z - 9}, null, true);
+  }
+  function materialDeOficina(){
+    if (typeof Inventario !== 'object' || !Inventario) return;
+    for (const t of ['machadinha', 'picareta']) if (!Inventario.itens().some(i => i.tipo === 'arma' && i.arma === t) && Inventario.estado().naMao?.arma !== t) Inventario.receber({tipo:'arma', arma:t});
+    for (const [tipo, n] of [['pedra', 5], ['pedra', 5], ['pedra', 5], ['sucata', 4], ['pano', 3], ['galho', 5], ['carvao', 4]]) Inventario.receber({tipo, n});
+    f().api.aviso('Picareta, machadinha e material na mochila (só para testar)', 2.4);
+  }
+  Object.assign(CENAS, {
+    campo:{grupo:'base', nome:'Acampamento: eles começam do zero', sistemas:['base', 'vivos'],
+      conta:'Cinco pessoas acabaram de tomar o lugar. Em vez de bandeira, juntam material e sobem o acampamento por níveis. O botão “Dar material ao acampamento”, em Ajustes, acelera.',
+      observe:['quem sai atrás de madeira, pedra e pano, e quem fica de vigia', 'o material crescendo no monte', 'a fogueira, depois cada um montando a própria cama', 'o depósito e, por último, as paredes'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; ligarVida({necessidades:true, pressa:2});
+        if (typeof Acampamento === 'object' && Acampamento) Acampamento.novo('lab', cfg.facConversa, 0, -9, 0);
+        for (const [x, z] of [[-1.8, -9], [-.8, -7.4], [.9, -7.5], [1.8, -9.2], [0, -10.8]]){ const n = porNaFrente(cfg.facConversa, {x, z}, {x:0, z:-9}); if (n){ n.espera = 2; deJeito(n, {fome:70 + Math.random() * 30, sede:55 + Math.random() * 40, sono:80}, {comida:2, agua:2}); } }
+        Object.assign(orbita, {x:0, z:-8, alto:.95, longe:22}); }},
+    luto:{grupo:'base', nome:'Dívida e luto: um deles morre', sistemas:['base', 'npcs'],
+      conta:'Quatro companheiros. Dois são muito próximos e um deve água ao outro. Em 14 segundos, aquele a quem se devia leva um tiro de longe.',
+      observe:['a dívida sendo paga (se der tempo) ou ficando', 'o grito de cada um na hora', 'quem vai até o corpo, o que diz e o que leva', 'a marca no chão e quem sai atrás de quem atirou'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); S().guerra = false; if (vida()) vida().N.ativo = false; ligarVida({necessidades:true, pressa:.2});
+        const l = [{x:-2.4, z:-8}, {x:-.6, z:-9}, {x:1.4, z:-8.4}, {x:2.8, z:-9.6}].map(q => porNaFrente(cfg.facConversa, q, {x:0, z:-13}));
+        for (const n of l) deJeito(n, {}, {comida:1, agua:1});
+        if (typeof Lacos === 'object' && Lacos && l[0] && l[1]){ Lacos.laco(l[0], l[1], 3); l[0].dividas = [{a:l[1].id, coisa:'agua', desde:S().tempo}]; l[1].marcadoParaCair = true; l[0].bolsa.agua = 1; }
+        let t = 0, foi = false; rotina = dt => { if (!foi && (t += dt) > 14){ foi = true; matarUm(); } };
+        Object.assign(orbita, {x:0, z:-8.6, alto:.75, longe:15}); }},
+    bancada:{grupo:'base', nome:'Sua oficina: bancada, serra, fornalha e paredes', sistemas:['base'],
+      conta:'Você está com picareta, machadinha e material. Há toras no chão e uma pedra de cada tipo. Abra K → Fabricar para a bancada, a parede e a fornalha; E usa o que estiver montado.',
+      observe:['a parede encaixando na ponta da outra', 'a picareta nas pedras (troque a arma pela mochila, I)', 'a serra: tora em tábuas e tábua em gravetos', 'a fornalha acesa à noite fundindo minério'],
+      montar(){ cfg.guerra = false; painelDoPosto(false); cfg.camera = 'jogador'; S().guerra = false; if (vida()) vida().N.ativo = false; euEm({x:0, z:-12}, {x:0, z:-6});
+        if (typeof Lenha === 'object' && Lenha) for (const [x, z] of [[-1.7, -11.6], [-1.7, -10.4], [1.7, -11.6], [1.7, -10.4], [-2.4, -11], [2.4, -11]]) Lenha.largarTora(x, z);
+        if (typeof Oficina === 'object' && Oficina) ['pedra', 'ferro', 'cobre', 'carvao'].forEach((tipo, i) => Oficina.brotar(tipo, -3.6 + i * 2.4, -6.5));
+        materialDeOficina(); }},
+  });
+
   function rodarCena(id){
     const C = CENAS[id]; if (!C) return;
     soltarJogo(); limpar(); padroes(); cfg.cena = id; cfg.camera = 'cima'; recentrar();
     C.montar(); S().guerra = cfg.guerra; anotar('Cena montada: ' + C.nome, C.sistemas[0]);       /* a guerra (ou a paz) já vale no primeiro quadro */
-    aba = 'explica'; if (estreita() || C.grupo === 'conversa') aberto = false;       /* na conversa, o menu sai da frente */
+    aba = 'explica'; if (estreita() || C.grupo === 'conversa' || id === 'queda' || id === 'luzes' || id === 'rendido' || id === 'bancada') aberto = false;       /* na conversa, o menu sai da frente */
     desenhar(); aplicarCamera();
   }
 
@@ -425,7 +589,7 @@ const Laboratorio = (() => {
 
   function abaCenas(){
     const lista = [el('p', 'nota', 'Cada botão limpa o pátio e monta uma situação. Depois a explicação aparece sozinha.')];
-    for (const [bloco, nomeDoBloco] of [['conversa', 'Conversa e carisma'], ['facoes', 'Vida e confronto das facções'], ['sistemas', 'Sistemas do jogo']]){
+    for (const [bloco, nomeDoBloco] of [['base', 'Base, acampamento e laços'], ['vivos', 'Vida dos NPCs e rendição'], ['tiro', 'Tiro, resgate e luzes'], ['conversa', 'Conversa e carisma'], ['facoes', 'Vida e confronto das facções'], ['sistemas', 'Sistemas do jogo']]){
       lista.push(titulo(nomeDoBloco));
       for (const [id, C] of Object.entries(CENAS)){
         if ((C.grupo || 'sistemas') !== bloco) continue;
@@ -447,6 +611,21 @@ const Laboratorio = (() => {
     l.push(marca('Noite', cfg.noite, noite));
     l.push(marca('Mostrar até onde os NPCs enxergam', $('npcVisao')?.checked, v => { const c = $('npcVisao'); if (c){ c.checked = v; c.dispatchEvent(new Event('change', {bubbles:true})); } }));
     l.push(marca('Mostrar o que os NPCs pensam', $('npcPensa')?.checked, v => { const c = $('npcPensa'); if (c){ c.checked = v; c.dispatchEvent(new Event('change', {bubbles:true})); } }));
+
+    l.push(titulo('Base, acampamento e laços'));
+    l.push(grupoDe(botao('▶ Acampamento', () => rodarCena('campo')), botao('▶ Dívida e luto', () => rodarCena('luto')), botao('▶ Oficina', () => rodarCena('bancada'))));
+    l.push(grupoDe(botao('⏩ Dar material ao acampamento', darMaterialAoCampo), botao('💀 Um deles morre', matarUm), botao('⛏ Pegar material de oficina', () => { soltarJogo(); materialDeOficina(); })));
+
+    l.push(titulo('Vida dos NPCs e rendição'));
+    l.push(grupoDe(escolha('Problema de quem se rende', PROBLEMAS, cfg.problema, v => { cfg.problema = v; }), escolha('É isca?', {nao:'Não', sim:'Sim', chance:'Pela chance'}, cfg.isca, v => { cfg.isca = v; })));
+    l.push(grupoDe(botao('▶ Rendição', () => rodarCena('rendido')), botao('▶ Sobrevivência', () => rodarCena('sobrevive')), botao('▶ Armadilhas deles', () => rodarCena('minas'))));
+    l.push(grupoDe(botao('🎒 Pegar remédio, comida e água', () => { soltarJogo(); pegarAjuda(); })));
+
+    l.push(titulo('Tiro e resgate'));
+    l.push(el('span', 'rotulo', 'Acertar quem está de pé mais perto do que você olha:'));
+    l.push(grupoDe(...[['perna', 'Perna'], ['tronco', 'Tronco'], ['braco', 'Braço'], ['cabeca', 'Cabeça com capacete']].map(([z, nome]) => botao(nome, () => { soltarJogo(); ferirUm(z); }))));
+    l.push(grupoDe(botao('Tiro forte no tronco', () => { soltarJogo(); ferirUm('tronco', 62); }), botao('🔫 Pegar pistola', () => { soltarJogo(); pegarPistola(); })));
+    l.push(grupoDe(botao('▶ Atirar', () => rodarCena('queda')), botao('▶ Resgate', () => rodarCena('resgate')), botao('▶ Tiroteio', () => rodarCena('tiroteio')), botao('▶ Luzes à noite', () => rodarCena('luzes'))));
 
     if (typeof Carisma === 'object' && Carisma){
       l.push(titulo('Conversa e carisma'));
@@ -637,6 +816,7 @@ const Laboratorio = (() => {
   }
 
   montarTela(); velocidade(1);
+  if (typeof Sobrevivencia === 'object' && Sobrevivencia) Sobrevivencia.ouvir(t_ => anotar(t_, 'vivos'));
   if (typeof Carisma === 'object' && Carisma) Carisma.ouvir(t_ => anotar(t_, 'conversa'));
   if (vida()){ vida().ouvir(anotar); vida().usarOlho(() => { if (!observando()) return f().api.jog; const o = camera().olho; return {x:o[0], z:o[2]}; }); }
   if (temTorretas()){ Torretas.ouvir(anotar); aplicarTorres(); miras(true, true, true); }

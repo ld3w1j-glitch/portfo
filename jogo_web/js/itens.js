@@ -68,6 +68,11 @@ const Itens = (() => {
     garrafa_vazia:material('Garrafa vazia', '🍾', .1, [1, 2], 3, 1, 'depois de beber; no lixo'),
     gordura:material('Gordura', '🧈', .5, [2, 1], 5, 2, 'caçando animais'),
     carvao:material('Carvão', '◼', .3, [1, 1], 10, 2, 'queimando galhos na fogueira'),
+    graveto:material('Graveto', '🥢', .1, [1, 2], 12, 1, 'cortando tábua no cavalete de serra'),
+    minerio_ferro:material('Minério de ferro', '🟤', 1.1, [1, 1], 5, 4, 'nas pedras com veio laranja, com a picareta'),
+    minerio_cobre:material('Minério de cobre', '🟠', 1, [1, 1], 5, 4, 'nas pedras com veio azulado, com a picareta'),
+    barra_ferro:material('Barra de ferro', '▬', 1.4, [2, 1], 5, 12, 'na fornalha, com minério e combustível'),
+    barra_cobre:material('Barra de cobre', '▬', 1.3, [2, 1], 5, 12, 'na fornalha, com minério e combustível'),
     combustivel:material('Combustível', '⛽', .9, [2, 2], 3, 10, 'rendendo gordura na fogueira'),
     peca:material('Peça de motor', '🔩', 3, [3, 3], 1, 16, 'em carros ou em missões'),
     /* ---- coisas que se montam no chão */
@@ -121,8 +126,8 @@ const Itens = (() => {
   const icone = i => i.tipo === 'arma' ? (/machad/.test(i.arma) ? '🪓' : /faca|canivete|facao/.test(i.arma) ? '🔪' : ARMAS[i.arma]?.tipo === 'militar' || ARMAS[i.arma]?.tipo === 'gambiarra' ? '🔫' : '🏏') : def(i).icone;
 
   /* peso e tamanho das armas; as que não estão aqui usam o do tipo */
-  const PESO_ARMA = {faca_combate:.4, faca_amarrada:.4, facao:.9, machadinha:1.3, machado_placa:2.6, taco_pregos:1.4, pe_de_cabra:2.2, marreta:4.5, lanca:1.3, forcado:2.2, arco:.9, besta:2.4, estilingue:.2, pistola:1.1};
-  const TAMANHO_ARMA = {faca_combate:[1, 3], faca_amarrada:[1, 3], facao:[1, 5], machadinha:[2, 4], machado_placa:[2, 5], taco_pregos:[1, 6], pe_de_cabra:[1, 5], marreta:[2, 6], lanca:[1, 8], forcado:[2, 8], estilingue:[2, 2], pistola:[3, 2]};
+  const PESO_ARMA = {picareta:2.6, faca_combate:.4, faca_amarrada:.4, facao:.9, machadinha:1.3, machado_placa:2.6, taco_pregos:1.4, pe_de_cabra:2.2, marreta:4.5, lanca:1.3, forcado:2.2, arco:.9, besta:2.4, estilingue:.2, pistola:1.1};
+  const TAMANHO_ARMA = {picareta:[2, 5], faca_combate:[1, 3], faca_amarrada:[1, 3], facao:[1, 5], machadinha:[2, 4], machado_placa:[2, 5], taco_pregos:[1, 6], pe_de_cabra:[1, 5], marreta:[2, 6], lanca:[1, 8], forcado:[2, 8], estilingue:[2, 2], pistola:[3, 2]};
   function pesoDaArma(id){
     if (PESO_ARMA[id] !== undefined) return PESO_ARMA[id];
     if (typeof ARMAS_NOVAS === 'object' && ARMAS_NOVAS[id]) return ARMAS_NOVAS[id].peso;
@@ -193,6 +198,11 @@ const Itens = (() => {
     eletronico:[[0, 0, 0, .14, .012, .1, '#2F6E4F'], [-.03, .012, 0, .045, .022, .045, '#17171A'], [.035, .012, -.02, .022, .035, .022, '#365CE6'], [.035, .012, .025, .03, .014, .018, '#C9A23A']],
     pilha:[-.035, .035].flatMap(x => [[x, 0, 0, .045, .045, .11, '#26262A'], [x, .006, .062, .022, .022, .014, '#C9A23A']]),
     gordura:[[0, 0, 0, .18, .06, .12, '#E9DDB4'], [.02, .06, -.01, .12, .035, .08, '#F3EACB'], [-.05, .06, .03, .04, .018, .04, '#D8C894']],
+    graveto:[[0, 0, 0, .026, .024, .3, '#A87C4A'], [.045, .002, .03, .024, .022, .27, '#8A6136'], [-.04, .003, -.02, .022, .022, .29, '#B58A55'], [0, .026, .01, .022, .02, .24, '#A87C4A'], [.005, 0, 0, .13, .052, .028, '#4C3626']],
+    minerio_ferro:[[0, 0, 0, .13, .085, .11, '#6E6A63'], [.02, .06, .01, .07, .05, .06, '#B0632E'], [-.05, .02, .045, .05, .04, .04, '#8A4A24'], [.07, .012, -.03, .035, .04, .05, '#C9793A']],
+    minerio_cobre:[[0, 0, 0, .13, .085, .11, '#6E6A63'], [.02, .06, .01, .07, .05, .06, '#3E8C86'], [-.05, .02, .045, .05, .04, .04, '#B9733F'], [.07, .012, -.03, .035, .04, .05, '#4FA79C']],
+    barra_ferro:[[0, 0, 0, .22, .045, .09, '#7C828B'], [0, .045, 0, .19, .028, .07, '#9AA0A8'], [-.04, .074, -.005, .07, .006, .035, '#C4C9D0']],
+    barra_cobre:[[0, 0, 0, .22, .045, .09, '#9E5E32'], [0, .045, 0, .19, .028, .07, '#B9733F'], [-.04, .074, -.005, .07, .006, .035, '#E0A070']],
     carvao:[[0, 0, 0, .08, .055, .07, '#1a1816'], [.07, 0, .035, .06, .04, .06, '#26231f'], [-.06, 0, .04, .055, .045, .05, '#201d1a']],
     combustivel:[[0, 0, 0, .2, .24, .1, '#B8352C'], [-.05, .24, 0, .07, .035, .05, '#8E2820'], [.055, .24, 0, .035, .06, .035, '#26262A'], [0, .08, .054, .12, .08, .006, '#F5C518']],
     fogueira:[[-.12, 0, -.12, .1, .07, .1, '#827E76'], [.12, 0, -.12, .1, .07, .1, '#827E76'], [-.12, 0, .12, .1, .07, .1, '#827E76'], [.12, 0, .12, .1, .07, .1, '#827E76'], [0, 0, 0, .36, .06, .07, '#4C3626'], [0, .06, 0, .07, .06, .36, '#5E442F']],

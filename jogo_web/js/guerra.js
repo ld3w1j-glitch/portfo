@@ -351,6 +351,9 @@ const Guerra = (() => {
     for (const z of zonas){
       if (dist(z, jog) > 90) continue;
       const dono = E.donos[z.id], d = disputaEm(z.id), alto = hasteando?.zona === z.id ? .35 + .65 * hasteando.t / N.hastear : 1;
+      /* ponto de facção não tem bandeira: tem o acampamento dela (acampamento.js). O mastro só aparece quando você hasteia a sua */
+      const semMastro = typeof Acampamento === 'object' && !!Acampamento?.esconde(z.id) && hasteando?.zona !== z.id;
+      if (!semMastro){
       api.cubo([z.x, .12, z.z], null, [.55, .24, .55], '#6E6A63', 0);
       api.cubo([z.x, 2.35, z.z], null, [.1, 4.22, .1], '#9AA0A8', 0);
       api.cubo([z.x, 4.53, z.z], null, [.18, .14, .18], '#F2C230', 1);
@@ -361,6 +364,7 @@ const Guerra = (() => {
         api.cubo([x, y + .2, z.z + balanco], null, [.3, .22, .05], fundo, 0);
         api.cubo([x, y, z.z + balanco], null, [.3, .17, .054], cor, 0);
         api.cubo([x, y - .2, z.z + balanco], null, [.3, .22, .05], fundo, 0);
+      }
       }
       if (!d && hasteando?.zona !== z.id) continue;
       const alerta = hasteando?.zona === z.id ? '#35E06C' : Math.sin(t * 6) > 0 ? '#FF4A36' : '#FFD23A';

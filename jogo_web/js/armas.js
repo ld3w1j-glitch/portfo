@@ -93,6 +93,14 @@ const ARMAS = {
     b(10.4, 12.4, -.4, .4, .4, 2.4, 'a_ferro'); b(10.8, 12, -.34, .34, -3.4, -1.8, 'a_ferrugem');
     enrola_(b, 9.4, 13.4, .62, 'a_corda', .62, .42); b(9.6, 13.2, -.5, .5, -1.5, -.9, 'a_corda'); enrola_(b, -3.4, 3.2, .6, 'a_couro');
   }},
+  /* a picareta: a única ferramenta que tira pedra e minério do chão (oficina.js) */
+  picareta:{nome:'Picareta de pedra', tipo:'pancada', materiais:['Cabo de madeira', 'Pedra lascada', 'Corda'], desenhar(b){
+    haste_(b, -5.2, 15.4, .62, 'a_madeira'); haste_(b, -6, -5.2, .8, 'a_madeira2');
+    b(12.6, 15.2, -.62, .62, -1.5, 1.5, 'a_metal');                                                    /* o olho, onde o cabo entra */
+    b(12.9, 14.9, -.46, .46, -4.4, -1.5, 'a_metal'); b(13.1, 14.7, -.36, .36, -6.4, -4.4, 'a_aco'); b(12.7, 13.9, -.24, .24, -7.8, -6.4, 'a_aco');    /* a ponta */
+    b(12.9, 14.9, -.46, .46, 1.5, 4, 'a_metal'); b(12.5, 14.9, -.52, .52, 4, 6.2, 'a_aco');            /* a talhadeira */
+    enrola_(b, 11.2, 12.6, .72, 'a_corda', .62, .42); enrola_(b, -4, 2.4, .66, 'a_couro');
+  }},
   machado_placa:{nome:'Machado de placa de trânsito', tipo:'corte', materiais:['Placa de trânsito caída', 'Cabo de madeira', 'Parafusos', 'Fita'], desenhar(b){
     haste_(b, -6, 18, .62, 'a_madeira2'); haste_(b, -6.8, -6, .85, 'a_preto');
     for (const [w0, w1, m] of [[-2.2, -.8, 4.2], [-3.6, -2.2, 5], [-6.4, -3.6, 5.6], [-7.8, -6.4, 4.4]]) b(15.5 - m, 15.5 + m, -.26, .26, w0, w1, 'a_vermelho');

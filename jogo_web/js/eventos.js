@@ -529,7 +529,7 @@ const Eventos = (() => {
     return novos.length;
   }
   const zumbisDePe = () => ev.zumbis.filter(z => Combate.vivo(z) && f().mundo().zumbis.includes(z)).length;
-  const rivaisDePe = () => ev.rivais.filter(NPCs.vivo);
+  const rivaisDePe = () => ev.rivais.filter(o => NPCs.vivo(o) && o.estado !== 'caido');      /* ferido no chão está fora da briga (se for socorrido, volta) */
   /* para onde a seta aponta agora */
   function alvoAtual(){
     if (ev.fase === 'destino') return ev.destino;
@@ -555,7 +555,7 @@ const Eventos = (() => {
       conversa.t += dt;
       const g = conversa.com.gesto; if (g?.dono === 'conversa' && S().tempo - g.desde > 3) conversa.com.gesto = null;
       /* fora dos eventos: se quem conversava largou a conversa para se defender, ou caiu, ela acaba */
-      const largou = conversa.papo && (!NPCs.vivo(conversa.com) || conversa.com.estado !== 'cliente');
+      const largou = conversa.papo && (!NPCs.vivo(conversa.com) || conversa.com.estado !== (conversa.papo.emEstado || 'cliente'));
       if (zumbiEmCima() || m.jog.morto || largou){ f().api.aviso('A conversa foi interrompida', 1.6); fecharConversa(); if (ev) ev.adiar = 4; return; }
       if (conversa.cena) passoDaCena(dt);
       return;
@@ -684,7 +684,7 @@ const Eventos = (() => {
     if (!quem) return;
     caixa.querySelector('b').textContent = quem; caixa.querySelector('p').textContent = texto_;
     /* o carisma e o humor de quem ouve (nas conversas que dependem disso) */
-    const faixa_ = conversa && car() ? car().estado(conversa.com) : null, linha = caixa.querySelector('.humor');
+    const faixa_ = !conversa ? null : conversa.papo?.faixa ? conversa.papo.faixa() : car() ? car().estado(conversa.com) : null, linha = caixa.querySelector('.humor');
     linha.hidden = !faixa_; if (faixa_){ linha.textContent = faixa_.texto + (faixa_.dica ? ' · ' + faixa_.dica : ''); linha.dataset.degrau = faixa_.degrau; }
     caixa.querySelector('div').replaceChildren(...opcoes.map(o => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = o.rotulo; if (o.tipo) b.className = o.tipo;

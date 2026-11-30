@@ -102,8 +102,8 @@ const FaccoesVida = (() => {
   let bandos = [], numero = 0, relogio = 0, reagrupar = 0, rendidos = [], voando = [];
   const CALMO = ['rotina', 'folga', 'voltando'];
   const LUTANDO = ['combate', 'preparando', 'atacando', 'recuperando', 'mirando', 'cambaleando', 'susto', 'fugindo', 'abrigado', 'avisando', 'avancando', 'procurando'];
-  const FORA = ['ferido', 'cliente', 'operando', 'cobrando', 'estranhando', 'desconfiado'];
-  const entra = n => NPCs.vivo(n) && !n.civil && !n.evento && !n.traidor && !n.briga && !n.emPapo && !n.fazendo && !n.cerca && !n.rendido && !FORA.includes(n.estado);
+  const FORA = ['entregue', 'caido', 'resgate', 'ferido', 'cliente', 'operando', 'cobrando', 'estranhando', 'desconfiado'];
+  const entra = n => NPCs.vivo(n) && !n.civil && !n.evento && !n.traidor && !n.briga && !n.emPapo && !n.acao && !n.fazendo && !n.cerca && !n.rendido && !FORA.includes(n.estado);
   const calmo = n => CALMO.includes(n.estado) && !n.contraZumbi;
   const OCUPADO_DE_BANDO = ['encontro', 'luta', 'festa', 'luto', 'retirada', 'julgando'];
   const meio = l => ({x:l.reduce((s, n) => s + n.x, 0) / l.length, z:l.reduce((s, n) => s + n.z, 0) / l.length});
@@ -769,8 +769,9 @@ const FaccoesVida = (() => {
     if (p.tipo === 'bola'){ const y = (p.y || .14) + .02; c(0, y - .15, 0, .3, .3, .3, '#E9E7DD'); c(0, y - .08, 0, .33, .16, .16, '#1D1E21'); c(0, y - .08, 0, .16, .16, .33, '#2E6FB0'); c(0, y - .17, 0, .15, .34, .15, '#C23A34'); }
     else if (p.tipo === 'alvo'){ c(0, 0, 0, .12, .85, .12, '#8A6136'); c(0, .8, 0, .62, .62, .1, '#E9E7DD'); c(0, .9, 0, .42, .42, .13, '#C23A34'); c(0, 1, 0, .22, .22, .16, '#E9E7DD'); c(0, 1.07, 0, .08, .08, .19, '#C23A34'); c(0, 0, 0, .5, .08, .3, '#5E442F'); }
     else if (p.tipo === 'caixote'){ c(0, 0, 0, .78, .4, .6, '#8A6136'); c(0, .4, 0, .84, .05, .66, '#A87C4A'); for (let i = 0; i < 6; i++) c(-.22 + (i % 3) * .21, .452 + i * .002, -.12 + Math.floor(i / 3) * .22, .09, .012, .13, i % 2 ? '#F1F0EA' : '#E4D6B0'); c(.28, .45, .18, .09, .14, .09, '#2E6FB0'); c(-.3, .45, -.19, .1, .1, .1, '#C23A34'); }
-    else if (p.tipo === 'radio'){ c(0, 0, 0, .52, .3, .2, '#2A2C30'); for (const x of [-.14, .14]) c(x, .06, .02, .16, .16, .2, '#6C727A'); c(0, .2, .02, .08, .06, .2, '#3AD26A', 1); c(.18, .3, 0, .02, .26, .02, '#B9BEC6'); for (let i = 0; i < 4; i++){ const u = (relogio * .45 + i / 4) % 1, a = i * 1.7; c(Math.sin(a + u * 3) * .35 * u, .45 + u * 1.2, Math.cos(a) * .3 * u, .06 * (1 - u * .5), .06 * (1 - u * .5), .06 * (1 - u * .5), ['#C77DFF', '#FFD23A', '#4FD8F0', '#FF6A8A'][i], 1); c(Math.sin(a + u * 3) * .35 * u + .045 * (1 - u * .5), .48 + u * 1.2, Math.cos(a) * .3 * u, .022, .13 * (1 - u * .5), .022, ['#C77DFF', '#FFD23A', '#4FD8F0', '#FF6A8A'][i], 1); } }
+    else if (p.tipo === 'radio'){ api.luz?.([p.x, .32, p.z + .18], [.28, 1, .46], 1.3, .3); c(0, 0, 0, .52, .3, .2, '#2A2C30'); for (const x of [-.14, .14]) c(x, .06, .02, .16, .16, .2, '#6C727A'); c(0, .2, .02, .08, .06, .2, '#3AD26A', 1); c(.18, .3, 0, .02, .26, .02, '#B9BEC6'); for (let i = 0; i < 4; i++){ const u = (relogio * .45 + i / 4) % 1, a = i * 1.7; c(Math.sin(a + u * 3) * .35 * u, .45 + u * 1.2, Math.cos(a) * .3 * u, .06 * (1 - u * .5), .06 * (1 - u * .5), .06 * (1 - u * .5), ['#C77DFF', '#FFD23A', '#4FD8F0', '#FF6A8A'][i], 1); c(Math.sin(a + u * 3) * .35 * u + .045 * (1 - u * .5), .48 + u * 1.2, Math.cos(a) * .3 * u, .022, .13 * (1 - u * .5), .022, ['#C77DFF', '#FFD23A', '#4FD8F0', '#FF6A8A'][i], 1); } }
     else if (p.tipo === 'fogo'){
+      api.luz?.([p.x, .6, p.z], [1, .52, .17], 8, 1.45 * (.87 + .08 * Math.sin(relogio * 9.3 + p.x) + .05 * Math.sin(relogio * 23.1)));
       for (let i = 0; i < 9; i++){ const a = i / 9 * 6.2832; c(Math.sin(a) * .36, 0, Math.cos(a) * .36, .16, .11 + (i % 3) * .02, .16, i % 2 ? '#827E76' : '#6E6A63'); }
       c(0, .005, 0, .46, .06, .1, '#3E2A1A'); c(0, .06, 0, .1, .06, .46, '#54382A');
       if (typeof Montados === 'object' && Montados) for (const [x, y, z, w, h, d, cor, brilha] of Montados.vivos('fogueira', {ligado:true, forte:.75}, relogio * 9)) c(x * .85, y, z * .85, w * .85, h, d * .85, cor, brilha);

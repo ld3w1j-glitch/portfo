@@ -10,7 +10,7 @@ const Energia = (() => {
   const eu = () => f().api.jog;
   const aviso = (t, d = 2) => f().api.aviso(t, d);
   const N = {
-    fogo:{aoMontar:150, galho:60, carvao:150, tora:600, maximo:900, assar:20, ferver:15, carvaoCusta:30, render:45},
+    fogo:{aoMontar:150, graveto:25, galho:60, carvao:150, tora:600, maximo:900, assar:20, ferver:15, carvaoCusta:30, render:45},
     gerador:{porCombustivel:240, maximo:1200, alcance:12, barulho:14, cadaBarulho:4},
     alarme:{alcance:11, repete:8},
   };
@@ -72,6 +72,7 @@ const Energia = (() => {
       if (quente && tem('galho', 3)) o.push(['Fazer carvão (3 galhos → 2 carvões)', () => { Inventario.gastar('galho', 3); Inventario.receber({tipo:'carvao', n:2}); gastarFogo(p, N.fogo.carvaoCusta); ganhar(); }]);
       if (quente && tem('gordura', 3) && tem('garrafa_vazia')) o.push(['Render combustível (3 gorduras + 1 garrafa vazia)', () => { Inventario.gastar('gordura', 3); Inventario.gastar('garrafa_vazia', 1); Inventario.receber({tipo:'combustivel', n:1}); gastarFogo(p, N.fogo.render); ganhar(); }]);
       if (tem('galho')) o.push(['Pôr um galho no fogo', () => alimentar(p, 'galho', N.fogo.galho)]);
+      if (tem('graveto')) o.push(['Pôr um graveto no fogo', () => alimentar(p, 'graveto', N.fogo.graveto)]);
       if (tem('carvao')) o.push(['Pôr carvão no fogo', () => alimentar(p, 'carvao', N.fogo.carvao)]);
       const tora = typeof Lenha === 'object' && Lenha?.perto(p.x, p.z, 2.5)[0];
       if (tora) o.push(['Pôr no fogo a tora que está ao lado', () => { Lenha.consumir(tora); p.tanque = Math.min(N.fogo.maximo, p.tanque + N.fogo.tora); p.ligado = true; }]);
@@ -157,6 +158,19 @@ const Energia = (() => {
       api.cubo([p.x + x * c + z * s, y + h / 2, p.z - x * s + z * c], giro, [w, h, d], cor, brilha);
     return true;
   }
+  /* a luz de cada um: o fogo treme; os aparelhos ligados têm só uma luzinha */
+  const FOGO = [1, .52, .17], BRANCA = [1, .92, .7], VERDE = [.28, 1, .46], VERMELHA = [1, .2, .14];
+  const tremor = s => .86 + .08 * Math.sin(s * 9.3) + .05 * Math.sin(s * 23.1 + 1.7) + .035 * Math.sin(s * 41 + .4);
+  function iluminar(api, p, t){
+    if (!api.luz || !aceso(p) && !(p.tipo !== 'fogueira' && comEnergia(p))) return;
+    const c = Math.cos(p.rot), s = Math.sin(p.rot), em = (x, y, z) => [p.x + x * c + z * s, y, p.z - x * s + z * c];
+    if (p.tipo === 'fogueira'){
+      const forte = Math.min(1, .45 + p.tanque / 200), k = tremor(relogio + p.x);
+      api.luz(em(Math.sin(relogio * 6.1) * .04, .62, Math.cos(relogio * 5.3) * .04), FOGO, 6 + 3 * forte, (1.1 + .65 * forte) * k);
+    } else if (p.tipo === 'lampada') api.luz(em(0, 1.82, 0), BRANCA, 9.5, 1.2);
+    else if (p.tipo === 'gerador') api.luz(em(.25, .34, .34), VERDE, 1.5, .34);
+    else api.luz(em(0, 1.22, 0), p.pisca > 0 ? VERMELHA : VERDE, p.pisca > 0 ? 2.6 : 1.5, p.pisca > 0 ? (Math.sin(t * 2) > 0 ? .8 : .15) : .34);
+  }
   function desenhar(){
     const api = f().api, j = eu();
     porMontar = 1;
@@ -164,6 +178,7 @@ const Energia = (() => {
       const longe = Math.hypot(p.x - j.x, p.z - j.z);
       if (longe > 60) continue;
       const t = relogio * 9 + p.x;
+      iluminar(api, p, t);
       if (longe < PERTO && desenharFino(p, t)) continue;
       api.desenha(malhaDe(p.tipo), api.matriz([p.x, 0, p.z], api.qy(p.rot)));
       if (p.tipo === 'fogueira' && aceso(p)){

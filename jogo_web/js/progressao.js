@@ -59,6 +59,10 @@ const Progressao = (() => {
   const peca = (slot, mais) => () => Inventario.receber(Pecas.nova(slot, mais));
   const RECEITAS = {
     machadinha:{nome:'Machadinha de pedra', custo:{galho:1, pedra:2, pano:2}, desc:'A primeira ferramenta: corta árvore e carneia.', faz:armaFeita('machadinha')},
+    /* a base de toras (oficina.js): o próprio lugar cobra o material, no chão e na mochila */
+    parede:{nome:'Parede de toras', custo:{}, desc:'Duas toras no chão, perto de você. A parede fica na sua frente; encoste outra na ponta.', motivo:() => typeof Oficina === 'object' && Oficina ? Oficina.motivoDaParede() : 'indisponível', faz:() => { abrir(false); return typeof Oficina === 'object' && !!Oficina && Oficina.erguerParede(); }},
+    bancada:{nome:'Bancada de trabalho', custo:{}, desc:'Duas toras no chão. Nela se fazem a picareta e o cavalete de serra.', motivo:() => !criativo() && typeof Oficina === 'object' && Oficina && Oficina.torasQueTenho() < Oficina.N.bancada.toras ? 'precisa de ' + Oficina.N.bancada.toras + ' toras no chão, perto (há ' + Oficina.torasQueTenho() + ')' : null, faz:() => { abrir(false); return typeof Oficina === 'object' && !!Oficina && Oficina.montarBancada(); }},
+    fornalha:{nome:'Fornalha de pedra', custo:{}, desc:'12 pedras. Funde minério de ferro e de cobre.', motivo:() => !criativo() && typeof Oficina === 'object' && Oficina && Inventario.contar('pedra') < Oficina.N.fornalha.pedras ? 'precisa de ' + Oficina.N.fornalha.pedras + ' pedras (você tem ' + Inventario.contar('pedra') + ')' : null, faz:() => { abrir(false); return typeof Oficina === 'object' && !!Oficina && Oficina.montarFornalha(); }},
     tabuas:{nome:'Lascar tábuas de uma tora', custo:{}, machado:true, tora:true, desc:'A tora precisa estar perto de você, e a machadinha, com você.',
       faz:() => { const j = NPCCena.ferramentas().api.jog, t = Lenha.perto(j.x, j.z, 1.8)[0]; if (!t) return false; Lenha.consumir(t); Cena.madeira(Math.round(t.comp * 2) + bonus('tabuas')); return true; }},
     fogueira:{nome:'Fogueira', custo:{galho:4, pedra:4}, desc:'Monte pelo inventário. Assa carne, ferve água e faz carvão e combustível.', faz:dar('fogueira')},
@@ -158,6 +162,7 @@ const Progressao = (() => {
   /* ---------------------------------------------------------------- fabricar */
   function motivoDaReceita(id){
     const r = RECEITAS[id];
+    if (r.motivo){ const m = r.motivo(); if (m) return m; }
     if (criativo()) return r.tora && !semTora() ? null : r.tora ? 'não há tora perto de você' : null;
     if (r.pede && !sabe(r.pede)) return 'precisa da habilidade ' + HABILIDADES[r.pede].nome;
     for (const [t, q] of Object.entries(r.custo)) if (Inventario.contar(t) < q) return 'falta ' + NOME_DO_CUSTO(t);

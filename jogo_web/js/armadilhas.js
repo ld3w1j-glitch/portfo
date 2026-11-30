@@ -130,7 +130,8 @@ const Armadilhas = (() => {
 
   /* os NPCs inimigos disparam como os zumbis; o que acontece com cada um é decidido por eles (npcs.js) */
   function pegarNPC(S, i, A, w){
-    for (const n of w.npcs.disparam()){
+    /* armadilha com dono (a que um NPC armou) pega quem não é da facção dele; as suas, quem é seu inimigo */
+    for (const n of i.dono ? w.npcs.todos().filter(n => n.fac !== i.dono && !['caido', 'ferido', 'cliente', 'entregue', 'pulando'].includes(n.estado)) : w.npcs.disparam()){
       if (i.y > .6) break;
       const dx = n.x - i.x, dz = n.z - i.z, d = Math.hypot(dx, dz);
       if (i.tipo === 'pregos'){

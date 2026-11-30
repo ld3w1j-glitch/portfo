@@ -131,10 +131,16 @@ const NPCCena = (() => {
     if (n.fazendo && gesto === 'rotina') return {rot:poseDoAfazer(n, n.fazendo.arma ? parado : Animacao.parado('nenhum', {}), S.tempo), jeito:'andando', pressa:9};
     /* folga, comemoração, luto, treino, formação: o gesto vem de faccoes-vida.js */
     /* na conversa (carisma.js) o corpo também mostra o humor: riso, raiva, dedo apontado */
-    if (n.gesto && (gesto === 'folga' || gesto === 'manobra' || gesto === 'cliente' && n.gesto.dono === 'conversa') && typeof FaccoesPoses === 'object'){
+    /* comendo, bebendo, se tratando ou armando (sobrevivencia.js) */
+    const acao = gesto === 'folga' && mexe < .25 && (!n.acao?.onde || n.acao.chegou) ? n.acao?.pose || n.acao?.tipo : null;
+    if (n.gesto && (gesto === 'folga' || gesto === 'manobra' || gesto === 'entregue' || gesto === 'cliente' && n.gesto.dono === 'conversa') && typeof FaccoesPoses === 'object'){
       const g = FaccoesPoses.pose(n, {rot, parado, mexe, tempo:S.tempo, em, suave, arma, mods});
-      if (g) return g;
+      if (g){ if (acao === 'comer') g.rot = em(g.rot, aBoca(S.tempo, 0), 1); return g; }
     }
+    if (acao === 'beber') return {rot:em(rot, aBoca(S.tempo, 1), 1), jeito:'andando', pressa:9, semArma:true};
+    if (acao === 'armar' || acao === 'curativo') return {rot:em(rot, acao === 'armar'
+      ? {torax:[.62, 0], cabeca:[.1, Math.sin(tempo * .8) * .15], coxa_d:[-1.35, 0, -.1], canela_d:[1.95], coxa_e:[-.72, 0, .1], canela_e:[1.82], braco_d:[-1.1 + Math.sin(tempo * 6) * .18, 0, .1], antebraco_d:[-.5], braco_e:[-1.1 - Math.sin(tempo * 6) * .18, 0, -.1], antebraco_e:[-.5]}
+      : {torax:[.18, -.15], cabeca:[.42, .25], braco_e:[-.55, 0, .2], antebraco_e:[-1.35], braco_d:[-.85, 0, .35], antebraco_d:[-1.5 - Math.sin(tempo * 6) * .25]}, 1), jeito:'andando', pressa:9, semArma:true};
     const cuidado = NPCs.cauteloso(n) && !n.reacaoE && !['operando'].includes(gesto);
     if (cuidado && mexe > .02) rot = Animacao.misturar(rot, passoCauteloso(n, parado, tempo, arma, mods), preso(mexe * 1.8, 0, 1));
     if (cuidado && n.escutando && mexe < .5){ return {rot:escutando(Animacao.misturar(rot, parado, .5), tempo), jeito:'andando', pressa:9}; }
@@ -186,6 +192,14 @@ const NPCCena = (() => {
     }
     if (gesto === 'derrubado') rot = em(rot, {torax:[-.05, Math.sin(tempo * 3) * .08], cabeca:[-.6, 0], braco_d:[-2.3, 0, -.35], antebraco_d:[-.6], braco_e:[-2.5, 0, .35], antebraco_e:[-.5], coxa_d:[.1, 0, -.12], canela_d:[.35], coxa_e:[-.1, 0, .12], canela_e:[.2]}, 1), pressa = 18;
     if (gesto === 'levantando'){ const d = Math.sin(preso(t / n.dura, 0, 1) * Math.PI); rot = em(rot, {torax:[.25 + d * .55], coxa_d:[-.3 - d * 1.2], canela_d:[.2 + d * 1.7], coxa_e:[-d * .4], canela_e:[.2 + d * 1.1]}, 1); }
+    /* arrastando o ferido: agachado, braços para a frente segurando, passos curtos de costas */
+    if (gesto === 'resgate' && n.resgate?.fase === 'arrastar'){
+      const anda = (n.resgate.passos || 0) * 5.2, a = Math.sin(anda), pego = suave(n.resgate.pego || 0);
+      rot = em(Animacao.parado('nenhum', {}), {torax:[.62, a * .07], cabeca:[-.42, 0], braco_d:[-.95, 0, .1], antebraco_d:[-.22], braco_e:[-.95, 0, -.1], antebraco_e:[-.22],
+        coxa_d:[-.62 + a * .34, 0, -.12], canela_d:[.95 - a * .22], coxa_e:[-.62 - a * .34, 0, .12], canela_e:[.95 + a * .22]}, pego), pressa = 16;
+    }
+    if (gesto === 'resgate' && n.resgate?.fase === 'curar' && n.resgate.chegou) rot = em(rot, {torax:[.58, Math.sin(tempo * 1.7) * .08], cabeca:[-.05, Math.sin(tempo * .9) * .18], coxa_d:[-1.35, 0, -.1], canela_d:[1.95], coxa_e:[-.72, 0, .1], canela_e:[1.82],
+      braco_d:[-1.02 + Math.sin(tempo * 7.5) * .24, 0, .1], antebraco_d:[-.62 - Math.sin(tempo * 7.5) * .16], braco_e:[-1.02 - Math.sin(tempo * 7.5) * .24, 0, -.1], antebraco_e:[-.62 + Math.sin(tempo * 7.5) * .16]}, 1), pressa = 12;
     if (gesto === 'socorrendo' && mexe < .2) rot = em(rot, {torax:[.55], cabeca:[-.1], coxa_d:[-1.3, 0, -.1], canela_d:[1.9], coxa_e:[-.7, 0, .1], canela_e:[1.8], braco_d:[-1.0 + Math.sin(tempo * 8) * .2, 0, .1], antebraco_d:[-.6], braco_e:[-1.0 - Math.sin(tempo * 8) * .2, 0, -.1], antebraco_e:[-.6]}, 1);
     if (!n.balao && mexe < .1) rot = em(rot, {cabeca:[respira * .012]}, .2);
     if (gesto === 'ferido'){
@@ -224,28 +238,125 @@ const NPCCena = (() => {
     n.partes = n.partes.map(x => ({...x, peca:troca(x.peca)}));
   }
 
+  /* ---------------------------------------------------------------- tiro: o corpo solto, o tranco e o levantar */
+  /* quem caiu fica solto (ragdoll): o derrubado pelo impacto, que vai levantar, e o caído, ferido */
+  const solto = n => n.estado === 'caido' || n.estado === 'derrubado' && n.queda;
+  const FORCA_DA_QUEDA = {perna:1.7, tronco:3.1, braco:2.5, cabeca:2.8};
+  /* de onde veio e em que parte: o tiro do jogador traz tudo; o dos outros, só de onde e a região */
+  function direcaoDoBaque(n){
+    const b = n.baque;
+    if (b?.dir) return b.dir;
+    const de = b?.de || n.feridoDe || f.api.jog, dx = n.x - de.x, dz = n.z - de.z, k = Math.hypot(dx, dz) || 1;
+    return [dx / k, .06, dz / k];
+  }
+  function parteDoBaque(n){
+    const b = n.baque; if (b?.parte) return b.parte;
+    const lado = (n.id + Math.round((b?.t || 0) * 10)) % 2 ? 'd' : 'e';
+    return {perna:'coxa_' + lado, braco:'braco_' + lado, cabeca:'cabeca'}[b?.zona] || 'torax';
+  }
+  function pontosDaParte(parte){
+    const l = parte.endsWith('_e') ? 'e' : 'd';
+    if (parte === 'cabeca') return ['cabeca', 'alto'];
+    if (/^coxa/.test(parte)) return ['anca_' + l, 'joelho_' + l];
+    if (/^(canela|pe)/.test(parte)) return ['joelho_' + l, 'pe_' + l];
+    if (/^braco/.test(parte)) return ['ombro_' + l, 'cotovelo_' + l];
+    if (/^(antebraco|mao)/.test(parte)) return ['cotovelo_' + l, 'pulso_' + l];
+    return parte === 'quadril' || parte === 'cintura' ? ['quadril'] : ['torax'];
+  }
+  /* o impacto no ponto atingido. Na perna, ela é varrida e o quadril desaba */
+  function socar(n, forca){
+    const dir = direcaoDoBaque(n), parte = parteDoBaque(n), perna = /^(coxa|canela|pe)/.test(parte);
+    Ragdoll.empurrar(n.rag, pontosDaParte(parte), dir, forca * (perna ? 1.6 : 1));
+    if (perna) Ragdoll.empurrar(n.rag, ['quadril'], [dir[0] * .3, -1, dir[2] * .3], 1.3);
+    n.baqueVisto = n.baque;
+  }
+  function soltar(n, golpe){
+    n.rag = Ragdoll.criar(n.partes.map(p => ({nome:p.peca.nome, t:p.t, q:p.q})), golpe, f.api.solidos());
+    n.pecasDoCorpo = n.partes.map(p => p.peca); n.parado = 0; n.centro = null; n.pegou = null; n.ergueDe = null;
+  }
+  /* os ombros presos nas mãos de quem arrasta; as pernas vêm raspando no chão */
+  function segurar(n){
+    const q = n.puxado;
+    if (!q){ if (n.pegou){ Ragdoll.prender(n.rag, null); n.pegou = null; } return; }
+    const P = n.rag.P, lx = Math.cos(q.rumo), lz = -Math.sin(q.rumo);
+    if (!n.pegou){
+      n.pegou = {d:P.ombro_d.p.slice(), e:P.ombro_e.p.slice(), lado:(P.ombro_d.p[0] - P.ombro_e.p[0]) * lx + (P.ombro_d.p[2] - P.ombro_e.p[2]) * lz >= 0 ? 1 : -1};
+      Ragdoll.paredes(n.rag, f.api.solidos().filter(k => Math.abs((k[0] + k[1]) / 2 - q.x) < (k[1] - k[0]) / 2 + 18 && Math.abs((k[4] + k[5]) / 2 - q.z) < (k[5] - k[4]) / 2 + 18));
+    }
+    const k = suave(q.k), meio = (de, s) => { const alvo = [q.x + lx * .19 * s, .56, q.z + lz * .19 * s]; return de.map((v, i) => v + (alvo[i] - v) * k); };
+    Ragdoll.prender(n.rag, {ombro_d:meio(n.pegou.d, n.pegou.lado), ombro_e:meio(n.pegou.e, -n.pegou.lado)});
+  }
+  function atualizarSolto(n, dt){
+    if (Ragdoll.passo(n.rag, dt) || !n.centro){
+      n.partes = Ragdoll.pecas(n.rag).map((p, i) => ({peca:n.pecasDoCorpo[i], t:p.t, q:p.q}));
+      n.centro = Ragdoll.onde(n.rag, 'torax').slice(); n.x = n.centro[0]; n.z = n.centro[2];
+      const c = Ragdoll.onde(n.rag, 'cabeca'), qd = Ragdoll.onde(n.rag, 'quadril'), k = Math.hypot(c[0] - qd[0], c[2] - qd[2]) || 1;
+      n.cabeca = c.slice(); n.eixo = {x:(c[0] - qd[0]) / k, z:(c[2] - qd[2]) / k};
+    }
+  }
+  /* vai ficar de pé: guarda a posição solta para passar dela até a pose sem pulo */
+  function comecarALevantar(n){
+    const qd = Ragdoll.onde(n.rag, 'quadril');
+    n.ergueDe = n.partes.map(p => ({nome:p.peca.nome, t:p.t.slice(), q:p.q.slice()})); n.ergueT = 0;
+    if (livre(qd[0], qd[2])){ n.x = qd[0]; n.z = qd[2]; }
+    n.rag = null; n.pegou = null; n.centro = null; n.rot = null;
+  }
+  const entreGiros = (a, b, k) => { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, r = a.map((v, i) => v + (b[i] * s - v) * k), t_ = Math.hypot(...r) || 1; return r.map(v => v / t_); };
+  /* o tranco de quem continua de pé: o corpo vai para o lado do tiro e a parte atingida é jogada para trás */
+  const TRANCO = .45;
+  function tranco(n, rot, dt){
+    const b = n.baque, idade = b ? S.tempo - b.t : 9;
+    if (idade < 0 || idade > TRANCO) return rot;
+    const u = idade / TRANCO, k = u < .18 ? u / .18 : 1 - (u - .18) / .82, dir = direcaoDoBaque(n), parte = parteDoBaque(n);
+    const frente = dir[0] * Math.sin(n.rumo) + dir[2] * Math.cos(n.rumo), lado = dir[0] * Math.cos(n.rumo) - dir[2] * Math.sin(n.rumo);
+    const r = {...rot}, vira = (nome, x, y = 0) => { if (r[nome]) r[nome] = f.api.qm(r[nome], f.api.qm(f.api.qy(y * k), f.api.qx(x * k))); };
+    vira('torax', frente * .55, lado * .45); vira('cabeca', frente * .4);
+    const l = parte.endsWith('_e') ? 'e' : 'd';
+    if (/^(braco|antebraco|mao)/.test(parte)) vira('braco_' + l, frente * 1.2, lado * .8);
+    if (/^(coxa|canela|pe)/.test(parte)){ vira('coxa_' + l, frente * .75); vira('canela_' + l, .6); }
+    /* um passo atrás com o impacto */
+    const q = {x:n.x + dir[0] * 1.5 * k * dt, z:n.z + dir[2] * 1.5 * k * dt};
+    if (livre(q.x, q.z)){ n.x = q.x; n.z = q.z; }
+    return r;
+  }
+
+  /* a mão que leva à boca: comendo, em mordidas; bebendo, com a cabeça para trás */
+  function aBoca(t, bebe){
+    const v = bebe ? .5 + .5 * Math.sin(t * 2.2) : Math.max(0, Math.sin(t * 4.5));
+    return {cabeca:[bebe ? -.12 - v * .3 : .14 - v * .1, 0], braco_d:[-1.05 - v * .38, 0, .3], antebraco_d:[-1.7 - v * .35]};
+  }
   function posar(n, dt){
     if (!NPCs.vivo(n)){
       if (!n.rag && n.partes){
         const longe = Math.atan2(n.x - f.api.jog.x, n.z - f.api.jog.z);
-        n.rag = Ragdoll.criar(n.partes.map(p => ({nome:p.peca.nome, t:p.t, q:p.q})), n.impulso || {dir:[Math.sin(longe), .1, Math.cos(longe)], forca:2}, f.api.solidos());
-        n.pecasDoCorpo = n.partes.map(p => p.peca); n.parado = 0;
+        soltar(n, n.impulso || {dir:[Math.sin(longe), .1, Math.cos(longe)], forca:2});
+        if (n.baque) socar(n, 1.4);
       }
-      if (n.rag && (Ragdoll.passo(n.rag, dt) || !n.centro)){
-        n.partes = Ragdoll.pecas(n.rag).map((p, i) => ({peca:n.pecasDoCorpo[i], t:p.t, q:p.q}));
-        n.centro = Ragdoll.onde(n.rag, 'torax').slice(); n.x = n.centro[0]; n.z = n.centro[2];
+      if (n.rag){
+        if (n.rag.presos){ Ragdoll.prender(n.rag, null); n.pegou = null; }
+        if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.2);
+        atualizarSolto(n, dt);
       }
       if (n.vestia && n.pecasDoCorpo) vestirCorpo(n);
       return;
     }
-    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) || p.semArma || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
+    if (solto(n) && (n.rag || n.partes)){
+      if (!n.rag){
+        soltar(n, {dir:direcaoDoBaque(n), forca:FORCA_DA_QUEDA[n.ferimento] || 3});
+        socar(n, 2);
+      } else if (n.baque && n.baque !== n.baqueVisto) socar(n, 2.4);         /* atirando em quem já está no chão, o corpo sente */
+      segurar(n); atualizarSolto(n, dt);
+      return;
+    }
+    if (n.rag) comecarALevantar(n);
+    const p = pose(n), md = f.meuModelo(['ferido', 'operando'].includes(n.estado) || p.semArma || n.estado === 'resgate' && n.resgate?.fase !== 'ir' || n.estado === 'folga' && n.acao && n.acao.tipo !== 'pedir' && !(n.acao.onde && !n.acao.chegou) || n.fazendo && !n.fazendo.arma && n.estado === 'rotina' ? 'nenhum' : n.arma, p.jeito, false, dono(n));
     const k = 1 - Math.exp(-p.pressa * dt);
     n.rot = n.rot ? Animacao.misturar(n.rot, p.rot, k) : p.rot;
-    const g = Animacao.globais(n.rot), pes = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
+    const g = Animacao.globais(tranco(n, n.rot, dt)), pes = Math.min(g.pe_d.pos[1], g.pe_e.pos[1]) + md.sola;
     /* no chão: sentado apoia o quadril, ajoelhado apoia o joelho */
     const chao = n.estado === 'ferido' || p.apoio === 'quadril' ? g.quadril.pos[1] - .17 : p.apoio === 'joelho' ? g.canela_e.pos[1] - .09 : pes;
     /* tropeçou: o corpo inteiro cai de bruços e depois volta a ficar de pé */
-    const deita = n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : p.deita || 0;
+    const deita = n.ergueDe ? 0 : n.estado === 'derrubado' ? 1.42 * suave(n.tempo / .35) : n.estado === 'levantando' ? 1.42 * (1 - suave(n.tempo / n.dura)) : p.deita || 0;
     const naCama = n.estado === 'rotina' && n.fazendo?.deitado ? n.fazendo.deita : null;
     const q0 = naCama ? f.api.qm(f.api.qy(n.rumo), f.api.qx(-1.53)) : deita ? f.api.qm(f.api.qy(n.rumo), f.api.qx(deita)) : f.api.qy(n.rumo);
     const leva = v => f.api.girar(q0, [v[0], v[1] - chao, v[2]]);
@@ -255,6 +366,12 @@ const NPCCena = (() => {
     n.partes = md.pecas.map(x => ({peca:x, t:mais(base, leva(g[x.nome].pos)), q:f.api.qm(q0, g[x.nome].q)}));
     n.centro = mais(base, leva(g.torax.pos)); n.cabeca = mais(base, leva(g.cabeca.pos));
     n.mao = mais(base, leva(g.mao_d.pos));
+    if (n.ergueDe){
+      n.ergueT += dt;
+      const k = suave(preso(n.ergueT / 1.05, 0, 1)), antes = new Map(n.ergueDe.map(a => [a.nome, a]));
+      n.partes = n.partes.map(x => { const a = antes.get(x.peca.nome); return a ? {peca:x.peca, t:a.t.map((v, i) => v + (x.t[i] - v) * k), q:entreGiros(a.q, x.q, k)} : x; });
+      if (k >= 1) n.ergueDe = null;
+    }
   }
 
   /* ---------------------------------------------------------------- o mundo visto pelos NPCs */
@@ -295,6 +412,7 @@ const NPCCena = (() => {
   function mundoDosNPCs(ctx){
     const m = mundo(), abrigo = Cena.abrigo(), p = ctx.p;
     const w = {
+      comCorpo:true,
       temBrasao:fac => typeof Eventos === 'object' && !!Eventos && Eventos.nivelDe(fac) >= 1,
       jogador:{disfarce:gancho.vida?.disfarce() || null, x:p.x, z:p.z, y:p.y || 0, rumo:p.rumo, correndo:!!ctx.correndo, andando:!!ctx.andando, agachado:!!ctx.agachado, morto:m.jog.morto, ativo:!m.fantasma && !(typeof DroneFPV === 'object' && DroneFPV?.ativo?.())},
       drone:() => typeof DroneFPV === 'object' && DroneFPV?.posicao?.() || null,
@@ -352,6 +470,11 @@ const NPCCena = (() => {
         f.api.tocar('tiro', 'pistola', Primeira.ficha('pistola')); f.api.traco(de, ate);
       } else if (e.tipo === 'fala'){
         Vozes?.dizer(Estande.som(), e.texto, e.n, e.meio);
+      } else if (e.tipo === 'caiu'){
+        f.api.tocar('zumbi', [e.n.x, 1.2, e.n.z], 'dor', false);
+        if (e.zona !== 'tombo') Efeitos.poca([e.n.x, 0, e.n.z]);
+      } else if (e.tipo === 'curou'){
+        gancho.lacos?.curou(e.n, e.ferido);                 /* quem foi socorrido fica devendo (lacos.js) */
       } else if (e.tipo === 'morreu'){
         f.api.tocar('zumbi', [e.n.x, 1.4, e.n.z], 'morte', false);
       } else if (e.tipo === 'bloqueou') f.api.tocar('material', [e.n.x, 1.3, e.n.z], e.n.arma);
@@ -406,6 +529,7 @@ const NPCCena = (() => {
       const em = (x, y, z) => { const v = api.girar(q, [x, y, z]); return [d.x + v[0], d.y + Math.sin(S.tempo * 3 + d.id) * .06 + v[1], d.z + v[2]]; };
       api.cubo(em(0, 0, 0), q, [.3, .11, .36], '#23262B', 0); api.cubo(em(0, .07, -.02), q, [.18, .04, .22], cor, 0);
       api.cubo(em(0, -.09, .11), q, [.09, .09, .09], '#101216', 0); api.cubo(em(0, -.09, .165), q, [.045, .045, .02], d.viu ? '#FF2A20' : '#3FBF74', 1);
+      api.luz?.(em(0, -.12, .2), d.viu ? [1, .2, .14] : [.28, 1, .46], 1.2, .3);
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]){
         api.risco(em(sx * .12, 0, sz * .13), em(sx * .32, .02, sz * .33), .045, '#3A3D45', 0);
         api.cubo(em(sx * .32, .06, sz * .33), q, [.07, .07, .07], '#101216', 0);
@@ -489,6 +613,7 @@ const NPCCena = (() => {
     atingir(n, parte, golpe, ponto, dir){
       if (n.bicho) return gancho.caca.atingir(n, parte, golpe);
       const r = NPCs.acertar(S, n, parte, golpe, mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}}));
+      if (r && golpe.tiro) n.baque = {...n.baque, dir:[dir[0], preso(dir[1], -.15, .25) + .06, dir[2]], parte, t:S.tempo};
       if (r?.matou) n.impulso = {dir:[dir[0], Math.max(.12, dir[1] + .1), dir[2]], forca:golpe.tiro ? 3 : golpe.forte ? 4.4 : 3};
       contar();
       return r;
@@ -498,12 +623,12 @@ const NPCCena = (() => {
       const w = () => mundoDosNPCs({p:ultimaPos || {x:f.api.jog.x, z:f.api.jog.z, rumo:f.api.jog.rumo}});
       return {
         /* disparam os inimigos de pé. Amigos conhecem os seus truques e quem está num evento não sai do lugar */
-        disparam:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente' && n.estado !== 'pulando' && (n.traidor || (n.relacao || S.relacao[n.fac]) !== 'amiga')),
+        disparam:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente' && n.estado !== 'caido' && n.estado !== 'pulando' && (n.traidor || (n.relacao || S.relacao[n.fac]) !== 'amiga')),
         todos:() => S.lista.filter(NPCs.vivo),
         pegou(n, i, A, forca){ const r = NPCs.armadilha(S, n, i, i.tipo, A, forca, w()); contar(); return r; },
       };
     },
-    vivos:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente'),
+    vivos:() => S.lista.filter(n => NPCs.vivo(n) && n.estado !== 'ferido' && n.estado !== 'cliente' && n.estado !== 'caido'),
     eventos:null,                                    /* eventos.js */
     vida:null,                                       /* inventario.js */
     cobertura:null,                                  /* cobertura.js */
@@ -586,13 +711,14 @@ const NPCCena = (() => {
       let el = rotulos.get(n.id);
       if (!el){ el = document.createElement('div'); el.className = 'npcRotulo'; el.innerHTML = '<em></em><b></b><i><span></span></i><small></small>'; tela.append(el); rotulos.set(n.id, el); }
       const ponto = n.cabeca && Estande.naTelaDoMundo([n.cabeca[0], n.cabeca[1] + .45, n.cabeca[2]]);
-      el.hidden = !ponto || ponto.longe > 34 || !pensa && !n.balao;
+      const noChao = n.estado === 'caido';
+      el.hidden = !ponto || ponto.longe > 34 || !pensa && !n.balao && !noChao;
       if (el.hidden) continue;
       el.style.left = ponto.x + 'px'; el.style.top = ponto.y + 'px';
       const [balao, nome, barra, texto] = el.children;
       const fala = n.balao?.texto || ''; if (balao.textContent !== fala) balao.textContent = fala; balao.hidden = !fala;
-      nome.hidden = barra.hidden = texto.hidden = !pensa;
-      if (!pensa) continue;
+      nome.hidden = barra.hidden = !pensa; texto.hidden = !pensa && !noChao;
+      if (!pensa){ if (noChao){ const t_ = estadoDoFerido(n); if (texto.textContent !== t_) texto.textContent = t_; } continue; }
       /* de longe, só o essencial: senão um letreiro tapa o outro */
       const longe = ponto.longe > 10; nome.hidden = longe;
       const cargo = n.operandoDroneId ? 'operador de drone' : n.titulo || (n.apurado ? 'reforço, ' : '') + NPCs.NOME_PAPEL[n.papel];
@@ -601,8 +727,8 @@ const NPCCena = (() => {
       const alerta = NPCs.emAlerta(n), nivel = alerta ? 1 : n.nivel;
       barra.firstChild.style.width = Math.round(preso(nivel, 0, 1) * 100) + '%'; barra.firstChild.style.background = corDe(n);
       const marca = (n.reforco ? '🛡' + n.forcaAplicada + ' ' : '') + (alerta ? '❗ ' : n.escutando ? '👂 ' : nivel >= NPCs.N.curioso ? '❓ ' : '');
-      const fazendo = typeof Rotinas === 'object' && Rotinas ? Rotinas.texto(n) : null;
-      const diz = longe ? n.operandoDroneId ? '🛸 operador de drone' : marca + (n.titulo || NPCs.NOME_PAPEL[n.papel]) + (n.radio ? ' 📻' : '') : marca + (fazendo || NPCs.TEXTOS[n.estado]) + ' · vida ' + Math.round(n.vida) + (n.arma === 'pistola' && !n.operandoDroneId ? ' · balas ' + n.municao : '') + (S.relacao[n.fac] !== 'hostil' ? ' · ' + S.relacao[n.fac] : '');
+      const fazendo = n.acao && typeof Sobrevivencia === 'object' && Sobrevivencia ? Sobrevivencia.texto(n) : typeof Rotinas === 'object' && Rotinas ? Rotinas.texto(n) : null;
+      const diz = noChao ? estadoDoFerido(n) : longe ? n.operandoDroneId ? '🛸 operador de drone' : marca + (n.titulo || NPCs.NOME_PAPEL[n.papel]) + (n.radio ? ' 📻' : '') : marca + (fazendo || NPCs.TEXTOS[n.estado]) + ' · vida ' + Math.round(n.vida) + (n.arma === 'pistola' && !n.operandoDroneId ? ' · balas ' + n.municao : '') + (S.relacao[n.fac] !== 'hostil' ? ' · ' + S.relacao[n.fac] : '');
       if (texto.textContent !== diz) texto.textContent = diz;
     }
     for (const [id, el] of rotulos) if (!vivos.has(id)){ el.remove(); rotulos.delete(id); }
@@ -615,6 +741,8 @@ const NPCCena = (() => {
     }
   }
   const rotulos = new Map();
+  const PARTE_FERIDA = {perna:'perna', tronco:'tronco', braco:'braço', cabeca:'desacordado'};
+  const estadoDoFerido = n => n.tratando ? '✚ recebendo curativo ' + Math.min(99, Math.round(n.curado * 100)) + '%' : '🩸 caído (' + PARTE_FERIDA[n.ferimento] + ') · aguenta ' + Math.max(0, Math.ceil(n.sangra)) + ' s' + (n.puxado ? ' · sendo arrastado' : '');
   function laco(){ if (f){ letreiros(); faixaDoReforco(); } requestAnimationFrame(laco); }
 
   /* ---------------------------------------------------------------- o painel de teste */

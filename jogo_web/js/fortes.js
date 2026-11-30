@@ -378,6 +378,7 @@ const Fortes = (() => {
         } else api.desenha(malhaDe(F, 'portao', F.portao.visual), api.matriz(some));
       }
       bandeira(F, tempo);
+      for (const [i, fogo] of F.fogos.entries()) api.luz?.([fogo.x, .62, fogo.z], [1, .52, .17], 7.5, 1.35 * (.87 + .08 * Math.sin(tempo * 9.3 + i * 2) + .05 * Math.sin(tempo * 23.1 + i)));
       for (const [i, fogo] of F.fogos.entries()) for (let k = 0; k < 3; k++){
         const t = tempo * (6 + k) + i * 3 + k * 2, s = .13 - k * .03 + Math.sin(t) * .025;
         api.cubo([fogo.x + Math.sin(t * .7) * .06, .2 + k * .13, fogo.z + Math.cos(t * .9) * .06], null, [s, s * 1.25, s], ['#FF6A1E', '#FF9A2A', '#FFD23A'][k], 1);

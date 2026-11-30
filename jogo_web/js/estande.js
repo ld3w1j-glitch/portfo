@@ -28,6 +28,7 @@ const Estande = (() => {
     void main(){ vec4 w = M * vec4(p, 1.0); vw = w.xyz; vn = mat3(M) * n; vc = c; gl_Position = vp * w; }`;
   const FS = `precision mediump float; varying vec3 vn, vc, vw;
     uniform vec3 olho, frente, tinta, ceu; uniform float noite, lanterna, clarao, emite, neblina, brilho, alfa, corte;
+    uniform vec4 lp[8]; uniform vec3 lc[8]; uniform int nl;                      /* luzes de ponto: lugar e alcance · cor */
     void main(){
       if (vw.y > corte) discard;
       vec3 n = normalize(vn), sol = normalize(vec3(-0.35, 0.8, -0.45)), d = vw - olho;
@@ -38,7 +39,16 @@ const Estande = (() => {
       luz += lanterna * cone * (1.15 / (1.0 + dist * dist * 0.004)) * (0.45 + 0.55 * max(dot(n, -d / max(dist, 0.001)), 0.0));
       luz += clarao * 1.3 / (1.0 + dist * dist * 0.03);
       vec3 cor = vc * tinta;
-      vec3 f = mix(cor * min(luz, 1.18), cor, emite);
+      /* a fogueira, a lâmpada e os aparelhos acesos iluminam o que está perto */
+      vec3 pontos = vec3(0.0);
+      for (int i = 0; i < 8; i++){
+        if (i >= nl) break;
+        vec3 ate = lp[i].xyz - vw; float da = length(ate), k = clamp(1.0 - da / lp[i].w, 0.0, 1.0);
+        pontos += lc[i] * (k * k) * (0.4 + 0.6 * max(dot(n, ate / max(da, 0.001)), 0.0));
+      }
+      /* lente de visão noturna e luzinha de aparelho (as duas cores de luz do boneco) acendem no escuro */
+      float led = max(1.0 - step(0.008, distance(vc, vec3(0.247, 0.749, 0.455))), 1.0 - step(0.008, distance(vc, vec3(0.486, 1.0, 0.420)))) * noite;
+      vec3 f = mix(cor * min(luz, 1.18) + cor * pontos + pontos * 0.035, cor, max(emite, led * 0.92));
       /* reflexo do metal das miras */
       vec3 ve = -d / max(dist, 0.001); if (dot(n, ve) < 0.0) n = -n;
       f += brilho * (pow(max(dot(reflect(-sol, n), ve), 0.0), 18.0) * 0.34 + pow(1.0 - max(dot(n, ve), 0.0), 3.0) * 0.10) * (1.0 - noite * 0.8);
@@ -48,13 +58,38 @@ const Estande = (() => {
   const sombreador = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sombreador(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sombreador(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
   const AT = ['p', 'n', 'c'].map(a => gl.getAttribLocation(prog, a));
-  const U = Object.fromEntries(['vp', 'M', 'olho', 'frente', 'tinta', 'ceu', 'noite', 'lanterna', 'clarao', 'emite', 'neblina', 'brilho', 'alfa', 'corte'].map(n => [n, gl.getUniformLocation(prog, n)]));
+  const U = Object.fromEntries(['vp', 'M', 'olho', 'frente', 'tinta', 'ceu', 'noite', 'lanterna', 'clarao', 'emite', 'neblina', 'brilho', 'alfa', 'corte', 'nl', 'lp[0]', 'lc[0]'].map(n => [n, gl.getUniformLocation(prog, n)]));
+
+  /* ---------------------------------------------------------------- luzes de ponto
+     Quem desenha pede a luz a cada quadro; no quadro seguinte valem as 8 que mais pesam para quem está olhando */
+  const MAX_LUZES = 8, VERDINHA = [.28, 1, .46], CORES_DE_LUZ = ['#3FBF74', '#7CFF6B'];
+  let pedidas = [], noiteAgora = false, pedindo = false;
+  const posDasLuzes = new Float32Array(MAX_LUZES * 4), corDasLuzes = new Float32Array(MAX_LUZES * 3);
+  /* junta = pedidos do mesmo tipo a menos desta distância viram um só (a lente e o rádio da mesma pessoa) */
+  function luz(p, cor, raio, forca = 1, junta = 0){
+    if (!pedindo || pedidas.length >= 240) return;
+    if (junta && pedidas.some(o => o.junta && Math.abs(o.p[0] - p[0]) < junta && Math.abs(o.p[2] - p[2]) < junta && Math.abs(o.p[1] - p[1]) < junta * 1.3)) return;
+    pedidas.push({p:[p[0], p[1], p[2]], c:[cor[0] * forca, cor[1] * forca, cor[2] * forca], raio, junta});
+  }
+  function acenderLuzes(olho, noite){
+    const perto = l => Math.hypot(l.p[0] - olho[0], l.p[1] - olho[1], l.p[2] - olho[2]) - l.raio * 2.4;
+    const valem = pedidas.sort((a, b) => perto(a) - perto(b)).slice(0, MAX_LUZES), k = noite ? 1 : .2;     /* de dia mal aparecem */
+    valem.forEach((l, i) => { posDasLuzes.set([...l.p, l.raio], i * 4); corDasLuzes.set(l.c.map(v => v * k), i * 3); });
+    gl.uniform4fv(U['lp[0]'], posDasLuzes); gl.uniform3fv(U['lc[0]'], corDasLuzes); gl.uniform1i(U.nl, valem.length);
+    pedidas = []; noiteAgora = !!noite;
+  }
 
   function malha(quads){
     const d = new Float32Array(quads.length * 54); let o = 0;
     for (const f of quads){ const c = rgb(f.cor); for (const i of [0, 1, 2, 0, 2, 3]){ const v = f.v[i], n = f.ns ? f.ns[i] : f.n; d[o++] = v[0]; d[o++] = v[1]; d[o++] = v[2]; d[o++] = n[0]; d[o++] = n[1]; d[o++] = n[2]; d[o++] = c[0] / 255; d[o++] = c[1] / 255; d[o++] = c[2] / 255; } }
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
-    return {buf, n:quads.length * 6};
+    return {buf, n:quads.length * 6, led:luzinhaDe(quads)};
+  }
+  /* o centro das luzinhas de uma peça pequena. Espalhadas por mais de 60 cm não são um aparelho: não iluminam */
+  function luzinhaDe(quads){
+    let n = 0; const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+    for (const f of quads){ if (!CORES_DE_LUZ.includes(f.cor)) continue; n++; for (const v of f.v) for (let i = 0; i < 3; i++){ if (v[i] < min[i]) min[i] = v[i]; if (v[i] > max[i]) max[i] = v[i]; } }
+    return n && max.every((v, i) => v - min[i] < .6) ? min.map((v, i) => (v + max[i]) / 2) : null;
   }
   const apagar = m => m && gl.deleteBuffer(m.buf);
   /* matriz: gira (quaternio), escala e leva para t */
@@ -77,6 +112,7 @@ const Estande = (() => {
   }
   function desenha(m, M, tinta = [1, 1, 1], emite = 0){
     if (!m || !m.n) return;
+    if (m.led && noiteAgora){ const l = m.led; luz([M[0] * l[0] + M[4] * l[1] + M[8] * l[2] + M[12], M[1] * l[0] + M[5] * l[1] + M[9] * l[2] + M[13], M[2] * l[0] + M[6] * l[1] + M[10] * l[2] + M[14]], VERDINHA, 2.1, .46, .75); }
     gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); AT.forEach((a, i) => { gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 36, i * 12); });
     gl.uniformMatrix4fv(U.M, false, M); gl.uniform3fv(U.tinta, tinta); gl.uniform1f(U.emite, emite); gl.drawArrays(gl.TRIANGLES, 0, m.n);
   }
@@ -682,6 +718,7 @@ const Estande = (() => {
     gl.uniform3fv(U.ceu, ceu); gl.uniform3fv(U.olho, olho); gl.uniform3fv(U.frente, dir);
     gl.uniform1f(U.noite, noite); gl.uniform1f(U.lanterna, lanterna * (noite ? 1 : .22)); gl.uniform1f(U.clarao, Math.max(clarao * .8, clareia)); gl.uniform1f(U.neblina, 1);
     gl.uniform1f(U.alfa, 1); gl.uniform1f(U.brilho, 0); gl.uniform1f(U.corte, 1e4);
+    acenderLuzes(olho, noite); pedindo = true;
     const I = matriz([0, 0, 0]);
     desenha(cenario, I);
     if (arena) arena.desenhar(); else desenha(placas, I);
@@ -712,6 +749,7 @@ const Estande = (() => {
     /* a arma e os braços: desenhados por cima, para não atravessarem as paredes */
     if (!pos.lunetaCheia && !escondeArma && !cameraView && !(naCena && Cena.maosOcupadas())){
       gl.clear(gl.DEPTH_BUFFER_BIT);
+      pedindo = false; gl.uniform1i(U.nl, 0);
       /* encostando o olho: o campo da arma fecha um pouco, como quem foca na mira */
       const fovArma = 2 * Math.atan(Math.tan((26 - 2.6 * Math.max(0, est.olho)) * Math.PI / 180) * Math.max(1, 1.25 / asp));
       gl.uniformMatrix4fv(U.vp, false, visaoProj([0, 0, 0], [0, 0, 1], fovArma, asp, .035, 6));
@@ -1072,10 +1110,10 @@ const Estande = (() => {
     }
   }
   if (arena){
-    if (naCena) Cena.ligar({corte:y => gl.uniform1f(U.corte, y ?? 1e4), malha, matriz, desenha, qm, qx, qy, qz, girar, bloco, risco,
+    if (naCena) Cena.ligar({corte:y => gl.uniform1f(U.corte, y ?? 1e4), malha, matriz, desenha, luz, qm, qx, qy, qz, girar, bloco, risco,
       cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite),
       malhaCrua:d => { const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return {buf, n:d.length / 9}; }});
-    arena.ligar({traco:(a, b) => tracos.push({a, b, vida:.06}), bloco, solidos:() => solidos, jog, malha, matriz, desenha, risco, cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite), teclas:() => teclas, recarga:() => vm?.pente3 || (vm?.porta3 ? {porta:vm.porta3, c:[0, 0, 0], baixo:[0, -1, 0], h:[0, 0, 0]} : null), raioCaixa, qm, qx, qy, qz, girar, olho:() => olhoDe(), direcao, estado:() => est, aviso, acertou, tocar, pecas, montarArma, parar,
+    arena.ligar({traco:(a, b) => tracos.push({a, b, vida:.06}), bloco, solidos:() => solidos, jog, malha, matriz, desenha, luz, risco, cubo:(p, q, s, cor, emite) => desenha(cubo, matriz(p, q || UM, s), tom(cor), emite), teclas:() => teclas, recarga:() => vm?.pente3 || (vm?.porta3 ? {porta:vm.porta3, c:[0, 0, 0], baixo:[0, -1, 0], h:[0, 0, 0]} : null), raioCaixa, qm, qx, qy, qz, girar, olho:() => olhoDe(), direcao, estado:() => est, aviso, acertou, tocar, pecas, montarArma, parar,
       andar:(dx, dz) => { jog.x += dx; jog.z += dz; empurrarDasParedes(jog, .28); },
       empurrar:empurrarDasParedes,
       limpar:() => { marcas.length = tracos.length = voando.length = capsulas.length = 0; Efeitos.limpar(); },

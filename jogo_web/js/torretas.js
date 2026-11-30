@@ -124,7 +124,7 @@ const Torretas = (() => {
     const lista = [];
     if (N.alvos.jogador && !amiga(T.t.fac) && !w.jogador.morto && w.jogador.ativo) lista.push({tipo:'eu', quem:w.jogador, p:w.jogador});
     if (N.alvos.zumbis) for (const z of w.zumbis) if (w.zumbiVivo(z)) lista.push({tipo:'zumbi', quem:z, p:z});
-    if (N.alvos.npcs) for (const n of NPCCena.estado().lista) if (NPCs.vivo(n) && n.fac !== T.t.fac && !n.civil && !n.rendido && n.estado !== 'ferido') lista.push({tipo:'npc', quem:n, p:n});
+    if (N.alvos.npcs) for (const n of NPCCena.estado().lista) if (NPCs.vivo(n) && n.fac !== T.t.fac && !n.civil && !n.rendido && n.estado !== 'ferido' && n.estado !== 'caido') lista.push({tipo:'npc', quem:n, p:n});
     return lista;
   }
   /* o alvo mais perto que ela enxerga (o de antes leva vantagem, para não ficar trocando) */
@@ -147,7 +147,7 @@ const Torretas = (() => {
   const nomeDoAlvo = a => a.tipo === 'eu' ? 'você' : a.tipo === 'zumbi' ? 'um zumbi' : 'alguém ' + (DE[a.quem.fac] || 'de outra facção');
   const nomeDaTorre = T => 'Torreta ' + (T.t.tipo === 'fab' ? 'fabricada' : 'de sucata') + ' ' + DE[T.t.fac];
   /* o NPC que leva fogo de torreta vai procurar abrigo e avisa o grupo (a mesma reação de quem leva um susto) */
-  const SEM_REAGIR = ['susto', 'fugindo', 'abrigado', 'cambaleando', 'preso', 'derrubado', 'levantando', 'ferido', 'cliente', 'pulando'];
+  const SEM_REAGIR = ['caido', 'resgate', 'susto', 'fugindo', 'abrigado', 'cambaleando', 'preso', 'derrubado', 'levantando', 'ferido', 'cliente', 'pulando'];
   function assustar(n, T){
     if (!NPCs.vivo(n) || SEM_REAGIR.includes(n.estado)) return;
     n.ultimo = {x:T.t.x, z:T.t.z, t:NPCCena.estado().tempo}; n.alvo = 'torre'; n.estado = 'susto'; n.tempo = 0; n.dura = .35; n.medo = true;
@@ -198,7 +198,10 @@ const Torretas = (() => {
       w.tiroNoZumbi({rumo:T.yaw, arma:'pistola'}, a.quem);
       if (de_pe && !w.zumbiVivo(a.quem)) contar(nomeDaTorre(T) + ' derrubou um zumbi', 'zumbis');
     } else {
-      const fac = a.quem.fac, r = NPCs.ferir(NPCCena.estado(), a.quem, R.dano * 1.6, 'tronco', 'torreta', w);
+      const fac = a.quem.fac, r = NPCs.ferir(NPCCena.estado(), a.quem, R.dano * 1.6, NPCs.zonaDoTiro(), 'torreta', w, true);
+      /* o socorro precisa saber de que lado fica a torreta */
+      if (a.quem.baque) a.quem.baque.de = {x:T.t.x, z:T.t.z};
+      if (r.caiu){ a.quem.feridoDe = {x:T.t.x, z:T.t.z}; contar(nomeDaTorre(T) + ' deixou um NPC ferido no chão (' + NPCs.nomeDaFaccao(fac) + ')', 'npcs'); }
       if (r.matou){ a.quem.porTorreta = true; contar(nomeDaTorre(T) + ' derrubou um NPC (' + NPCs.nomeDaFaccao(fac) + ')', 'npcs'); } else assustar(a.quem, T);
     }
   }
@@ -438,7 +441,10 @@ const Torretas = (() => {
     api.desenha(base || s.base, api.matriz([T.t.x, 0, T.t.z], api.qy(T.t.rumo)));
     api.desenha(cabeca || s.cabeca, api.matriz([pivo[0] + Math.sin(T.yaw) * treme, pivo[1], pivo[2] + Math.cos(T.yaw) * treme], q));
     const em = ([x, y, z]) => { const v = api.girar(q, [x / 100, z / 100, y / 100]); return [pivo[0] + v[0], pivo[1] + v[1], pivo[2] + v[2]]; };
-    api.cubo(em(T.D.luz), q, [.05, .034, .05], desligada ? '#2A2A2E' : COR_DA_LUZ(T, relogio), desligada ? 0 : 1);
+    const corDela = desligada ? '#2A2A2E' : COR_DA_LUZ(T, relogio);
+    api.cubo(em(T.D.luz), q, [.05, .034, .05], corDela, desligada ? 0 : 1);
+    /* a luz de estado dela ilumina de leve em volta, na própria cor */
+    if (!desligada && api.luz && /^#[0-9a-f]{6}$/i.test(corDela)) api.luz(em(T.D.luz), [1, 3, 5].map(i => parseInt(corDela.slice(i, i + 2), 16) / 255), 1.3, .32);
     if (desligada) return;
     if (T.clarao > 0){ const b = bocaNoMundo(T, T.boca); api.cubo(b, q, [.09, .09, .14], '#FFD23A', 1); api.cubo(b, q, [.15, .04, .05], '#FFF3B0', 1); api.cubo(b, q, [.04, .15, .04], '#FF8A1E', 1); }
     if (T.estado === 'embaralhada'){
